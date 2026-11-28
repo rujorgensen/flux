@@ -187,7 +187,7 @@ export class ChannelDelivery {
         }
 
         // * mesh
-        // ponytail: a listener that opened the Channel a moment ago and whose `+` is not read
+        // A listener that opened the Channel a moment ago and whose `+` is not read
         // yet misses this message. That is a publish concurrent with a join (at-most-once, ADR-0001).
         if (servedByMachinePath.length === listeners.size) {
             return;

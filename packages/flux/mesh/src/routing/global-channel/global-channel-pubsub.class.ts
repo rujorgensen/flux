@@ -14,7 +14,7 @@ export type TGlobalChannel = string & { __brand: 'global-channel'; };
 type TWebsocketData = {};
 export class GlobalChannelPubsub {
 
-    // ponytail: never unsubscribed; one key per event and Network with an Authority on this Process.
+    // Never unsubscribed: there is one key per event and Network with an Authority on this Process.
     private readonly listening: Set<string> = new Set();
 
     constructor(

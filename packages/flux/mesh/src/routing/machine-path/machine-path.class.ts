@@ -192,7 +192,7 @@ export class MachinePath {
                 PicoLogger.log(`🔌 Machine path link up to '${peer}'`, 'machine-path');
             })
             .catch(() => {
-                // ponytail: a crashed peer stays in membership caches and is retried every
+                // A crashed peer stays in membership caches and is retried every
                 // RETRY_AFTER_FAILURE_MS; drop it on a process-registry event if that gets noisy.
                 link.connecting = false;
                 link.failedAt = Date.now();
@@ -247,7 +247,7 @@ export class MachinePath {
         peer: TProcessAddress,
         link: ILink,
     ): void {
-        // ponytail: frames still queued on a dead link are lost (at-most-once, ADR-0001).
+        // Frames still queued on a dead link are lost (at-most-once, ADR-0001).
         if (link.socket) {
             PicoLogger.log(`🔌 Machine path link down to '${peer}'`, 'machine-path');
         }
