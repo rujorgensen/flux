@@ -2,7 +2,8 @@
  * ADR-0005 Delivery Paths across real mesh Processes on one Machine: Channel
  * messages reach Members on other Processes exactly once, over the machine path
  * (Unix sockets) and over the mesh path (Redis) alone, and a Process without
- * Members never subscribes to the Channel's traffic.
+ * Members never subscribes to the Channel's traffic. When the machine path serves
+ * every listener, no copy goes to Redis, until a Portal packet view listens.
  */
 import {
     FluxAuthority,
@@ -25,6 +26,7 @@ import {
     generateRandomSafePort,
     seedNetworkTokens,
 } from '@flux/mesh/test/setup/infrastructure';
+import { RedisConnection } from '../../mesh/src/routing/redis/redis-connection.class';
 import { waitFor } from './reconnect-helpers';
 
 const NETWORK_ACCESS_TOKEN: string = 'delivery-paths-network-access-token';
@@ -128,6 +130,10 @@ describe.each([
     let socketDir: string | undefined;
     let fluxAuthority: FluxAuthority | undefined;
     const clients: FluxAgent[] = [];
+    const receivedOnA: string[] = [];
+    const receivedOnB: string[] = [];
+    let a: Awaited<ReturnType<typeof joinAsAgent>>;
+    let b: Awaited<ReturnType<typeof joinAsAgent>>;
 
     beforeAll(async () => {
         const redisURL: string = globalThis['infrastructureRedisURL']!;
@@ -162,23 +168,20 @@ describe.each([
     });
 
     it('delivers each message once to Members on other Processes, and never to a Process without Members', async () => {
-        const receivedOnA: string[] = [];
-        const receivedOnB: string[] = [];
-
         // Members on Process A and Process B. Process C holds none.
-        const a = await joinAsAgent(networkId, ports[0], 'agent-a', receivedOnA);
-        const b = await joinAsAgent(networkId, ports[1], 'agent-b', receivedOnB);
+        a = await joinAsAgent(networkId, ports[0], 'agent-a', receivedOnA);
+        b = await joinAsAgent(networkId, ports[1], 'agent-b', receivedOnB);
         clients.push(a.fluxAgent, b.fluxAgent);
 
         // Only the two Member Processes subscribe to the Channel's traffic.
         expect(await readTrafficSubscriberCount(globalThis['infrastructureRedisURL']!, networkId)).toBe(2);
 
-        // Watch the mesh copies. Their header lists the Processes the machine path served.
+        // Watch the mesh copies. This tap does not announce itself, so the mesh does not count it as a listener.
         const tap: RedisClient = new RedisClient(globalThis['infrastructureRedisURL']!);
-        const servedByMachinePath: string[] = [];
+        let meshCopies: number = 0;
 
-        await tap.subscribe(`~networks/${networkId}/channels/${CHANNEL_NAME}`, (payload: string) => {
-            servedByMachinePath.push(payload.slice(0, payload.indexOf(':')).split(';')[3] ?? '');
+        await tap.subscribe(`~networks/${networkId}/channels/${CHANNEL_NAME}`, () => {
+            meshCopies++;
         });
 
         // Publish through the flip overlap window and after it.
@@ -197,11 +200,57 @@ describe.each([
 
         tap.close();
 
-        // Once a link settles the peer drops the mesh copy; without links every copy rides Redis.
-        expect(servedByMachinePath.some((served: string) => served !== '')).toBe(useMachinePath);
+        // Once the links settle, the mesh copy is skipped. Without links every message rides Redis.
+        if (useMachinePath) {
+            expect(meshCopies).toBeLessThan(sent.length);
+        } else {
+            expect(meshCopies).toBe(sent.length);
+        }
 
         // Exactly once. Order is not asserted: the overlap window may interleave the two paths.
         expect(receivedOnB.toSorted()).toEqual(sent.filter((message: string) => message.startsWith('a-')).toSorted());
         expect(receivedOnA.toSorted()).toEqual(sent.filter((message: string) => message.startsWith('b-')).toSorted());
+    }, 20_000);
+
+    it('sends the mesh copy while a Portal packet view listens, and stops after it leaves', async () => {
+        // The Portal backend uses this class for its live packet view.
+        const portalConnection: RedisConnection = new RedisConnection(globalThis['infrastructureRedisURL']!);
+        const tap: RedisClient = new RedisClient(globalThis['infrastructureRedisURL']!);
+        const servedByMachinePath: string[] = [];
+        const seenByPortal: string[] = [];
+        const onPacket = (_clientId: string, data: string): void => {
+            seenByPortal.push(data);
+        };
+
+        await tap.subscribe(`~networks/${networkId}/channels/${CHANNEL_NAME}`, (payload: string) => {
+            servedByMachinePath.push(payload.slice(0, payload.indexOf(':')).split(';')[3] ?? '');
+        });
+
+        await portalConnection.subscribeToNetworkChannel(networkId, CHANNEL_NAME, onPacket);
+        // Let both Processes read the announcement.
+        await Bun.sleep(200);
+
+        for (let i = 0; i < 10; i++) {
+            a.channel.publish(`portal-a-${i}`);
+            b.channel.publish(`portal-b-${i}`);
+        }
+
+        await waitFor(() => seenByPortal.length >= 20, 5_000, 'the Portal to see all messages');
+
+        // The machine path still serves the Member Processes; the Redis copy is for the Portal only.
+        expect(servedByMachinePath.length).toBe(20);
+        expect(servedByMachinePath.every((served: string) => served !== '')).toBe(useMachinePath);
+
+        portalConnection.unsubscribeFromNetworkChannel(networkId, CHANNEL_NAME, onPacket);
+        await Bun.sleep(200);
+        servedByMachinePath.length = 0;
+
+        a.channel.publish('after-portal');
+        await waitFor(() => receivedOnB.includes('after-portal'), 2_000, 'the message after the Portal left');
+        await Bun.sleep(100);
+        tap.close();
+        await portalConnection.disconnect();
+
+        expect(servedByMachinePath.length).toBe(useMachinePath ? 0 : 1);
     }, 20_000);
 });

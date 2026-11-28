@@ -75,7 +75,7 @@ import { truncateString } from '@flux/shared/utils';
 import { ProcessClass } from './business-logic/processes/process.class';
 import { onSocketClosed } from './_ws-handlers/ws-socket-close';
 import { NetworkAgentService } from './register/network-agent.service';
-import { MachinePath } from './routing/machine-path/machine-path.class';
+import { DEFAULT_MACHINE_SOCKET_DIR, MachinePath } from './routing/machine-path/machine-path.class';
 import { decodeFrame } from './routing/machine-path/frame.utils';
 import { ChannelDelivery } from './routing/channel-delivery/channel-delivery.class';
 
@@ -159,10 +159,9 @@ export class FluxMeshServer {
             }
         };
 
-        // The machine Delivery Path is opt-in: without a shared socket directory all
-        // same-Machine traffic rides Redis (ADR-0005).
+        // The machine Delivery Path (ADR-0005). An empty FLUX_MACHINE_SOCKET_DIR turns it off.
         this.machinePath = new MachinePath(
-            process.env['FLUX_MACHINE_SOCKET_DIR'] || undefined,
+            process.env['FLUX_MACHINE_SOCKET_DIR'] ?? DEFAULT_MACHINE_SOCKET_DIR,
             processAddress,
             onProcessFrame,
         );

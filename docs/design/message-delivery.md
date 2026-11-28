@@ -219,16 +219,19 @@ dedupe) and `packages/flux/mesh/src/routing/machine-path/` (MachinePath, frames)
   reached other Processes. The authority `channel-created` / `channel-empty` events on
   `GlobalChannelPubsub` still use it and still do not cross Processes; that is not Channel traffic
   and is left for a separate fix.
-- **The mesh publish is always sent**, once per message, on `~networks/{networkId}/channels/{name}`.
-  Only Processes with local Members subscribe to it, so this is not a broadcast. The Portal's live
-  packet view subscribes to the same key, and skipping the publish would hide same-Process traffic
-  from it. The header `{senderProcess};{senderClientId};{sequence};{servedByMachinePath}` lists the
-  peers that the machine path already served; they drop the Redis copy. The Portal parser ignores
-  the header, so its format is unchanged.
+- **The mesh publish is sent only when a listener needs it.** Listeners are the other Member
+  Processes and the Portal's live packet views. When the local and machine paths served all of
+  them, there is no Redis publish. The Portal's packet view announces itself on the membership key
+  (`+sniffer/{uuid}`) and answers each `+` from a Process that opens the Channel later. While it
+  listens, the mesh publishes on `~networks/{networkId}/channels/{name}`. The header
+  `{senderProcess};{senderClientId};{sequence};{servedByMachinePath}` lists the peers that the
+  machine path already served; they drop the Redis copy. The Portal parser ignores the header.
+  A Portal that stops without `-` only makes the mesh keep publishing, which is safe.
 - **Membership cache source** is a per-Channel Redis channel `~networks/{networkId}/channels/{name}/members`
-  that carries `+{processAddress}` / `-{processAddress}`, not an extended `channel-updated` event. Only
-  Processes with Members subscribe to it. A Process seeds the cache from the member set when it opens
-  the Channel.
+  that carries `+{processAddress}` / `-{processAddress}`, not an extended `channel-updated` event.
+  `channel-updated` is one key per Network, so every Process of the Network would get every join and
+  leave of every Channel. Only Processes with Members subscribe to the per-Channel key. A Process
+  seeds the cache from the member set when it opens the Channel.
 - **Flip overlap** is per machine link: for `MACHINE_PATH_OVERLAP_MS` (1 s) after a link opens, the
   peer gets both copies and dedupes. A peer without a link (still connecting, or failed) is served by
   the mesh publish alone.
@@ -237,7 +240,10 @@ dedupe) and `packages/flux/mesh/src/routing/machine-path/` (MachinePath, frames)
   a direct message to a Client on another Process went to the Redis channel `{address}`, which no
   Process subscribed to. An Agent on a Process without the Authority therefore could not connect:
   the RPC timed out and the Authority was unregistered as unresponsive.
-- **The machine path is opt-in** with `FLUX_MACHINE_SOCKET_DIR`. There is no default directory.
+- **The machine path is on by default.** The default directory is `{tmpdir}/flux-mesh-{uid}`. The
+  mesh refuses it when another user owns it or when other users can access it, because any user can
+  create a path in the temp directory first. `FLUX_MACHINE_SOCKET_DIR` sets another directory, and
+  an empty value turns the machine path off.
 - **Dedupe state** expires after 60 s without frames from a sender, not on leave or disconnect.
 - **Tests:** `routing/machine-path/machine-path.spec.ts` (frames, dedupe, links) and
   `mesh-e2e/src/delivery-paths.spec.ts` (three real mesh Processes, with and without the machine path).

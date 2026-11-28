@@ -5,6 +5,7 @@
  * and the caller uses the Redis path for that frame.
  */
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import type { TProcessAddress } from '@flux/shared/types';
 import { PicoLogger } from '@utils/pico-logger';
@@ -14,6 +15,9 @@ import { FrameDecoder, encodeFrame } from './frame.utils';
 export const MACHINE_PATH_OVERLAP_MS: number = 1_000;
 const RETRY_AFTER_FAILURE_MS: number = 5_000;
 const MAX_PENDING_BYTES: number = 16 * 1024 * 1024;
+
+// One directory per user: mesh Processes of the same user on one host find each other.
+export const DEFAULT_MACHINE_SOCKET_DIR: string = path.join(os.tmpdir(), `flux-mesh-${process.getuid?.() ?? 'user'}`);
 
 interface ILink {
     socket?: Bun.Socket<undefined>;
@@ -28,8 +32,11 @@ export class MachinePath {
     private readonly links: Map<TProcessAddress, ILink> = new Map();
     private listener?: Bun.UnixSocketListener<FrameDecoder>;
 
+    /**
+     * @param socketDir - The directory that holds the sockets. An empty string turns the machine path off.
+     */
     constructor(
-        private readonly socketDir: string | undefined,
+        private readonly socketDir: string,
         private readonly processAddress: TProcessAddress,
         private readonly onFrame: (frame: string) => void,
     ) {
@@ -122,6 +129,16 @@ export class MachinePath {
         try {
             // Frames on these sockets are trusted like the mesh itself (ADR-0004): keep the directory private.
             fs.mkdirSync(socketDir, { recursive: true, mode: 0o700 });
+
+            if (socketDir === DEFAULT_MACHINE_SOCKET_DIR) {
+                // Anyone can create this path in the shared temp directory first. Refuse one we do not own alone.
+                const stat: fs.Stats = fs.lstatSync(socketDir);
+
+                if (!stat.isDirectory() || (stat.uid !== process.getuid?.()) || ((stat.mode & 0o077) !== 0)) {
+                    throw new Error('the directory is not private to this user');
+                }
+            }
+
             // A socket file left by a dead Process with the same address blocks the bind.
             fs.rmSync(socketPath, { force: true });
 
@@ -264,6 +281,6 @@ export class MachinePath {
     private socketPath(
         processAddress: TProcessAddress,
     ): string {
-        return path.join(this.socketDir ?? '', `${processAddress.replaceAll('/', '-')}.sock`);
+        return path.join(this.socketDir, `${processAddress.replaceAll('/', '-')}.sock`);
     }
 }

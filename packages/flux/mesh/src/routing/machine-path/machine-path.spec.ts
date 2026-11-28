@@ -94,7 +94,7 @@ describe('MachinePath', () => {
     const createPeer = (
         address: TProcessAddress,
         received: string[],
-        dir: string | undefined,
+        dir: string,
     ): MachinePath => {
         const peer: MachinePath = new MachinePath(dir, address, (frame: string) => received.push(frame));
         peers.push(peer);
@@ -149,9 +149,9 @@ describe('MachinePath', () => {
         expect(a.isSettled('m/2' as TProcessAddress)).toBeFalse();
     });
 
-    it('is disabled without a socket directory', () => {
+    it('is disabled with an empty socket directory', () => {
         socketDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flux-machine-path-'));
-        const a: MachinePath = createPeer('m/1' as TProcessAddress, [], undefined);
+        const a: MachinePath = createPeer('m/1' as TProcessAddress, [], '');
 
         expect(a.enabled).toBeFalse();
         expect(a.send('m/2' as TProcessAddress, 'x')).toBeFalse();

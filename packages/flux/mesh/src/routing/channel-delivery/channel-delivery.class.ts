@@ -6,8 +6,9 @@
  * - `mesh`: one publish on the Channel's own Redis channel. Only Processes that hold
  *   Members subscribe to it, so no Process without Members receives the message.
  *
- * The mesh publish is always sent: it also feeds the Portal's live packet view and
- * serves every peer whose machine link is not settled. Peers that the machine path
+ * The mesh publish is skipped when the local and machine paths served every listener.
+ * Listeners are the other Member Processes and the Portal's live packet views; both
+ * announce themselves on the Channel's membership key. Peers that the machine path
  * already served are listed in the frame header and drop the Redis copy.
  */
 import {
@@ -26,10 +27,15 @@ import {
     encodeChannelFrame,
 } from '../machine-path/frame.utils';
 import { DuplicateFilter } from './duplicate-filter.class';
+import {
+    channelMembershipKey as membershipKey,
+    channelTopic,
+    channelTrafficKey as trafficKey,
+} from './channel-keys.utils';
 
 interface IOpenChannel {
     ready: Promise<void>;
-    // Processes, other than this one, that hold Members of the Channel.
+    // Processes, other than this one, that hold Members of the Channel, and Portal packet views.
     memberProcesses: Set<TProcessAddress>;
     onTraffic: (payload: string) => void;
     onMembership: (payload: string) => void;
@@ -52,22 +58,10 @@ export interface IChannelTopicServer {
     ): number;
 }
 
-export const channelTopic = (
-    networkId: TNetworkId_S,
-    channelName: TChannelName,
-): string => `networks/${networkId}/channels/${channelName}`;
-
-// The Portal's live packet view subscribes to the traffic key too; keep its format.
-const trafficKey = (
-    topic: string,
-): string => `~${topic}`;
-
-const membershipKey = (
-    topic: string,
-): string => `~${topic}/members`;
-
 export class ChannelDelivery {
     private readonly channels: Map<string, IOpenChannel> = new Map();
+    // A re-open waits for the close before it, so peers read our `-` before our `+`.
+    private readonly closing: Map<string, Promise<void>> = new Map();
     private readonly duplicateFilter: DuplicateFilter = new DuplicateFilter();
     private readonly machineAddress: TMachineAddress;
     private readonly sweepTimer: ReturnType<typeof setInterval>;
@@ -106,7 +100,8 @@ export class ChannelDelivery {
             onMembership: (payload: string) => this.receiveMembership(channel, payload),
         };
 
-        channel.ready = this.open(networkId, channelName, topic, channel)
+        channel.ready = (this.closing.get(topic) ?? Promise.resolve())
+            .then(() => this.open(networkId, channelName, topic, channel))
             .catch((error: unknown) => {
                 // Let the next join retry instead of caching the failure.
                 this.channels.delete(topic);
@@ -134,10 +129,7 @@ export class ChannelDelivery {
 
         this.channels.delete(topic);
 
-        // ponytail: a re-join during this close can race its `+` with this `-`, leaving a peer
-        // without us in its cache. Delivery holds (the mesh copy is always sent); only the
-        // machine path is lost until the next re-open. Sequence the two if that matters.
-        void channel.ready
+        const closed: Promise<void> = channel.ready
             .then(async () => {
                 await this.redisConnection.publishToRedisChannel(membershipKey(topic), `-${this.processAddress}`);
                 await this.redisConnection.unsubscribeFromRedisChannel(trafficKey(topic), channel.onTraffic);
@@ -145,7 +137,14 @@ export class ChannelDelivery {
             })
             .catch((error: unknown) => {
                 PicoLogger.error(`Failed to close channel '${topic}': ${String(error)}`, 'channel-delivery');
+            })
+            .finally(() => {
+                if (this.closing.get(topic) === closed) {
+                    this.closing.delete(topic);
+                }
             });
+
+        this.closing.set(topic, closed);
     }
 
     /**
@@ -162,6 +161,7 @@ export class ChannelDelivery {
         message: string,
     ): void {
         const topic: string = channelTopic(networkId, channelName);
+        const listeners: Set<TProcessAddress> = this.channels.get(topic)?.memberProcesses ?? new Set();
 
         // * local
         sender.publish(topic, message);
@@ -175,8 +175,9 @@ export class ChannelDelivery {
             message,
         });
 
-        for (const peer of this.channels.get(topic)?.memberProcesses ?? []) {
-            if (splitProcessAddress(peer)[0] !== this.machineAddress) {
+        for (const peer of listeners) {
+            // Listeners also include Portal packet views, whose addresses are not Process addresses.
+            if (!peer.startsWith(`${this.machineAddress}/`)) {
                 continue;
             }
 
@@ -186,6 +187,12 @@ export class ChannelDelivery {
         }
 
         // * mesh
+        // ponytail: a listener that opened the Channel a moment ago and whose `+` is not read
+        // yet misses this message. That is a publish concurrent with a join (at-most-once, ADR-0001).
+        if (servedByMachinePath.length === listeners.size) {
+            return;
+        }
+
         void this.redisConnection
             .publishToRedisChannel(
                 trafficKey(topic),

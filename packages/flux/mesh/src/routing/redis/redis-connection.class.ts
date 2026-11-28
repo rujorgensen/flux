@@ -5,6 +5,7 @@ import {
 } from '@core/redis/bun';
 import type {
     TAddress,
+    TChannelName,
     TClientId,
     TNetworkId_S,
     TNetworkToken_S,
@@ -14,6 +15,11 @@ import type {
 // import { NetworkAgentRedisService } from '@flux/mesh/store/redis/network-agent';
 import type { TGlobalChannel } from '../global-channel/global-channel-pubsub.class';
 import type { TProcessInbox } from '../addressing.utils';
+import {
+    channelMembershipKey,
+    channelTopic,
+    channelTrafficKey,
+} from '../channel-delivery/channel-keys.utils';
 import {
     type ISplitMessageResult,
     type TMessageConstruct,
@@ -44,12 +50,22 @@ export const getMeshRedisConnection = (
 
 export type MessageCallback = (message: string, channel?: string) => unknown;
 
+interface INetworkChannelListener {
+    topic: string;
+    listenerAddress: string;
+    onTraffic: MessageCallback;
+    onMembership: MessageCallback;
+}
+
 export class RedisConnection {
     // Dedicated client for handling hash
     private readonly cacheClient: BunRedisClient;
 
     // Dedicated clients for handling pub/sub
     private readonly pubSub: BunRedisPubSub;
+
+    // Portal packet views, keyed by the caller's callback so that unsubscribe finds the wrappers.
+    private readonly networkChannelListeners: Map<unknown, INetworkChannelListener> = new Map();
 
     // Wrapper to not expose BunRedisClient functions
     public readonly hash;
@@ -453,6 +469,11 @@ export class RedisConnection {
     /**
      * Subscribes to data packets published on a specific network channel.
      * Invokes the callback with the raw data string from each packet.
+     *
+     * The mesh skips the Redis copy of a Channel message when no listener needs it
+     * (ADR-0005). This subscriber announces itself on the Channel's membership key, so
+     * the mesh Processes publish to Redis while it listens. It answers each `+` from a
+     * Process that opens the Channel later, so that Process learns about it too.
      */
     public async subscribeToNetworkChannel(
         networkId: string,
@@ -462,20 +483,31 @@ export class RedisConnection {
             data: string,
         ) => void,
     ): Promise<void> {
+        const topic: string = channelTopic(networkId as TNetworkId_S, channelName as TChannelName);
+        const listenerAddress: string = `sniffer/${crypto.randomUUID()}`;
+
+        const onTraffic: MessageCallback = (message: string) => {
+            // Message format: {header}:nc-on-pub:{clientId}:{channelName}:{data}
+            const splitMessageResult: ISplitMessageResult = splitOrThrowMessage(message as TMessageConstruct);
+
+            callback(
+                splitMessageResult.clientId,
+                splitMessageResult.data,
+            );
+        };
+
+        const onMembership: MessageCallback = (payload: string) => {
+            if (payload.startsWith('+') && (payload !== `+${listenerAddress}`)) {
+                void this.pubSub.publish(channelMembershipKey(topic), `+${listenerAddress}`);
+            }
+        };
+
         try {
-            const redisKey = `~networks/${networkId}/channels/${channelName}`;
+            await this.pubSub.subscribe(channelMembershipKey(topic), onMembership);
+            await this.pubSub.subscribe(channelTrafficKey(topic), onTraffic);
+            await this.pubSub.publish(channelMembershipKey(topic), `+${listenerAddress}`);
 
-            await this.pubSub
-                .subscribe(redisKey, (message: string) => {
-
-                    // Message format: {processAddress}:nc-on-pub:{clientId}:{channelName}:{data}
-                    const splitMessageResult: ISplitMessageResult = splitOrThrowMessage(message as TMessageConstruct);
-
-                    callback(
-                        splitMessageResult.clientId,
-                        splitMessageResult.data,
-                    );
-                });
+            this.networkChannelListeners.set(callback, { topic, listenerAddress, onTraffic, onMembership });
         } catch (error) {
             console.error(`Failed to subscribe to network channel '${networkId}/${channelName}':`, error);
         }
@@ -492,14 +524,23 @@ export class RedisConnection {
             data: string,
         ) => void,
     ): void {
-        const redisKey = `~networks/${networkId}/channels/${channelName}`;
+        const listener: INetworkChannelListener | undefined = this.networkChannelListeners.get(callback);
 
-        this.pubSub
-            .unsubscribe(redisKey, callback as MessageCallback)
-            .catch((error) => {
+        if (!listener) {
+            return;
+        }
+
+        this.networkChannelListeners.delete(callback);
+
+        Promise
+            .all([
+                this.pubSub.publish(channelMembershipKey(listener.topic), `-${listener.listenerAddress}`),
+                this.pubSub.unsubscribe(channelTrafficKey(listener.topic), listener.onTraffic),
+                this.pubSub.unsubscribe(channelMembershipKey(listener.topic), listener.onMembership),
+            ])
+            .catch((error: unknown) => {
                 console.error(`Failed to unsubscribe from network channel '${networkId}/${channelName}':`, error);
-            })
-            ;
+            });
     }
 
     /**
