@@ -1,5 +1,4 @@
 import {
-    type TRedisEventChannel,
     BunRedisClient,
     BunRedisPubSub,
 } from '@core/redis/bun';
@@ -193,19 +192,19 @@ export class RedisConnection {
     }
 
     /**
-     * Subscribes to websocket channel events from all processes.
+     * Subscribes to one websocket channel event from all processes.
      */
     public async subscribeWebsocketChannelEvent(
+        channel: TGlobalChannel,
         callback: (
-            channel: TGlobalChannel,
             skipProcessAddress: TProcessAddress,
             message: string,
         ) => unknown,
     ): Promise<void> {
         try {
-            await this.pubSub.subscribe('~*', (
+            // A literal channel: Bun's subscribe is SUBSCRIBE, so a pattern like `~*` matches nothing.
+            await this.pubSub.subscribe(`~${channel}`, (
                 message: string,
-                preFixedChannel: TRedisEventChannel,
             ) => {
                 const index = message.indexOf(':');
 
@@ -214,13 +213,12 @@ export class RedisConnection {
                     : [message, ''];
 
                 callback(
-                    preFixedChannel.slice(1) as TGlobalChannel,
                     skipProcessAddress as TProcessAddress,
                     message_,
                 );
             });
         } catch {
-            console.log('Error caught while subscribing to websocket channel event globally');
+            console.log(`Error caught while subscribing to websocket channel event '${channel}'`);
         }
     }
 

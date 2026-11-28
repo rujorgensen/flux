@@ -59,7 +59,7 @@ import {
     type RedisConnection,
     getMeshRedisConnection,
 } from './routing/redis/redis-connection.class';
-import { GlobalChannelPubsub } from './routing/global-channel/global-channel-pubsub.class';
+import { GlobalChannelPubsub, type TGlobalChannel } from './routing/global-channel/global-channel-pubsub.class';
 import {
     NetworkChannelManager,
 } from './business-logic/channels/channel-manager.class';
@@ -454,9 +454,13 @@ export class FluxMeshServer {
                                 return;
                             }
 
-                            // Subscribe to the events 
-                            ws.subscribe(`~/networks/${ws.data.networkId}/channel-created`);
-                            ws.subscribe(`~/networks/${ws.data.networkId}/channel-empty`);
+                            // Subscribe to the events, also from Channels on other processes
+                            for (const event of ['channel-created', 'channel-empty']) {
+                                const channel = `~/networks/${ws.data.networkId}/${event}` as TGlobalChannel;
+
+                                ws.subscribe(channel);
+                                void this.globalChannelPubsub.listen(channel);
+                            }
 
                             return;
                         }
