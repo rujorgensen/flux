@@ -216,9 +216,9 @@ dedupe) and `packages/flux/mesh/src/routing/machine-path/` (MachinePath, frames)
 
 - **The `~*` broadcast never worked.** Bun's `RedisClient.subscribe` is `SUBSCRIBE`, not
   `PSUBSCRIBE`, so `~*` was a literal channel name. Before this change, Channel messages never
-  reached other Processes. The authority `channel-created` / `channel-empty` events on
-  `GlobalChannelPubsub` still use it and still do not cross Processes; that is not Channel traffic
-  and is left for a separate fix.
+  reached other Processes. The Authority events `channel-created` / `channel-empty` on
+  `GlobalChannelPubsub` had the same bug. Now a Process subscribes to the literal key of each event
+  when an Authority on it subscribes to the events.
 - **The mesh publish is sent only when a listener needs it.** Listeners are the other Member
   Processes and the Portal's live packet views. When the local and machine paths served all of
   them, there is no Redis publish. The Portal's packet view announces itself on the membership key

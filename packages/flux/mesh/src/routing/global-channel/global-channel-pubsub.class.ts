@@ -14,35 +14,46 @@ export type TGlobalChannel = string & { __brand: 'global-channel'; };
 type TWebsocketData = {};
 export class GlobalChannelPubsub {
 
+    // ponytail: never unsubscribed; one key per event and Network with an Authority on this Process.
+    private readonly listening: Set<string> = new Set();
+
     constructor(
         private readonly redisConnection: RedisConnection,
         private readonly bunServer: Bun.Server<TWebsocketData>,
         private readonly processAddress: TProcessAddress,
-    ) {
-        this.subscribeWebsocketChannelEvent();
-    }
+    ) { }
 
     /**
-     * Subscribes to the websocket channel event and publishes it on the local process.
+     * Forwards the channel's events from other processes to the local subscribers.
+     * Call it when a local websocket subscribes to the channel.
      */
-    private subscribeWebsocketChannelEvent(
-    ): void {
-        void this.redisConnection
-            .subscribeWebsocketChannelEvent((
-                channel: TGlobalChannel,
-                skipProcessAddress: TProcessAddress,
-                message: string,
-            ): void => {
-                if (this.processAddress === skipProcessAddress) {
-                    return;
-                }
+    public listen(
+        channel: TGlobalChannel,
+    ): Promise<void> {
+        if (this.listening.has(channel)) {
+            return Promise.resolve();
+        }
 
-                // Publish it on the local process
-                this.bunServer.publish(
-                    message,
-                    channel,
-                );
-            });
+        this.listening.add(channel);
+
+        return this.redisConnection
+            .subscribeWebsocketChannelEvent(
+                channel,
+                (
+                    skipProcessAddress: TProcessAddress,
+                    message: string,
+                ): void => {
+                    // The publishing process already published it locally
+                    if (this.processAddress === skipProcessAddress) {
+                        return;
+                    }
+
+                    this.bunServer.publish(
+                        channel,
+                        message,
+                    );
+                },
+            );
     }
 
     /**

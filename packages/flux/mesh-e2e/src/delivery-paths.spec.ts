@@ -28,48 +28,11 @@ import {
 } from '@flux/mesh/test/setup/infrastructure';
 import { RedisConnection } from '../../mesh/src/routing/redis/redis-connection.class';
 import { waitFor } from './reconnect-helpers';
+import { spawnMesh } from './fixtures/spawn-mesh';
 
 const NETWORK_ACCESS_TOKEN: string = 'delivery-paths-network-access-token';
 const CODE_TO_ACCESS_NETWORK: string = 'code-to-access-network';
 const CHANNEL_NAME: string = 'delivery-paths-channel';
-
-const spawnMesh = async (
-    port: number,
-    socketDir: string | undefined,
-): Promise<Subprocess> => {
-    const child: Subprocess<'ignore', 'pipe', 'inherit'> = Bun.spawn(
-        ['bun', path.join(import.meta.dir, 'fixtures/mesh-process.fixture.ts')],
-        {
-            env: {
-                ...process.env,
-                FLUX_TEST_MESH_PORT: String(port),
-                FLUX_MACHINE_SOCKET_DIR: socketDir ?? '',
-            },
-            stdout: 'pipe',
-            stderr: 'inherit',
-        },
-    );
-
-    const reader = child.stdout.getReader();
-    const decoder: TextDecoder = new TextDecoder();
-    let output: string = '';
-
-    while (!output.includes('ready')) {
-        const { value, done } = await reader.read();
-
-        if (done) {
-            throw new Error(`Mesh on port ${port} exited before it was ready`);
-        }
-
-        output += decoder.decode(value);
-    }
-
-    reader.releaseLock();
-    // Keep draining stdout so the child never blocks on a full pipe.
-    void child.stdout.pipeTo(new WritableStream());
-
-    return child;
-};
 
 const connectAuthority = async (
     networkId: string,
