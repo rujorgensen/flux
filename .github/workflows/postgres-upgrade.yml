@@ -1,0 +1,48 @@
+# Checks that a changed Postgres image in .deploy/ starts on the data of the image on the
+# base branch. A fresh-volume test cannot catch a major upgrade that needs pg_upgrade:
+# postgres:19 on the postgres:18 volume took production down on 2026-11-28.
+name: Postgres upgrade check
+
+on:
+  pull_request:
+    paths:
+      - '.deploy/**'
+      - 'scripts/check-postgres-upgrade.sh'
+      - '.github/workflows/postgres-upgrade.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-upgrade:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Start each changed Postgres image on the data of the base image
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          pairs=""
+
+          for file in .deploy/docker-compose*.yml; do
+            new=$(grep -oE "postgres:[0-9][^'\" ]*" "$file" | head -1 || true)
+            old=$(git show "origin/$BASE_REF:$file" 2>/dev/null | grep -oE "postgres:[0-9][^'\" ]*" | head -1 || true)
+
+            if [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ]; then
+              echo "$file: $old -> $new"
+              pairs="$pairs$old $new"$'\n'
+            fi
+          done
+
+          if [ -z "$pairs" ]; then
+            echo "No Postgres image changed."
+            exit 0
+          fi
+
+          while read -r old new; do
+            scripts/check-postgres-upgrade.sh "$old" "$new"
+          done < <(printf '%s' "$pairs" | sort -u)
