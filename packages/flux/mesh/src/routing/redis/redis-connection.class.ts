@@ -13,6 +13,7 @@ import type {
 // import { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
 // import { NetworkAgentRedisService } from '@flux/mesh/store/redis/network-agent';
 import type { TGlobalChannel } from '../global-channel/global-channel-pubsub.class';
+import type { TProcessInbox } from '../addressing.utils';
 import {
     type ISplitMessageResult,
     type TMessageConstruct,
@@ -378,7 +379,7 @@ export class RedisConnection {
      * Publishes a message directly to an address.
      */
     public async directPublish(
-        address: TAddress | TProcessAddress,
+        address: TAddress | TProcessAddress | TProcessInbox,
         message: string,
     ): Promise<void> {
         try {
@@ -392,7 +393,7 @@ export class RedisConnection {
      * Subscribes to messages on a Redis channel.
      */
     public subscribe(
-        channelId: TProcessAddress | TClientId,
+        channelId: TProcessAddress | TClientId | TProcessInbox,
         callback: MessageCallback
     ): void {
         const redisCallback = (message: string) => callback(message);
@@ -416,6 +417,37 @@ export class RedisConnection {
             .catch(() => {
                 console.log('error caught #1');
             });
+    }
+
+    // ****************************************************************************
+    // *** Channel Delivery (ADR-0005)
+    // ****************************************************************************
+
+    /**
+     * Publishes on a Redis channel that only interested Processes subscribe to.
+     */
+    public async publishToRedisChannel(
+        redisChannel: string,
+        message: string,
+    ): Promise<void> {
+        await this.pubSub.publish(redisChannel, message);
+    }
+
+    /**
+     * Subscribes to a Redis channel and resolves once the subscription is active.
+     */
+    public subscribeToRedisChannel(
+        redisChannel: string,
+        callback: MessageCallback,
+    ): Promise<void> {
+        return this.pubSub.subscribe(redisChannel, callback);
+    }
+
+    public unsubscribeFromRedisChannel(
+        redisChannel: string,
+        callback: MessageCallback,
+    ): Promise<void> {
+        return this.pubSub.unsubscribe(redisChannel, callback);
     }
 
     /**

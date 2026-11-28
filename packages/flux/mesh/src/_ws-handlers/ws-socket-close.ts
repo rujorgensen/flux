@@ -1,3 +1,4 @@
+import type { TChannelName, TNetworkId_S } from '@flux/shared/types';
 import { PicoLogger } from '@utils/pico-logger';
 import { TConnectedClientSocket } from '../connected-client-socket.types';
 import { NetworkAuthorityCache } from '../register/network-authority-cache.class';
@@ -7,6 +8,7 @@ export const onSocketClosed = (
     clientMap: Map<string, TConnectedClientSocket>,
     networkAuthorityRedisCache: NetworkAuthorityCache,
     networkAgentService: () => NetworkAgentService,
+    onChannelLeft: (networkId: TNetworkId_S, channelName: TChannelName) => void,
 ) => async (
     ws: TConnectedClientSocket,
     code: number,
@@ -36,6 +38,7 @@ export const onSocketClosed = (
                 ws.unsubscribe(
                     `networks/${ws.data.networkId}/channels/${channelName}`
                 );
+                onChannelLeft(ws.data.networkId, channelName);
             }
 
             // * Unregister agent and leave channels

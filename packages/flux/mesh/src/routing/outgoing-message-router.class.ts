@@ -6,9 +6,12 @@ import {
     type TClientId,
     type TMachineAddress,
     type TProcessId,
+    type TProcessAddress,
     splitAddressOrThrow,
 } from '@flux/shared/types';
-import { readMachineAddress, readProcessId } from './addressing.utils';
+import { readMachineAddress, readProcessId, processInboxChannel } from './addressing.utils';
+import type { MachinePath } from './machine-path/machine-path.class';
+import { encodeDirectFrame } from './machine-path/frame.utils';
 import {
     type RedisConnection,
     getMeshRedisConnection,
@@ -22,6 +25,7 @@ export class OutgoingMessageRouter {
     private readonly redisConnection: RedisConnection = getMeshRedisConnection();
 
     constructor(
+        private readonly machinePath: MachinePath,
         private readonly passToLocalClientOrThrowUnknownClient: (
             clientId: TClientId,
             message: string,
@@ -44,21 +48,17 @@ export class OutgoingMessageRouter {
     ): void {
         const [machineAddress, processId, clientId] = splitAddressOrThrow(address);
 
-        // * Not on the same machine
-        if (machineAddress !== this.machineAddress) {
-            PicoLogger.log('🛣️ Routing message to machine', 'routing');
+        // * On another process: the machine path when on this machine and its link is up,
+        // * else the destination process inbox on Redis.
+        if ((machineAddress !== this.machineAddress) || (processId !== this.processId)) {
+            PicoLogger.log(`🛣️ Routing message from process '${this.machineAddress}/${this.processId}' to process '${machineAddress}/${processId}'`, 'routing');
 
-            void this.redisConnection.directPublish(address, message);
+            const destination: TProcessAddress = `${machineAddress}/${processId}`;
+            const frame: string = encodeDirectFrame(address, message);
 
-            return;
-        }
-
-        // * On the same machine, but not on the same process
-        if (processId !== this.processId) {
-            PicoLogger.log(`🛣️  Routing message from process ID '${this.processId}' to process ID: '${processId}'`, 'routing');
-
-            // ! Route through Redis for now, but change to direct process connection
-            void this.redisConnection.directPublish(address, message);
+            if ((machineAddress !== this.machineAddress) || !this.machinePath.send(destination, frame)) {
+                void this.redisConnection.directPublish(processInboxChannel(destination), frame);
+            }
 
             return;
         }

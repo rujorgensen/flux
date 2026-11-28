@@ -18,3 +18,8 @@ mesh.onReady(() => console.log('🚀 Mesh server running! Ready to receive conne
 
 - Point every Agent and Authority at your mesh via the `domain` option, e.g. `new FluxAgent('my-network-id', { domain: 'https://mesh.example.com' })`.
 - The Mesh is stateless beyond its coordination bus and never touches the Portal's database on the message hot-path.
+- Requires `FLUX_MESH_REDIS_URL` (the Redis-protocol coordination bus, e.g. DragonflyDB).
+- Several mesh Processes on one Machine can send to each other over Unix sockets instead of Redis.
+  Set `FLUX_MACHINE_SOCKET_DIR` to a directory that all of them can write (for containers, a shared
+  volume). Only the mesh Processes must have access to it: the mesh trusts frames on these sockets.
+  If it is unset, or a link cannot open, that traffic goes through Redis.

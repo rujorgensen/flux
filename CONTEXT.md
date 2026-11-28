@@ -102,6 +102,12 @@ A derived classification of how a Channel's Members are spread across the topolo
 `same-machine`, or `distributed` — used to avoid unnecessary cross-Process/-Machine fan-out when a
 message is published.
 
+**Delivery Path**:
+The transport a Channel's Messages take — `local` (within one Process), `machine` (between Processes
+on one Machine), or `mesh` (across Machines via the coordination bus). Chosen from the Channel's
+Member Distribution; a future `peer` path carries data off the Mesh (see ADR-0003).
+_Avoid_: broker
+
 ### Peering
 
 **Agent Peering**:
