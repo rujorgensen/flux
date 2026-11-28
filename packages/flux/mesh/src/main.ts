@@ -45,6 +45,7 @@ import {
     readMachineAddress,
     readProcessAddress,
     readProcessId,
+    processInboxChannel,
 } from './routing/addressing.utils';
 import { OPTIONS_RESPONSE } from './_routes/options.route';
 import { authorizeNetworkAuthority } from './_routes/auth/network-authority.post.route';
@@ -74,6 +75,9 @@ import { truncateString } from '@flux/shared/utils';
 import { ProcessClass } from './business-logic/processes/process.class';
 import { onSocketClosed } from './_ws-handlers/ws-socket-close';
 import { NetworkAgentService } from './register/network-agent.service';
+import { DEFAULT_MACHINE_SOCKET_DIR, MachinePath } from './routing/machine-path/machine-path.class';
+import { decodeFrame } from './routing/machine-path/frame.utils';
+import { ChannelDelivery } from './routing/channel-delivery/channel-delivery.class';
 
 PicoLogger.configure({
     allowScopes: '*',
@@ -120,6 +124,10 @@ export class FluxMeshServer {
     private readonly authorityManager: AuthorityManager;
     private readonly processClass: ProcessClass;
     private readonly networkAgentService: NetworkAgentService;
+    private readonly machinePath: MachinePath;
+    private readonly channelDelivery: ChannelDelivery;
+    // Cleared on stop, so a stopped server never touches Redis again.
+    private readonly timers: Array<ReturnType<typeof setTimeout>> = [];
 
     constructor(
         private readonly optionsOrPort?: TOptions | number,
@@ -129,7 +137,43 @@ export class FluxMeshServer {
         const networkAuthorityRedisCache: NetworkAuthorityCache = new NetworkAuthorityCache();
         const networkAgentRedisCache: NetworkAgentRedisCache = new NetworkAgentRedisCache();
 
+        // One inbox for frames from other Processes, over the machine path or Redis.
+        const onProcessFrame = (frame: string): void => {
+            const decoded = decodeFrame(frame);
+
+            if (decoded?.kind === 'C') {
+                this.channelDelivery.receiveFromMachine(decoded.channel);
+
+                return;
+            }
+
+            // A direct frame is only ever for this Process; never route it on.
+            if (decoded?.address === processAddress) {
+                processMessageRouter.message(processAddress, decoded.message);
+            } else if (decoded?.address.startsWith(`${processAddress}/`)) {
+                try {
+                    outgoingMessageRouter.message(decoded.address as TAddress, decoded.message);
+                } catch (error) {
+                    PicoLogger.warn(`Dropped direct message for '${decoded.address}': ${error instanceof Error ? error.message : String(error)}`, 'routing');
+                }
+            }
+        };
+
+        // The machine Delivery Path (ADR-0005). An empty FLUX_MACHINE_SOCKET_DIR turns it off.
+        this.machinePath = new MachinePath(
+            process.env['FLUX_MACHINE_SOCKET_DIR'] ?? DEFAULT_MACHINE_SOCKET_DIR,
+            processAddress,
+            onProcessFrame,
+        );
+
+        // Direct frames the machine path could not carry arrive here through Redis.
+        this.redisConnection.subscribe(
+            processInboxChannel(processAddress),
+            (frame: string) => onProcessFrame(frame),
+        );
+
         const outgoingMessageRouter: OutgoingMessageRouter = new OutgoingMessageRouter(
+            this.machinePath,
             // passToLocalClient:
             (
                 clientId: TClientId,
@@ -144,7 +188,7 @@ export class FluxMeshServer {
                 client.send(message);
             }
         );
-        const processMessageRouter: ProcessMessageRouter = new ProcessMessageRouter();
+        const processMessageRouter: ProcessMessageRouter = new ProcessMessageRouter(this.machinePath);
 
         const globalRPCClient: GlobalRPCClient<
             'authorizeAgentConnection' | 'authorizeChannelAccess'
@@ -229,6 +273,7 @@ export class FluxMeshServer {
                                     uid: decodedToken.agentUID,
                                     machineUID: decodedToken.machineUID,
                                     channelNames: new Set(),
+                                    sequence: 0,
                                     throughput: {
                                         bytes: 0,
                                         packets: 0,
@@ -429,10 +474,13 @@ export class FluxMeshServer {
                             if (validateChannelNameOrThrow(channelName)) {
                                 if (ws.data.channelNames.has(channelName)) {
                                     // Don't publish to self
-                                    void this.globalChannelPubsub.publish(
-                                        `networks/${ws.data.networkId}/channels/${channelName}`,
-                                        `${ON_NETWORK_CHANNEL_PUBLISH}:${ws.data.id}:${channelName}:${data}`,
+                                    this.channelDelivery.publish(
                                         ws,
+                                        ws.data.id,
+                                        ++ws.data.sequence,
+                                        ws.data.networkId,
+                                        channelName,
+                                        `${ON_NETWORK_CHANNEL_PUBLISH}:${ws.data.id}:${channelName}:${data}`,
                                     );
 
                                     // Add the usage to the channel
@@ -513,6 +561,13 @@ export class FluxMeshServer {
                                                 ws.data.address,
                                             );
 
+                                        // Subscribe-before-ack: the Channel's Redis channel is live before the Client may publish.
+                                        await this.channelDelivery
+                                            .addLocalMember(
+                                                ws.data.networkId,
+                                                channelName,
+                                            );
+
                                         ws.data.channelNames.add(channelName);
                                         ws.send(`${SUBSCRIBED_NETWORK_CHANNEL_NAME}:${channelName}`);
                                         PicoLogger.log(`🎉 Client was authorized on channel name '${channelName}'`, 'authorized');
@@ -569,6 +624,7 @@ export class FluxMeshServer {
                                     );
 
                                 ws.data.channelNames.delete(channelName);
+                                this.channelDelivery.removeLocalMember(ws.data.networkId, channelName);
                                 ws.send(`${UNSUBSCRIBED_NETWORK_CHANNEL_NAME}:${channelName}`);
                                 console.log(`🚪 Client left channel name '${channelName}'`);
 
@@ -649,6 +705,7 @@ export class FluxMeshServer {
                     clientMap,
                     networkAuthorityRedisCache,
                     () => this.networkAgentService,
+                    (networkId: TNetworkId_S, channelName: TChannelName) => this.channelDelivery.removeLocalMember(networkId, channelName),
                 ),
 
                 // The socket is ready to receive more data
@@ -664,6 +721,13 @@ export class FluxMeshServer {
             processAddress,
         );
         this.channelManager = new NetworkChannelManager(this.globalChannelPubsub);
+        this.channelDelivery = new ChannelDelivery(
+            this.redisConnection,
+            this.bunServer,
+            this.machinePath,
+            this.channelManager,
+            processAddress,
+        );
         this.networkAgentService = new NetworkAgentService(
             networkAgentRedisCache,
             this.redisConnection,
@@ -686,35 +750,35 @@ export class FluxMeshServer {
         );
 
         // Check if there is any cleanup to do from previous run in case of crash
-        setTimeout(() => {
+        this.timers.push(setTimeout(() => {
             void this.processClass
                 .cleanupOrphans(machineAddress)
                 .then(() => PicoLogger.log('Cleanup complete', 'startup'))
                 .catch(() => PicoLogger.error('Cleanup failed', 'startup'))
                 ;
-        }, UPDATE_INTERVAL + 100);
+        }, UPDATE_INTERVAL + 100));
 
-        setInterval(() => {
+        this.timers.push(setInterval(() => {
             void this.processClass
                 .cleanupOrphans(machineAddress)
                 .then(() => PicoLogger.log('Cleanup complete', 'startup'))
                 .catch(() => PicoLogger.error('Cleanup failed', 'startup'))
                 ;
-        }, 300_000); // Every 5 minutes
+        }, 300_000)); // Every 5 minutes
 
         // TODO: DETECT WHEN READY
-        setTimeout(() => {
+        this.timers.push(setTimeout(() => {
             console.log(`🚀 Flux mesh server running on localhost:${port}`);
 
-            setInterval(() => {
+            this.timers.push(setInterval(() => {
                 void this.processClass
                     .setConnected(`${machineAddress}/${processId}`);
-            }, UPDATE_INTERVAL);
+            }, UPDATE_INTERVAL));
 
             for (const cb of this.onReadyListeners) {
                 cb();
             }
-        }, 50);
+        }, 50));
     }
 
     public onReady(
@@ -739,6 +803,11 @@ export class FluxMeshServer {
     public async stop(
     ): Promise<void> {
         clientMap.clear();
+        for (const timer of this.timers) {
+            clearTimeout(timer);
+        }
+        this.channelDelivery.stop();
+        this.machinePath.stop();
 
         // 'true': Force stop and close all active connections
         await this.bunServer.stop(true);

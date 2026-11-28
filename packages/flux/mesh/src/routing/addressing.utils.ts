@@ -38,6 +38,16 @@ export const readMachineAddress = (
 };
 
 /**
+ * The Redis channel where a process receives direct frames (`D\n{address}\n{message}`)
+ * that the machine path could not carry.
+ */
+export type TProcessInbox = `${TProcessAddress}/inbox`;
+
+export const processInboxChannel = (
+    processAddress: TProcessAddress,
+): TProcessInbox => `${processAddress}/inbox`;
+
+/**
  * Returns the process address.
  * 
  * @returns { TProcessAddress } The current process address

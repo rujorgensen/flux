@@ -145,6 +145,17 @@ export class NetworkChannelManager {
             );
     }
 
+    public readNetworkChannelMemberAddresses(
+        networkId: TNetworkId_S,
+        channelName: TChannelName,
+    ): Promise<TAddress[]> {
+        return this.networkChannelService
+            .readNetworkChannelMemberAddresses(
+                networkId,
+                channelName,
+            );
+    }
+
     // ****************************************************************************
     // *** Update
     // ****************************************************************************

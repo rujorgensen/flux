@@ -18,6 +18,8 @@ import {
     readMachineAddress,
 } from './addressing.utils';
 import { PicoLogger } from '@utils/pico-logger';
+import type { MachinePath } from './machine-path/machine-path.class';
+import { encodeDirectFrame } from './machine-path/frame.utils';
 
 export class ProcessMessageRouter {
     private readonly machineAddress: TMachineAddress = readMachineAddress();
@@ -25,6 +27,10 @@ export class ProcessMessageRouter {
     private readonly processId: TProcessId = readProcessId();
     private readonly redisConnection: RedisConnection = getMeshRedisConnection();
     private readonly localCallbacks: Set<TCallbackFunction> = new Set();
+
+    constructor(
+        private readonly machinePath: MachinePath,
+    ) { }
 
     /**
      * Sends a message to a process.
@@ -49,9 +55,11 @@ export class ProcessMessageRouter {
 
         // * Not on the same process
         if (processId !== this.processId) {
-            PicoLogger.log('🛣️ Routing message to process (todo; direct process)', 'routing');
-            // ! Route through Redis for now, but change to direct process connection
-            void this.redisConnection.directPublish(address, message);
+            PicoLogger.log('🛣️ Routing message to process', 'routing');
+
+            if (!this.machinePath.send(address, encodeDirectFrame(address, message))) {
+                void this.redisConnection.directPublish(address, message);
+            }
 
             return;
         }
