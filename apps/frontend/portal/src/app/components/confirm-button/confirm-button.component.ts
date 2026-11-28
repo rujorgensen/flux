@@ -133,6 +133,8 @@ export class ConfirmButtonComponent implements OnDestroy {
         const armedWidth: number = Math.ceil(this._armedText().nativeElement.offsetWidth + chrome);
 
         // Commit the rest width, so the change to the armed width transitions.
+        // Reading offsetWidth forces the reflow; `void` only discards the value.
+        // oxlint-disable-next-line no-meaningless-void-operator
         void button.offsetWidth;
         button.style.width = `${Math.max(armedWidth, this._restWidth)}px`;
         this.armed.set(true);
