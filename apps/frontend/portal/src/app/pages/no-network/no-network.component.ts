@@ -7,7 +7,8 @@ import {
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Subscription, filter } from 'rxjs';
+import { Subscription } from 'rxjs';
+import { filterNil } from '$lib/app/_operators/filter-nil.operator';
 import { NetworksService, MAX_NETWORKS } from '../../_services/networks.service';
 import { InstanceService } from '../../_services/instance.service';
 
@@ -38,7 +39,7 @@ export class NoNetworkPageComponent implements OnInit, OnDestroy {
     ): void {
         // Redirect to dashboard as soon as a network becomes selected
         this.networkSubscription = this.networksService.selectedNetwork$.pipe(
-            filter((network) => network !== null),
+            filterNil(),
         )
             .subscribe({
                 next: () => {

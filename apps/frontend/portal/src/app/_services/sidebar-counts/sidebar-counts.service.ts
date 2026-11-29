@@ -1,13 +1,13 @@
 import { Injectable } from '@angular/core';
 import {
     type Observable,
-    filter,
     from,
     map,
     shareReplay,
     startWith,
     switchMap,
 } from 'rxjs';
+import { filterNil } from '$lib/app/_operators/filter-nil.operator';
 import { api } from '../api/api';
 import { NetworksService } from '../networks.service';
 import type { TNetworkChannelCountAt } from '@flux/shared/types';
@@ -34,7 +34,7 @@ export class NetworkStatsService {
         const initialCounts$ = this.networksService
             .selectedNetwork$
             .pipe(
-                filter((network) => !!network),
+                filterNil(),
                 switchMap((network) => {
                     const networkId = network.id;
 

@@ -8,7 +8,6 @@ import {
 } from '@persistica/flux-agent';
 import {
     type Observable,
-    filter,
     from,
     shareReplay,
     switchMap,
@@ -16,7 +15,7 @@ import {
 } from 'rxjs';
 import { NetworksService } from '../networks.service';
 import { resolveInternalMeshDomain } from './internal-mesh-domain.fn';
-import type { INetwork_S } from '@flux/shared/features/networks';
+import { filterNil } from '$lib/app/_operators/filter-nil.operator';
 
 @Injectable({
     providedIn: 'root',
@@ -35,7 +34,7 @@ export class FluxNetworkAgentService {
         this.networkFluxAgent$$ = networksService
             .selectedNetwork$
             .pipe(
-                filter((network): network is INetwork_S => network !== null),
+                filterNil(),
                 take(1),
                 switchMap(() => from(new FluxAgent(
                     'internal-network',

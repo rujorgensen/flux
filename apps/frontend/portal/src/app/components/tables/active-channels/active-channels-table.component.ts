@@ -23,7 +23,8 @@ import {
     deriveChannelFillPercent,
 } from './channel-capacity.utils';
 import { NetworksService } from '$lib/app/_services/networks.service';
-import { filter, map, type Observable } from 'rxjs';
+import { map, type Observable } from 'rxjs';
+import { filterNil } from '$lib/app/_operators/filter-nil.operator';
 import type { INetwork_S } from '@flux/shared/features/networks';
 
 const MAX_SNIFF_PACKETS = 50;
@@ -75,7 +76,7 @@ export class DeriveChannelFillPercent implements PipeTransform {
     ): Observable<number> {
         return this._networksService.selectedNetwork$
             .pipe(
-                filter((network) => network !== null),
+                filterNil(),
                 map((network: INetwork_S) =>
                     deriveChannelFillPercent(network.subscription, members),
                 ),
@@ -139,7 +140,7 @@ export class ActiveChannelsTableComponent implements OnDestroy {
         this.maxChannelMembers$$ = this._networksService
             .selectedNetwork$
             .pipe(
-                filter((network) => network !== null),
+                filterNil(),
                 map((network: INetwork_S) => MAX_CHANNEL_MEMBERS_BY_SUBSCRIPTION_TYPE[network.subscription]),
             );
     }
