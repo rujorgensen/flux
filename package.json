@@ -116,7 +116,7 @@
         "vite-tsconfig-paths": "catalog:",
         "vitest": "5.1.2"
     },
-    "packageManager": "bun@1.4.4",
+    "packageManager": "bun@1.4.5",
     "peerDependencies": {
         "typescript": "6.0.3"
     },
