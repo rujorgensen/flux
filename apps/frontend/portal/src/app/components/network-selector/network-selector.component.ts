@@ -39,6 +39,9 @@ export class NetworkSelectorComponent {
         network: INetwork_S,
     ): void {
         this.networksService.selectNetwork(network);
+
+        // The daisyUI dropdown stays open while focus is inside it.
+        (document.activeElement as HTMLElement | null)?.blur();
     }
 
     protected requestCreate(

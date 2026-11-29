@@ -55,7 +55,7 @@
     </div>
     <ul
         tabindex="0"
-        class="dropdown-content menu bg-base-100 rounded-box z-[1] w-full p-2 shadow"
+        class="dropdown-content menu flex-nowrap max-h-[60vh] overflow-y-auto bg-base-100 rounded-box z-[1] w-full p-2 shadow"
     >
         @for (network of vm.networks; track network.id) {
             <li>
