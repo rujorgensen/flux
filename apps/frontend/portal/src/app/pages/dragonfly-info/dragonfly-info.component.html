@@ -23,6 +23,7 @@
             </div>
         }
 
+        @let loadCharts = loadCharts$ | async;
         @if (statuses(); as statusList) {
             @for (status of statusList; track $index) {
                 <div class="card bg-base-200 shadow-sm">
@@ -94,22 +95,36 @@
                                 <h3 class="font-semibold text-sm uppercase tracking-wide text-base-content/70">CPU</h3>
                                 <div class="space-y-1 text-sm">
                                     <div class="flex justify-between">
-                                        <span class="text-base-content/60">Sys</span>
-                                        <span class="font-mono">{{ status.cpu.sys | number: '1.2-2' }}</span>
+                                        <span class="text-base-content/60">Usage now</span>
+                                        <span class="font-mono">
+                                            @if (status.cpuPercent !== null) {
+                                                {{ status.cpuPercent | number: '1.1-1' }} %
+                                            } @else {
+                                                …
+                                            }
+                                        </span>
                                     </div>
                                     <div class="flex justify-between">
-                                        <span class="text-base-content/60">User</span>
-                                        <span class="font-mono">{{ status.cpu.user | number: '1.2-2' }}</span>
+                                        <span class="text-base-content/60">Sys time</span>
+                                        <span class="font-mono">{{ status.cpu.sys | number: '1.0-0' }} s</span>
                                     </div>
                                     <div class="flex justify-between">
-                                        <span class="text-base-content/60">Sys (children)</span>
-                                        <span class="font-mono">{{ status.cpu.sysChildren ?? 'N/A' }}</span>
+                                        <span class="text-base-content/60">User time</span>
+                                        <span class="font-mono">{{ status.cpu.user | number: '1.0-0' }} s</span>
                                     </div>
                                     <div class="flex justify-between">
-                                        <span class="text-base-content/60">User (children)</span>
-                                        <span class="font-mono">{{ status.cpu.userChildren ?? 'N/A' }}</span>
+                                        <span class="text-base-content/60">Sys time (children)</span>
+                                        <span class="font-mono">{{ status.cpu.sysChildren | number: '1.0-2' }} s</span>
+                                    </div>
+                                    <div class="flex justify-between">
+                                        <span class="text-base-content/60">User time (children)</span>
+                                        <span class="font-mono">{{ status.cpu.userChildren | number: '1.0-2' }} s</span>
                                     </div>
                                 </div>
+                                <p class="text-xs text-base-content/60">
+                                    Usage is in percent of one core: 200 % means two full cores.
+                                    The times are total CPU seconds since DragonFly started.
+                                </p>
                             </div>
 
                             <!-- Stats -->
@@ -143,6 +158,30 @@
                                         >{{ status.stats.rejectedConnections ?? 'N/A' }}</span>
                                     </div>
                                 </div>
+                            </div>
+
+                            <!-- Load history -->
+                            @let charts = loadCharts?.[status.instance];
+                            <div class="bg-base-100 rounded-lg p-4 space-y-2 md:col-span-2 lg:col-span-3">
+                                <h3 class="font-semibold text-sm uppercase tracking-wide text-base-content/70">Load, last 7 days</h3>
+                                @if (charts && charts.labels.length > 0) {
+                                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                        <div>
+                                            <p class="text-xs text-base-content/60">Memory used (MB)</p>
+                                            <div class="h-48">
+                                                <app-chart [labels]="charts.labels" [datasets]="charts.memory" />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs text-base-content/60">CPU (% of one core, 5-minute average)</p>
+                                            <div class="h-48">
+                                                <app-chart [labels]="charts.labels" [datasets]="charts.cpu" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                } @else {
+                                    <p class="text-sm text-base-content/60">No history yet. A sample is saved every 5 minutes.</p>
+                                }
                             </div>
 
                             <!-- Latency -->
