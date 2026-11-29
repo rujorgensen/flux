@@ -17,6 +17,9 @@ import { version } from '../package.json';
 import { networkTokenController } from './api/networks/tokens/tokens.controller';
 import { networkRepository, networkService } from './_decorators/network-service.decorator';
 import { ConnectionHistorySnapshotService } from './_services/connection-history-snapshot.service';
+import { DragonflyLoadHistoryService } from './_services/dragonfly-load-history.service';
+import { DragonflyLoadHistoryRepository } from './repository/dragonfly-load-history.repository';
+import { dragonflyController } from './api/admin/dragonfly.controller';
 import { getPortalPgRepository } from '@backend/core/prisma';
 import { staticPlugin } from '@elysiajs/static';
 import { getMeshRedisConnection } from '@flux/mesh';
@@ -92,7 +95,26 @@ Bun.cron('@hourly', async () => {
         });
 });
 
-// * Host the frontend and static resources 
+// ****************************************************************************
+// * DragonFly Load History (cron job)
+// ****************************************************************************
+const dragonflyLoadHistoryService = new DragonflyLoadHistoryService(
+    new DragonflyLoadHistoryRepository(getPortalPgRepository()),
+    {
+        portal: portalRedisStatusService,
+        mesh: meshRedisStatusService,
+    },
+);
+
+Bun.cron('*/5 * * * *', async () => {
+    await dragonflyLoadHistoryService
+        .takeSnapshot()
+        .catch((error: unknown) => {
+            console.error('❌ Scheduled DragonFly load snapshot failed:', error);
+        });
+});
+
+// * Host the frontend and static resources
 // try {
 //   $`HOST=0.0.0.0 PORT=3001 bunx run ../../../dist/apps/frontend/portal/server/entry.mjs`
 //     .then(() => {
@@ -167,6 +189,7 @@ export const app = new Elysia()
     .use(networkChannelController)
     .use(networksController)
     .use(networkTokenController)
+    .use(dragonflyController(dragonflyLoadHistoryService))
     .get('/*', ({ path }) => {
         console.log(`Handling frontend route: ${path}`);
         if (!isClientSideRoute(path) || !browserIndexHTML) {

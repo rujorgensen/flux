@@ -110,6 +110,20 @@ model ChannelsHistory {
     @@index([networkId, timeslotAt])
 }
 
+/// DragonFly load, sampled every 5 minutes for the admin page.
+/// CPU values are cumulative seconds since the DragonFly server started, as INFO reports them.
+model DragonflyLoadHistory {
+    id              String   @id @default(nanoid())
+    /// 'portal' or 'mesh'
+    instance        String
+    memoryUsedBytes BigInt
+    cpuSysSeconds   Float
+    cpuUserSeconds  Float
+    sampledAt       DateTime @default(now())
+
+    @@index([instance, sampledAt])
+}
+
 enum EUserNetworkRole {
     USER
     ADMIN

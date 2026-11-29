@@ -6,9 +6,24 @@ import {
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FluxNetworkChannel } from '@persistica/flux-agent';
 import { FluxStatusAgentService } from '$lib/app/_services/flux/flux-status.agent.service';
+import { api } from '$lib/app/_services/api/api';
+import { type Observable, from, map, switchMap, timer } from 'rxjs';
+import { ChartComponent } from '../../components/chart/chart.component';
+import {
+    type ILoadCharts,
+    type IDragonflyLoadSample,
+    type TDragonflyInstance,
+    buildLoadCharts,
+    cpuPercent,
+} from './dragonfly-load.fn';
+
+const LOAD_HISTORY_REFRESH_MS: number = 5 * 60 * 1000;
 
 type TDragonflyStatus = {
     label: string;
+    instance: TDragonflyInstance;
+    /** CPU usage since the previous status, in percent of one core. */
+    cpuPercent: number | null;
     url: string;
     memory: {
         used: number;
@@ -50,6 +65,8 @@ type TDragonflyStatus = {
         CommonModule,
         // * Pipes
         DecimalPipe,
+        // * Components
+        ChartComponent,
     ],
     templateUrl: './dragonfly-info.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,6 +74,7 @@ type TDragonflyStatus = {
 export class DragonflyInfoPageComponent {
     protected readonly statuses = signal<TDragonflyStatus[] | null>(null);
     protected readonly error = signal<string | null>(null);
+    protected readonly loadCharts$: Observable<Record<TDragonflyInstance, ILoadCharts> | null>;
 
     private portalRedisStatus: TDragonflyStatus | null = null;
     private meshRedisStatus: TDragonflyStatus | null = null;
@@ -64,6 +82,23 @@ export class DragonflyInfoPageComponent {
     constructor(
         private readonly _fluxStatusAgentService: FluxStatusAgentService,
     ) {
+        this.loadCharts$ = timer(0, LOAD_HISTORY_REFRESH_MS)
+            .pipe(
+                switchMap(() => from(api.api.admin.dragonfly['load-history'].get())),
+                map((response) => {
+                    if (!response.data) {
+                        return null;
+                    }
+
+                    const samples: IDragonflyLoadSample[] = response.data as IDragonflyLoadSample[];
+
+                    return {
+                        portal: buildLoadCharts(samples, 'portal'),
+                        mesh: buildLoadCharts(samples, 'mesh'),
+                    };
+                }),
+            );
+
         // A page that only ever spins looks identical whether the mesh is down, the
         // channel join was denied, or nothing is publishing. Say which it is.
         const noStatusTimeout = setTimeout(() => {
@@ -82,10 +117,14 @@ export class DragonflyInfoPageComponent {
 
                 portalRedisHealthChannel
                     .onPublish((message) => {
-                        this.portalRedisStatus = {
-                            label: 'Portal DragonFly',
-                            ...JSON.parse(message as string),
-                        } as TDragonflyStatus;
+                        this.portalRedisStatus = this._withCpuPercent(
+                            this.portalRedisStatus,
+                            {
+                                label: 'Portal DragonFly',
+                                instance: 'portal',
+                                ...JSON.parse(message as string),
+                            } as TDragonflyStatus,
+                        );
                         this._publishStatuses();
                     });
 
@@ -94,10 +133,14 @@ export class DragonflyInfoPageComponent {
 
                 meshRedisHealthAlertChannel
                     .onPublish((message) => {
-                        this.meshRedisStatus = {
-                            label: 'Mesh DragonFly',
-                            ...JSON.parse(message as string),
-                        } as TDragonflyStatus;
+                        this.meshRedisStatus = this._withCpuPercent(
+                            this.meshRedisStatus,
+                            {
+                                label: 'Mesh DragonFly',
+                                instance: 'mesh',
+                                ...JSON.parse(message as string),
+                            } as TDragonflyStatus,
+                        );
                         this._publishStatuses();
                     });
             })
@@ -108,6 +151,25 @@ export class DragonflyInfoPageComponent {
                 this.error.set(`Could not subscribe to the DragonFly status channels: ${error instanceof Error ? error.message : String(error)}`);
             })
             ;
+    }
+
+    /**
+     * DragonFly reports CPU as cumulative seconds. Derive a rate from the
+     * difference to the previous status of the same instance.
+     */
+    private _withCpuPercent(
+        previous: TDragonflyStatus | null,
+        next: TDragonflyStatus,
+    ): TDragonflyStatus {
+        return {
+            ...next,
+            cpuPercent: previous
+                ? cpuPercent(
+                    { sys: Number(previous.cpu.sys), user: Number(previous.cpu.user), at: new Date(previous.updatedAt) },
+                    { sys: Number(next.cpu.sys), user: Number(next.cpu.user), at: new Date(next.updatedAt) },
+                )
+                : null,
+        };
     }
 
     /**
