@@ -88,6 +88,8 @@ services:
     environment:
       - FLUX_DATABASE_URL=postgres://postgres_default_user:replace-with-password@postgres-sh:5432/mesh-db?schema=public
       - FLUX_MESH_REDIS_URL=redis://dragonfly-mesh-sh:6379
+      # Signs the Mesh tickets. Set a long random value: `openssl rand -base64 48`.
+      - FLUX_MESH_JWT_SECRET=${FLUX_MESH_JWT_SECRET:-}
     build:
       context: ../
       dockerfile: ./apps/backend/mesh/Dockerfile

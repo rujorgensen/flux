@@ -2,8 +2,33 @@ import * as jwt from 'jsonwebtoken';
 import type { StringValue } from 'ms';
 import type { TNetworkId_S } from '@flux/shared/types';
 import type { TFluxClientUID } from '@flux/shared/utils';
+import { PicoLogger } from '@utils/pico-logger';
 
-const secret = 'your-very-secure-secret'; // keep this secret safe!
+// The old value. It is public, so anyone can sign a ticket with it. Kept only so
+// a Mesh without FLUX_MESH_JWT_SECRET still starts and keeps its clients.
+const INSECURE_FALLBACK_SECRET: string = 'your-very-secure-secret';
+
+let warnedAboutFallback: boolean = false;
+
+/**
+ * Every Mesh Process must use the same value: a ticket from one Process opens a
+ * socket on another. Read on each call, so tests can set it.
+ */
+const readSecret = (
+): string => {
+    const secret: string | undefined = process.env['FLUX_MESH_JWT_SECRET'];
+
+    if (secret) {
+        return secret;
+    }
+
+    if (!warnedAboutFallback) {
+        warnedAboutFallback = true;
+        PicoLogger.error('FLUX_MESH_JWT_SECRET is not set. Tickets use a public fallback secret, so anyone can sign one. Set it to a long random value, the same on every Mesh Process.', 'auth');
+    }
+
+    return INSECURE_FALLBACK_SECRET;
+};
 
 export type TTokenPayload = {
     networkId: TNetworkId_S;
@@ -31,7 +56,7 @@ export const generateToken = (
     // token (client-side auto-renewal is not yet implemented).
     expiresIn: StringValue | number = '15m',
 ): string => {
-    return jwt.sign(payload, secret, { expiresIn });
+    return jwt.sign(payload, readSecret(), { expiresIn });
 };
 
 /**
@@ -80,7 +105,7 @@ export const verifyTokenOrThrow = (
     }
 
     try {
-        const decoded = jwt.verify(token, secret);
+        const decoded = jwt.verify(token, readSecret());
 
         return decoded as TTokenPayload;
     } catch (err) {
