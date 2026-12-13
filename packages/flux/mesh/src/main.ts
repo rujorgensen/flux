@@ -759,6 +759,8 @@ export class FluxMeshServer {
                 name,
                 ws.data.claim,
             ),
+            // `{machine}/{process}/{socket}`: the socket ID is the clientMap key.
+            (address: TAddress): boolean => clientMap.has(address.slice(address.lastIndexOf('/') + 1) as TClientId),
         );
         this.channelDelivery = new ChannelDelivery(
             this.redisConnection,
@@ -789,22 +791,20 @@ export class FluxMeshServer {
             (processAddress: TProcessAddress) => this.broadcastService.releaseProcess(processAddress),
         );
 
-        // Check if there is any cleanup to do from previous run in case of crash
-        this.timers.push(setTimeout(() => {
+        // Cleanup of processes that crashed, and of this Process's own Broadcast
+        // entries for sockets that are gone (an earlier run with the same address).
+        const cleanup = (): void => {
             void this.processClass
                 .cleanupOrphans(machineAddress)
+                .then(() => this.broadcastService.releaseStaleMembers(processAddress))
                 .then(() => PicoLogger.log('Cleanup complete', 'startup'))
                 .catch(() => PicoLogger.error('Cleanup failed', 'startup'))
                 ;
-        }, UPDATE_INTERVAL + 100));
+        };
 
-        this.timers.push(setInterval(() => {
-            void this.processClass
-                .cleanupOrphans(machineAddress)
-                .then(() => PicoLogger.log('Cleanup complete', 'startup'))
-                .catch(() => PicoLogger.error('Cleanup failed', 'startup'))
-                ;
-        }, 300_000)); // Every 5 minutes
+        // Check if there is any cleanup to do from previous run in case of crash
+        this.timers.push(setTimeout(cleanup, UPDATE_INTERVAL + 100));
+        this.timers.push(setInterval(cleanup, 300_000)); // Every 5 minutes
 
         // TODO: DETECT WHEN READY
         this.timers.push(setTimeout(() => {
@@ -851,6 +851,8 @@ export class FluxMeshServer {
 
         // 'true': Force stop and close all active connections
         await this.bunServer.stop(true);
+        // The close handlers free the Broadcast seats: Redis must still be there.
+        await this.broadcastService.drain();
         await this.processClass.setDisconnected(`${machineAddress}/${processId}`);
         await this.redisConnection.disconnect();
     }

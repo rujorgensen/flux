@@ -14,8 +14,8 @@ export type TGlobalChannel = string & { __brand: 'global-channel'; };
 type TWebsocketData = {};
 export class GlobalChannelPubsub {
 
-    // Never unsubscribed: there is one key per event and Network with an Authority on this Process.
-    private readonly listening: Set<string> = new Set();
+    // Each channel's Redis subscription, which resolves with its end function.
+    private readonly listening: Map<string, Promise<() => Promise<void>>> = new Map();
 
     constructor(
         private readonly redisConnection: RedisConnection,
@@ -25,19 +25,16 @@ export class GlobalChannelPubsub {
 
     /**
      * Forwards the channel's events from other processes to the local subscribers.
-     * Call it when a local websocket subscribes to the channel.
+     * Call it when a local websocket subscribes to the channel. A second call
+     * waits for the same subscription.
      */
-    public listen(
+    public async listen(
         channel: TGlobalChannel,
     ): Promise<void> {
-        if (this.listening.has(channel)) {
-            return Promise.resolve();
-        }
+        let subscription: Promise<() => Promise<void>> | undefined = this.listening.get(channel);
 
-        this.listening.add(channel);
-
-        return this.redisConnection
-            .subscribeWebsocketChannelEvent(
+        if (!subscription) {
+            subscription = this.redisConnection.subscribeWebsocketChannelEvent(
                 channel,
                 (
                     skipProcessAddress: TProcessAddress,
@@ -54,6 +51,26 @@ export class GlobalChannelPubsub {
                     );
                 },
             );
+            this.listening.set(channel, subscription);
+        }
+
+        await subscription;
+    }
+
+    /**
+     * Stops forwarding the channel's events: call it when no local websocket
+     * needs them any more.
+     */
+    public async unlisten(
+        channel: TGlobalChannel,
+    ): Promise<void> {
+        const subscription: Promise<() => Promise<void>> | undefined = this.listening.get(channel);
+
+        this.listening.delete(channel);
+
+        if (subscription) {
+            await (await subscription)();
+        }
     }
 
     /**

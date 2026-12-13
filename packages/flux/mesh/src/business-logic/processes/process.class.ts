@@ -66,7 +66,11 @@ export class ProcessClass {
             try {
                 await this._releaseProcessBroadcasts(disconnectedProcess);
             } catch (err) {
+                // Keep tracking the Process, so the next cleanup tries again:
+                // a seat held by a dead socket shows the Broadcast as live.
                 console.error(`Error releasing Broadcasts for process ${disconnectedProcess}:`, err);
+
+                continue;
             }
 
             // Stop tracking
