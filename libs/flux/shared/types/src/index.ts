@@ -18,6 +18,15 @@ export {
 } from './lib/channel.type';
 
 export {
+    type TBroadcastName,
+    type TBroadcastOperation,
+    type TBroadcastRole,
+    type TBroadcastState,
+    isBroadcastName,
+    isBroadcastRole,
+} from './lib/broadcast.type';
+
+export {
     type TAuthorizeCallback,
     checkAuthTicketShape,
     checkNAATTicketShape,

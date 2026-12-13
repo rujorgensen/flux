@@ -18,6 +18,14 @@ import {
     AUTHORITY_DISCONNECT_AGENT,
     ERROR,
     isClientId,
+    type TBroadcastName,
+    type TBroadcastRole,
+    type TFluxWebSocketClientMessage,
+    BROADCAST_CREATE,
+    BROADCAST_DELETE,
+    BROADCAST_ERROR,
+    BROADCAST_OK,
+    BROADCAST_STATE,
 } from '@flux/shared/types';
 import {
     type RPCRequest,
@@ -32,6 +40,16 @@ import { FluxNetworkChannel } from './flux-network-channel.class';
 import { PicoLogger } from '@utils/pico-logger';
 import { RECONNECTION_DELAY_ON_KICK_MS } from '../../../ws/src/lib/ws-client';
 import { ChannelStateManager } from './channel-state-manager';
+import { BroadcastStateManager } from './broadcast-state-manager';
+import type { FluxBroadcast } from './flux-broadcast.class';
+
+/**
+ * Decides which role an Agent gets on a Broadcast (ADR-0006), or `false` to refuse.
+ */
+export type TBroadcastAuthCallback<T> = (
+    broadcastName: TBroadcastName,
+    identification: T,
+) => Promise<TBroadcastRole | false>;
 
 // Breathing room before signing on again, so a mesh that is restarting is not hit
 // the instant it drops the socket. The sign-on itself retries with backoff from there.
@@ -95,6 +113,14 @@ export class FluxWebSocketConnection {
     private connectPromiseResolver: ((socket: FluxWebSocketClientConnection) => void) | undefined;
 
     private readonly channelStateManager: ChannelStateManager = new ChannelStateManager();
+    private readonly broadcastStateManager: BroadcastStateManager = new BroadcastStateManager(
+        () => {
+            const webSocketClient: FluxWebSocketClientConnection | undefined = this.webSocketClient;
+
+            // The manager builds `{op}:{name}` only from a checked Broadcast name.
+            return webSocketClient && ((message: string): void => webSocketClient.send(message as TFluxWebSocketClientMessage));
+        },
+    );
 
     // Whether the authority-side channel-change subscription was requested. The
     // mesh ties it to the socket, so a re-signed-on connection has to ask again.
@@ -278,6 +304,7 @@ export class FluxWebSocketConnection {
     public async registerAuthority<T, M>(
         authorizeAgentConnection: TAuthorizeCallback<T>,
         authorizeChannelAccess: TChannnelAuthCallback<M>,
+        authorizeBroadcastAccess?: TBroadcastAuthCallback<M>,
     ): Promise<void> {
         const webSocketClient: FluxWebSocketClientConnection = await this.connect();
 
@@ -294,6 +321,10 @@ export class FluxWebSocketConnection {
         // * 2 Register function for authorizing a channel
         webSocketClient
             .registerMethod('authorizeChannelAccess', authorizeChannelAccess);
+
+        // * 3 Register function for authorizing a Broadcast. Without a callback, every Agent is refused.
+        webSocketClient
+            .registerMethod('authorizeBroadcastAccess', authorizeBroadcastAccess ?? ((): Promise<false> => Promise.resolve(false)));
 
         // TODO: WAIT FOR CONNECTION TO BE ACCEPTED
         return Promise.resolve(void 0);
@@ -340,6 +371,42 @@ export class FluxWebSocketConnection {
                 this,
                 this.webSocketClient,
             );
+    }
+
+    /**
+     * Joins a Broadcast with the role the Authority grants.
+     */
+    public joinBroadcast(
+        broadcastName: string,
+    ): Promise<FluxBroadcast> {
+        return this.broadcastStateManager.join(broadcastName);
+    }
+
+    /**
+     * Leaves a Broadcast.
+     */
+    public leaveBroadcast(
+        broadcastName: string,
+    ): Promise<void> {
+        return this.broadcastStateManager.leave(broadcastName);
+    }
+
+    /**
+     * Creates a Broadcast. It lives until `deleteBroadcast`, with or without Members. Authority only.
+     */
+    public async createBroadcast(
+        broadcastName: string,
+    ): Promise<void> {
+        await this.broadcastStateManager.request(BROADCAST_CREATE, broadcastName);
+    }
+
+    /**
+     * Deletes a Broadcast. Its Members get `deleted`. Authority only.
+     */
+    public async deleteBroadcast(
+        broadcastName: string,
+    ): Promise<void> {
+        await this.broadcastStateManager.request(BROADCAST_DELETE, broadcastName);
     }
 
     /**
@@ -455,6 +522,7 @@ export class FluxWebSocketConnection {
         // on this object and survive untouched (#536). On a first connect
         // there is nothing to re-subscribe.
         this.channelStateManager.resubscribeJoinedChannels(this.socket);
+        this.broadcastStateManager.rejoin();
 
         // Same for the authority-side channel-change subscription.
         if (this.subscribedToChannelChanges) {
@@ -472,6 +540,7 @@ export class FluxWebSocketConnection {
         reason?: 'kicked',
     ): void {
         this.webSocketClient = undefined;
+        this.broadcastStateManager.rejectPending();
 
         PicoLogger.log(
             reason === 'kicked'
@@ -498,6 +567,7 @@ export class FluxWebSocketConnection {
     private handleSocketConnectFailed(
     ): void {
         this.webSocketClient = undefined;
+        this.broadcastStateManager.rejectPending();
 
         // Nothing can resolve the pending `connect()` any more — drop it, so a later
         // call dials a fresh socket instead of awaiting a promise no one will settle.
@@ -627,6 +697,24 @@ export class FluxWebSocketConnection {
                         }
                     }
                 }
+
+                return;
+            }
+
+            case BROADCAST_OK: {
+                this.broadcastStateManager.onOk(message_.substring(message_.indexOf(':') + 1));
+
+                return;
+            }
+
+            case BROADCAST_ERROR: {
+                this.broadcastStateManager.onError(message_.substring(message_.indexOf(':') + 1));
+
+                return;
+            }
+
+            case BROADCAST_STATE: {
+                this.broadcastStateManager.onState(message_.substring(message_.indexOf(':') + 1));
 
                 return;
             }

@@ -14,6 +14,8 @@ export class ProcessClass {
         private readonly _redisConnection: RedisConnection,
         private readonly _networkAgentService: NetworkAgentService,
         private readonly _networkAuthorityCache: NetworkAuthorityCache,
+        // Frees the Broadcast seats and receive rights the Process held.
+        private readonly _releaseProcessBroadcasts: (processAddress: TProcessAddress) => Promise<void>,
     ) {}
 
     /**
@@ -59,6 +61,12 @@ export class ProcessClass {
                 } catch (err) {
                     console.error(`Error unregistering authority ${clientId} for process ${disconnectedProcess}:`, err);
                 }
+            }
+
+            try {
+                await this._releaseProcessBroadcasts(disconnectedProcess);
+            } catch (err) {
+                console.error(`Error releasing Broadcasts for process ${disconnectedProcess}:`, err);
             }
 
             // Stop tracking

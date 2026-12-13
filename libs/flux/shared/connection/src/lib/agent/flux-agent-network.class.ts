@@ -20,6 +20,9 @@ import type {
 import type {
     FluxNetworkChannel,
 } from '../flux-network-channel.class';
+import type {
+    FluxBroadcast,
+} from '../flux-broadcast.class';
 
 export class FluxAgentNetworkConnection {
 
@@ -84,6 +87,17 @@ export class FluxAgentNetworkConnection {
             );
 
         this.connectedChannelSet.delete(channelName);
+    }
+
+    /**
+     * Joins a Broadcast (ADR-0006). The Authority decides the role: the
+     * Broadcaster seat or receive rights. Rejects if the Broadcast does not
+     * exist, the Authority refuses, or another Agent holds the seat.
+     */
+    public joinBroadcast(
+        broadcastName: string,
+    ): Promise<FluxBroadcast> {
+        return this._fluxWebSocketConnection.joinBroadcast(broadcastName);
     }
 
     /**

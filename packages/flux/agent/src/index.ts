@@ -7,6 +7,7 @@ export {
 } from './lib/flux-agent.class';
 
 export {
+    FluxBroadcast,
     FluxNetworkChannel,
 } from '@flux/shared/connection';
 

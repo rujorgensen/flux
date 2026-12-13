@@ -9,11 +9,16 @@ export const onSocketClosed = (
     networkAuthorityRedisCache: NetworkAuthorityCache,
     networkAgentService: () => NetworkAgentService,
     onChannelLeft: (networkId: TNetworkId_S, channelName: TChannelName) => void,
+    onBroadcastsLeft: (ws: TConnectedClientSocket) => Promise<void>,
 ) => async (
     ws: TConnectedClientSocket,
     code: number,
 ) => {
         clientMap.delete(ws.data.id);
+
+        // Frees the Broadcaster seat, so the Receivers see the Broadcast go offline.
+        // Settled inside: it never rejects.
+        void onBroadcastsLeft(ws);
 
         if (ws.data.isAuthority) {
             PicoLogger.log(`🛑 Authority socket disconnecting ${code} ${ws.data.id}`, 'ws-disconnect'); // 1001

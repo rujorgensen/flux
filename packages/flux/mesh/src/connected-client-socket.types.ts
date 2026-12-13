@@ -1,4 +1,4 @@
-import type { TAddress, TAgentOwnUId, TChannelName, TClientId, TNetworkId_S } from '@flux/shared/types';
+import type { TAddress, TAgentOwnUId, TBroadcastName, TBroadcastRole, TChannelName, TClientId, TNetworkId_S } from '@flux/shared/types';
 import type { TFluxClientUID } from '@flux/shared/utils';
 import type { WebRTCClient } from './_classes/web-rtc-client-interface.class';
 import type { RPCClient } from '@flux/shared/ws';
@@ -14,6 +14,8 @@ export type TConnectedClientSocket = Bun.ServerWebSocket<{
     claim?: string;
     rpcClient: RPCClient<'channel'>;
     channelNames: Set<TChannelName>;
+    // The Broadcasts this socket has joined, and the role the Authority granted.
+    broadcasts: Map<TBroadcastName, TBroadcastRole>;
     // Per-connection Channel sequence number; with the Client ID it names a frame for dedupe (ADR-0005).
     sequence: number;
     machineUID?: TFluxClientUID,
