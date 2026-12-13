@@ -127,6 +127,41 @@ counterpart to a Channel's `onPublish`, but off-Mesh: because the payload never 
 sender identity is **not** Mesh-stamped (see ADR-0004) — the receiver gets whatever arrived on the data
 channel. See ADR-0003.
 
+### Media
+
+**Broadcast**:
+A live media feed with one sender seat and zero or more receivers, like a radio. Built on Channel
+internals, but a separate concept in the domain and the Portal. Unlike a Channel, it exists with or
+without a sender and has a `live` / `offline` state. See ADR-0006.
+_Avoid_: Stream, Feed (Stream collides with WebSocket, Node and media streams)
+
+**Broadcaster**:
+The one Agent that holds a Broadcast's sender seat, granted by the Authority.
+_Avoid_: publisher (a Channel term)
+
+**Receiver**:
+An Agent with receive rights on a Broadcast. It cannot publish to it.
+_Avoid_: viewer (a receiver can also record or analyse), subscriber
+
+**Track**:
+One media stream inside a Broadcast: main video, sub video or audio. Carries its codec as-is.
+
+**Frame**:
+One encoded unit on a Track: a clear-text header (track, keyframe flag, timestamp, size) and an opaque,
+optionally encrypted payload.
+
+**Keyframe**:
+A Frame that decodes on its own. The other Frames hold only changes and need the Keyframe before them.
+
+**Media Relay**:
+The separate service that fans Broadcast Frames out to Receivers. The Mesh tells the SDK which Relay to
+use. See ADR-0006.
+_Avoid_: SFU, media server
+
+**LAN-direct**:
+A Receiver on the Broadcaster's LAN that gets Frames over a direct WebRTC connection (ICE host
+candidates only) instead of the Media Relay.
+
 ### Messaging
 
 **Message**:
