@@ -43,8 +43,8 @@ await connection.createBroadcast('farm-cam');   // creating one that exists is n
 await connection.deleteBroadcast('farm-cam');   // every Member gets the 'deleted' event
 ```
 
-- Only one Agent holds the Broadcaster seat. A second one is refused until the first leaves or disconnects.
-- The Broadcast is `live` while the seat is held and `offline` otherwise.
+- Only one Agent holds the Broadcaster seat. Your latest `'broadcaster'` grant takes it over, so a Broadcaster that reconnects gets its seat back at once. Grant `'broadcaster'` to one Agent only.
+- The Broadcast is `live` while the seat is held and `offline` otherwise. If a Mesh Process crashes, another Process frees its seats within a few minutes.
 - Without `authorizeBroadcastAccess`, every Agent is refused.
 
 ## Notes

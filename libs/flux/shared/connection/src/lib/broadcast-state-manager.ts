@@ -185,10 +185,22 @@ export class BroadcastStateManager {
             return;
         }
 
+        const broadcast: FluxBroadcast | undefined = this.joined.get(name as TBroadcastName);
+
+        if (!broadcast) {
+            // A join that timed out here but that the Mesh granted later: undo it,
+            // or the seat or receive rights stay with a socket that has no handle.
+            if (key === `${BROADCAST_JOIN}:${name}`) {
+                this._send()?.(`${BROADCAST_LEAVE}:${name}`);
+            }
+
+            return;
+        }
+
         // The answer to a rejoin.
         const state: string | undefined = rest.split(':')[1];
         if (isBroadcastState(state)) {
-            this.joined.get(name as TBroadcastName)?.updateState(state);
+            broadcast.updateState(state);
         }
     }
 
@@ -202,8 +214,33 @@ export class BroadcastStateManager {
             return;
         }
 
-        // A rejoin failed. The handle can no longer get state changes.
+        // A rejoin failed. The handle can no longer get state changes, so it is
+        // dropped: a later join asks the Mesh again.
+        const broadcast: FluxBroadcast | undefined = this.joined.get(name as TBroadcastName);
+
+        if (!broadcast || (key !== `${BROADCAST_JOIN}:${name}`)) {
+            return;
+        }
+
         PicoLogger.error(`Could not join Broadcast '${name}' again: ${rest}`, 'broadcast');
+        this.joined.delete(broadcast.name);
+
+        if (rest === 'Broadcast not found') {
+            broadcast.emit('deleted', undefined);
+        } else {
+            broadcast.emit('removed', rest);
+        }
+    }
+
+    /**
+     * The socket closed: no answer will come for the pending requests. Reject
+     * them now, so a retry on the new socket sends a new request.
+     */
+    public rejectPending(
+    ): void {
+        for (const key of [...this.pending.keys()]) {
+            this.settle(key, (request) => request.reject(new Error('Disconnected')));
+        }
     }
 
     /** `{name}:{live|offline|deleted}` */

@@ -786,6 +786,7 @@ export class FluxMeshServer {
             this.redisConnection,
             this.networkAgentService,
             networkAuthorityRedisCache,
+            (processAddress: TProcessAddress) => this.broadcastService.releaseProcess(processAddress),
         );
 
         // Check if there is any cleanup to do from previous run in case of crash

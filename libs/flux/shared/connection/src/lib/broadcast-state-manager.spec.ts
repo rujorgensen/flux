@@ -167,15 +167,37 @@ describe('BroadcastStateManager', () => {
             expect(broadcast.state).toBe('live');
         });
 
-        it('does not throw when a rejoin is refused', async () => {
-            const { manager } = setup();
+        it('drops the handle and emits removed when a rejoin is refused, so a later join asks again', async () => {
+            const { manager, sent } = setup();
             const joining: Promise<FluxBroadcast> = manager.join('farm-cam');
             manager.onOk('b-join:farm-cam:broadcaster:live');
-            await joining;
+            const broadcast: FluxBroadcast = await joining;
+            const removed: string[] = [];
+            broadcast.on('removed', (reason: string) => removed.push(reason));
 
             manager.rejoin();
+            manager.onError('b-join:farm-cam:Not authorized');
 
-            expect(() => manager.onError('b-join:farm-cam:The Broadcaster seat is taken')).not.toThrow();
+            expect(removed).toEqual(['Not authorized']);
+
+            const again: Promise<FluxBroadcast> = manager.join('farm-cam');
+            manager.onOk('b-join:farm-cam:broadcaster:live');
+            expect(await again).not.toBe(broadcast);
+            expect(sent).toEqual(['b-join:farm-cam', 'b-join:farm-cam', 'b-join:farm-cam']);
+        });
+
+        it('emits deleted when the Broadcast was deleted while disconnected', async () => {
+            const { manager } = setup();
+            const joining: Promise<FluxBroadcast> = manager.join('farm-cam');
+            manager.onOk('b-join:farm-cam:receiver:offline');
+            const broadcast: FluxBroadcast = await joining;
+            let deleted: boolean = false;
+            broadcast.on('deleted', () => { deleted = true; });
+
+            manager.rejoin();
+            manager.onError('b-join:farm-cam:Broadcast not found');
+
+            expect(deleted).toBe(true);
         });
     });
 
@@ -208,6 +230,37 @@ describe('BroadcastStateManager', () => {
             void broadcast.leave();
 
             expect(sockets).toEqual([['b-join:farm-cam'], ['b-leave:farm-cam']]);
+        });
+    });
+
+    describe('after a lost answer', () => {
+        it('undoes a join that the Mesh granted after the client gave up', () => {
+            const { manager, sent } = setup();
+
+            manager.onOk('b-join:farm-cam:broadcaster:live');
+
+            expect(sent).toEqual(['b-leave:farm-cam']);
+        });
+
+        it('does not answer an unmatched leave or create', () => {
+            const { manager, sent } = setup();
+
+            manager.onOk('b-leave:farm-cam');
+            manager.onOk('b-create:farm-cam');
+
+            expect(sent).toEqual([]);
+        });
+
+        it('rejects the pending requests on disconnect, so a retry sends again', async () => {
+            const { manager, sent } = setup();
+            const creating: Promise<string> = manager.request('b-create', 'farm-cam');
+
+            manager.rejectPending();
+
+            expect(await rejectionOf(creating)).toContain('Disconnected');
+
+            void manager.request('b-create', 'farm-cam');
+            expect(sent).toEqual(['b-create:farm-cam', 'b-create:farm-cam']);
         });
     });
 

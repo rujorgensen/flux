@@ -540,6 +540,7 @@ export class FluxWebSocketConnection {
         reason?: 'kicked',
     ): void {
         this.webSocketClient = undefined;
+        this.broadcastStateManager.rejectPending();
 
         PicoLogger.log(
             reason === 'kicked'
@@ -566,6 +567,7 @@ export class FluxWebSocketConnection {
     private handleSocketConnectFailed(
     ): void {
         this.webSocketClient = undefined;
+        this.broadcastStateManager.rejectPending();
 
         // Nothing can resolve the pending `connect()` any more — drop it, so a later
         // call dials a fresh socket instead of awaiting a promise no one will settle.

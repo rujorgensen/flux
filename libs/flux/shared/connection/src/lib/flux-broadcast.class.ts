@@ -14,6 +14,9 @@ export class FluxBroadcast extends EventEmitter<{
     state: TBroadcastState;
     // The Authority deleted the Broadcast. The handle is dead after this.
     deleted: undefined;
+    // The join after a reconnect failed, with the Mesh's reason (for example
+    // 'Not authorized'). The handle is dead after this; join again for a new one.
+    removed: string;
 }> {
 
     constructor(
