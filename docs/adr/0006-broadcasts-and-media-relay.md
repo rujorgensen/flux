@@ -1,0 +1,72 @@
+# Video and audio travel as Broadcasts through a separate Media Relay
+
+**Status: accepted, not implemented.**
+
+Flux carries live video and audio as a **Broadcast**: one sender seat, zero or more receivers, like a
+radio. A Broadcast is a separate concept in the domain and the Portal UI, but it reuses Channel
+internals (Authority authorization, membership, metering). Flux is transport only: it never encodes or
+decodes. Encoded frames pass through unchanged, and consumers (display, recording, analysis) are outside
+Flux.
+
+The first use case is an IP camera on a farm with viewers on the internet and on the farm LAN. Video
+chat is in scope as N Broadcasts, one per participant.
+
+## Decisions
+
+- **Model.** The Authority creates a Broadcast and grants the sender seat to one Agent and receive rights
+  to others. A publish from a receiver is rejected. A Broadcast exists with or without a sender and has
+  a `live` / `offline` state. Receivers stay subscribed while it is offline and resume automatically.
+- **Tracks.** A Broadcast has tracks: main video, sub video, audio. The codec passes through as-is and
+  is announced per track (for example `avc1.640028`). Flux never converts it.
+- **Frames.** Each frame has a clear-text header (track, keyframe flag, timestamp, size) and a payload.
+  The payload is optionally end-to-end encrypted with the Agent's `secretKey`, as Messages are. The
+  Relay needs only the header.
+- **Media Relay.** A separate service fans the frames out, so video cannot starve Messages of CPU or
+  bandwidth. It can run on another machine. The Mesh keeps auth, Broadcast state and WebRTC signaling,
+  and tells the SDK which Relay to use. The developer configures only `domain`.
+- **Transport-agnostic.** Frame format, drop rules, track switching and the keyframe cache live in one
+  shared library. Transports are adapters: WebRTC data channels (unordered, no retransmits) first,
+  WebSocket as fallback, WebTransport later.
+- **Fallback.** The SDK tries WebRTC. After about 3 s without a connection it uses WebSocket, and it
+  retries WebRTC in the background. The current path (`lan`, `webrtc`, `websocket`) is visible to the
+  developer and in the Portal.
+- **Slow receivers.** The Relay skips frames up to the next keyframe, then moves the receiver to the
+  sub stream at a keyframe. It drops video before audio. A receiver with a poor connection is not
+  otherwise our problem.
+- **Keyframe cache.** The Relay keeps the frames since the last keyframe per track and sends them to a
+  new receiver, so the picture shows at once. It clears the cache when the sender goes offline.
+- **LAN-direct.** A receiver on the sender's LAN connects to the sender directly over WebRTC, using ICE
+  host candidates only. All other receivers use the Relay. Internet-direct peering is a later option.
+  If the direct path fails, the receiver falls back to the Relay.
+- **Camera ingest.** `@persistica/flux-rtsp` is a separate package: a Bun bridge on the camera LAN that
+  reads RTSP with `ffmpeg -c copy` (no re-encode) and publishes both camera streams.
+- **Flux Lite** never sends or receives video.
+
+## Metering and limits
+
+- Metered: Relay egress bytes per Broadcast, keyframe cache MB-hours, receiver-minutes (display only at
+  first). LAN-direct stats are reported by the sender and shown in the Portal as self-reported. They are
+  never billed (ADR-0004: Clients are untrusted).
+- Limits per Subscription: concurrent live Broadcasts (a new one is refused), receivers per Broadcast
+  (a new receiver is refused), ingest bitrate (the Relay drops the main stream and keeps sub and audio),
+  total data transfer (the Broadcast is cut and none can start until reset). A warning email at 80% of
+  the transfer quota is planned, not built.
+
+## Considered options
+
+- **Peer-to-peer fan-out from the sender**: rejected. Each viewer costs one full upload, and farm
+  uplinks are 2 to 10 Mbit/s. Peer data is also invisible to metering.
+- **Video inside the Mesh processes**: rejected. One camera at 4 Mbit/s with 10 receivers is 40 Mbit/s,
+  more than all JSON traffic together.
+- **WebTransport / Media over QUIC first**: deferred. It is where the standard goes, but Bun has no
+  WebTransport yet (oven-sh/bun#13656, open as of 2026-12). The adapter design makes the move cheap.
+- **HLS / DASH segments**: rejected for the fast path. 3 to 10 s of delay.
+- **A Broadcast as a plain Channel**: rejected. One sender changes the relay logic, and the Portal must
+  show sender, receivers and per-receiver speed.
+
+## Consequences
+
+- v1 needs server-side WebRTC in Bun (Relay and `flux-rtsp`) and the open ADR-0003 work: multi-peer,
+  ICE candidate exchange, sender identity.
+- The Relay host must expose UDP ports. The Coolify proxy is built for HTTP and WebSocket.
+- Video through the Relay is visible to the operator only as headers when `secretKey` is set.
