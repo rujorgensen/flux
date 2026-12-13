@@ -761,6 +761,9 @@ export class FluxMeshServer {
             ),
             // `{machine}/{process}/{socket}`: the socket ID is the clientMap key.
             (address: TAddress): boolean => clientMap.has(address.slice(address.lastIndexOf('/') + 1) as TClientId),
+            (process.env['FLUX_MEDIA_RELAY_URL'] && process.env['FLUX_MEDIA_RELAY_SECRET'])
+                ? { url: process.env['FLUX_MEDIA_RELAY_URL'], secret: process.env['FLUX_MEDIA_RELAY_SECRET'] }
+                : undefined,
         );
         this.channelDelivery = new ChannelDelivery(
             this.redisConnection,

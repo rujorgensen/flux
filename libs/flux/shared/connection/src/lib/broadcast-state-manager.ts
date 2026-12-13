@@ -13,7 +13,8 @@ import {
     isBroadcastRole,
 } from '@flux/shared/types';
 import { PicoLogger } from '@utils/pico-logger';
-import { FluxBroadcast } from './flux-broadcast.class';
+import { type IRelayAccess, FluxBroadcast } from './flux-broadcast.class';
+import { FrameCipher } from './frame-cipher';
 
 type TSend = (message: string) => void;
 
@@ -28,11 +29,24 @@ const REQUEST_TIMEOUT_MS: number = 7_000;
 
 const isBroadcastState = (state: string | undefined): state is TBroadcastState => (state === 'live') || (state === 'offline');
 
-// The Authority's refusals. Any other join error (no Authority yet after a
-// Mesh restart, an RPC timeout) passes, so the rejoin is tried again.
-const REFUSALS: ReadonlySet<string> = new Set(['Not authorized', 'Broadcast not found']);
+// Refusals: the handle is dead. Any other join error (no Authority yet after a
+// Mesh restart, an RPC timeout) passes, so the join is tried again.
+// 'Seat taken': a newer Broadcaster has the seat.
+const REFUSALS: ReadonlySet<string> = new Set(['Not authorized', 'Broadcast not found', 'Seat taken']);
 const MIN_REJOIN_DELAY_MS: number = 1_000;
 const MAX_REJOIN_DELAY_MS: number = 30_000;
+/** The rest of a join answer: `{role}:{state}[:{ticket}:{url}]`. The URL holds colons, so it goes last. */
+const parseJoinAnswer = (
+    rest: string,
+): { role: string | undefined; state: string | undefined; access: IRelayAccess | undefined; } => {
+    const [role, state, ticket, ...url] = rest.split(':');
+
+    return {
+        role,
+        state,
+        access: (ticket && (url.length > 0)) ? { ticket, url: url.join(':') } : undefined,
+    };
+};
 
 /** Splits `{op}:{name}:{rest}`; `rest` may hold more colons. */
 const splitAnswer = (
@@ -53,6 +67,8 @@ export class BroadcastStateManager {
     /** `send` reads the current socket each time: it changes on a reconnect. */
     constructor(
         private readonly _send: () => TSend | undefined,
+        // With a key, Frame payloads are encrypted end to end (ADR-0006).
+        private readonly _secretKey: string | undefined,
     ) { }
 
     /**
@@ -134,7 +150,7 @@ export class BroadcastStateManager {
     private async joinOnce(
         name: string,
     ): Promise<FluxBroadcast> {
-        const [role, state] = (await this.request(BROADCAST_JOIN, name)).split(':');
+        const { role, state, access } = parseJoinAnswer(await this.request(BROADCAST_JOIN, name));
 
         if (!isBroadcastRole(role) || !isBroadcastState(state)) {
             throw new Error(`Unexpected join answer for Broadcast '${name}'`);
@@ -144,11 +160,16 @@ export class BroadcastStateManager {
             name as TBroadcastName,
             role,
             state,
-            // An old handle must not end a newer join of the same name.
-            () => ((this.joined.get(broadcast.name) === broadcast) ? this.leave(name) : Promise.resolve()),
+            {
+                // An old handle must not end a newer join of the same name.
+                leave: () => ((this.joined.get(broadcast.name) === broadcast) ? this.leave(name) : Promise.resolve()),
+                refreshAccess: () => this.refreshAccess(broadcast),
+                cipher: this._secretKey ? new FrameCipher(this._secretKey, name) : undefined,
+            },
         );
 
         this.joined.set(broadcast.name, broadcast);
+        broadcast.updateAccess(access);
 
         return broadcast;
     }
@@ -162,6 +183,7 @@ export class BroadcastStateManager {
             await joining.catch(() => undefined);
         }
 
+        this.joined.get(name as TBroadcastName)?.close();
         this.joined.delete(name as TBroadcastName);
 
         await this.request(BROADCAST_LEAVE, name);
@@ -213,10 +235,12 @@ export class BroadcastStateManager {
 
         // The answer to a rejoin.
         this.rejoinDelays.delete(broadcast.name);
-        const state: string | undefined = rest.split(':')[1];
+        const { state, access } = parseJoinAnswer(rest);
         if (isBroadcastState(state)) {
             broadcast.updateState(state);
         }
+
+        broadcast.updateAccess(access);
     }
 
     /** `{op}:{name}:{reason}` */
@@ -242,17 +266,18 @@ export class BroadcastStateManager {
             return;
         }
 
-        // The Authority refused the rejoin. The handle can no longer get state
-        // changes, so it is dropped: a later join asks the Mesh again.
+        // Refused on a new socket: the Mesh holds nothing for it.
+        this.drop(broadcast, rest, false);
+    }
 
-        PicoLogger.error(`Could not join Broadcast '${name}' again: ${rest}`, 'broadcast');
-        this.joined.delete(broadcast.name);
-
-        if (rest === 'Broadcast not found') {
-            broadcast.emit('deleted', undefined);
-        } else {
-            broadcast.emit('removed', rest);
+    /** Closes every handle: the connection ends for good. */
+    public closeAll(
+    ): void {
+        for (const broadcast of this.joined.values()) {
+            broadcast.close();
         }
+
+        this.joined.clear();
     }
 
     /**
@@ -281,6 +306,7 @@ export class BroadcastStateManager {
             this.joined.delete(broadcast.name);
             // The Mesh keeps the membership until a leave or a disconnect.
             this.request(BROADCAST_LEAVE, name).catch(() => undefined);
+            broadcast.close();
             broadcast.emit('deleted', undefined);
 
             return;
@@ -288,6 +314,48 @@ export class BroadcastStateManager {
 
         if (isBroadcastState(state)) {
             broadcast.updateState(state);
+        }
+    }
+
+    /** A join on the same socket, for a new Relay ticket. */
+    private async refreshAccess(
+        broadcast: FluxBroadcast,
+    ): Promise<IRelayAccess | undefined> {
+        try {
+            return parseJoinAnswer(await this.request(BROADCAST_JOIN, broadcast.name)).access;
+        } catch (error) {
+            const reason: string = error instanceof Error ? error.message : '';
+
+            if (REFUSALS.has(reason) && (this.joined.get(broadcast.name) === broadcast)) {
+                // The socket keeps its earlier membership on the Mesh: leave it.
+                this.drop(broadcast, reason, true);
+            }
+
+            throw error;
+        }
+    }
+
+    /**
+     * The handle can no longer get state changes, so it is dropped: a later
+     * join asks the Mesh again.
+     */
+    private drop(
+        broadcast: FluxBroadcast,
+        reason: string,
+        leaveOnMesh: boolean,
+    ): void {
+        PicoLogger.error(`Broadcast '${broadcast.name}' was refused: ${reason}`, 'broadcast');
+        this.joined.delete(broadcast.name);
+        broadcast.close();
+
+        if (leaveOnMesh) {
+            this.request(BROADCAST_LEAVE, broadcast.name).catch(() => undefined);
+        }
+
+        if (reason === 'Broadcast not found') {
+            broadcast.emit('deleted', undefined);
+        } else {
+            broadcast.emit('removed', reason);
         }
     }
 

@@ -46,6 +46,7 @@ await connection.deleteBroadcast('farm-cam');   // every Member gets the 'delete
 - Only one Agent holds the Broadcaster seat. Your latest `'broadcaster'` grant takes it over, so a Broadcaster that reconnects gets its seat back at once. Grant `'broadcaster'` to one Agent only.
 - The Broadcast is `live` while the seat is held and `offline` otherwise. If a Mesh Process crashes, another Process frees its seats within a few minutes.
 - Without `authorizeBroadcastAccess`, every Agent is refused.
+- With a Media Relay, the SDK asks again every 2 minutes for each Member, to renew its Relay ticket. Keep the callback fast. If you stop granting a role, that Agent loses the Relay within 5 minutes (at once if its SDK is unchanged: the handle emits `removed`). A Broadcaster that lost the seat to a newer grant cannot take it back on the same socket: its handle emits `removed` with `Seat taken`.
 
 ## Notes
 

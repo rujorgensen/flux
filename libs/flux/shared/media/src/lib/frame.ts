@@ -40,7 +40,7 @@ const KEYFRAME_FLAG = 0b1;
 export function encodeFrame(
     frame: Omit<IFrameHeader, 'size'>,
     payload: Uint8Array,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
     if (!Number.isSafeInteger(frame.timestamp) || frame.timestamp < 0) {
         throw new RangeError(`Frame timestamp must be a non-negative safe integer, got ${frame.timestamp}`);
     }

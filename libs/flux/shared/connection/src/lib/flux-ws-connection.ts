@@ -113,14 +113,7 @@ export class FluxWebSocketConnection {
     private connectPromiseResolver: ((socket: FluxWebSocketClientConnection) => void) | undefined;
 
     private readonly channelStateManager: ChannelStateManager = new ChannelStateManager();
-    private readonly broadcastStateManager: BroadcastStateManager = new BroadcastStateManager(
-        () => {
-            const webSocketClient: FluxWebSocketClientConnection | undefined = this.webSocketClient;
-
-            // The manager builds `{op}:{name}` only from a checked Broadcast name.
-            return webSocketClient && ((message: string): void => webSocketClient.send(message as TFluxWebSocketClientMessage));
-        },
-    );
+    private readonly broadcastStateManager: BroadcastStateManager;
 
     // Whether the authority-side channel-change subscription was requested. The
     // mesh ties it to the socket, so a re-signed-on connection has to ask again.
@@ -151,6 +144,16 @@ export class FluxWebSocketConnection {
             secretKey: this.options.secretKey,
             retries: this.options.retries ?? 10_000,
         };
+
+        this.broadcastStateManager = new BroadcastStateManager(
+            () => {
+                const webSocketClient: FluxWebSocketClientConnection | undefined = this.webSocketClient;
+
+                // The manager builds `{op}:{name}` only from a checked Broadcast name.
+                return webSocketClient && ((message: string): void => webSocketClient.send(message as TFluxWebSocketClientMessage));
+            },
+            this.options.secretKey,
+        );
 
         this.socket = this.createSocket(this.token);
 
@@ -293,6 +296,8 @@ export class FluxWebSocketConnection {
     ): void {
         this.connectPromiseResolver = undefined;
         this.connectPromise = undefined;
+        // Also the Relay sockets and their reconnect timers.
+        this.broadcastStateManager.closeAll();
         this.socket.close();
         this.webSocketClient = undefined;
         this.stateManager.emitNetworkState('disconnected');

@@ -21,7 +21,7 @@ import type {
 import type { RedisConnection } from '../../routing/redis/redis-connection.class';
 
 /** The seat was free, or the address of the Agent that held it. */
-export type TClaimSeatResult = { previousHolder: TAddress | undefined; } | 'not-found';
+export type TClaimSeatResult = { previousHolder: TAddress | undefined; } | 'not-found' | 'seat-taken';
 
 export interface IProcessMember {
     networkId: TNetworkId_S;
@@ -31,14 +31,18 @@ export interface IProcessMember {
 }
 
 const NOT_FOUND: number = -1;
+const SEAT_TAKEN: number = -2;
 
-// KEYS: names set, Broadcast hash. ARGV: name, address.
+// KEYS: names set, Broadcast hash. ARGV: name, address, '1' to keep a seat
+// only (no takeover).
 // The Authority's latest grant wins: a Broadcaster that reconnects on a new
-// socket takes the seat back from its old, maybe half-open, socket.
+// socket takes the seat back from its old, maybe half-open, socket. A socket
+// that lost the seat must not take it back with a later join on the same socket.
 // Returns the previous holder, or '' if the seat was free.
 const CLAIM_SEAT_SCRIPT: string = `
 if redis.call('SISMEMBER', KEYS[1], ARGV[1]) == 0 then return ${NOT_FOUND} end
 local holder = redis.call('HGET', KEYS[2], 'broadcaster')
+if ARGV[3] == '1' and holder and holder ~= ARGV[2] then return ${SEAT_TAKEN} end
 redis.call('HSET', KEYS[2], 'broadcaster', ARGV[2])
 if not holder then return '' end
 return holder`;
@@ -97,15 +101,20 @@ export class BroadcastRepository {
         networkId: TNetworkId_S,
         name: TBroadcastName,
         address: TAddress,
+        keepOnly: boolean,
     ): Promise<TClaimSeatResult> {
         const result: unknown = await this._redisConnection.hash.eval(
             CLAIM_SEAT_SCRIPT,
             [namesKey(networkId), broadcastKey(networkId, name)],
-            [name, address],
+            [name, address, keepOnly ? '1' : '0'],
         );
 
         if (result === NOT_FOUND) {
             return 'not-found';
+        }
+
+        if (result === SEAT_TAKEN) {
+            return 'seat-taken';
         }
 
         return { previousHolder: (typeof result === 'string') && (result !== '') ? result as TAddress : undefined };

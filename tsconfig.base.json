@@ -59,6 +59,9 @@
             "@flux/shared/connection": [
                 "./libs/flux/shared/connection/src/index.ts"
             ],
+            "@flux/relay": [
+                "./libs/flux/relay/src/index.ts"
+            ],
             "@flux/shared/media": [
                 "./libs/flux/shared/media/src/index.ts"
             ],
