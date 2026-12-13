@@ -25,6 +25,28 @@ await authority.registerAuthority({
 });
 ```
 
+## Broadcasts
+
+A Broadcast is a live media feed with one Broadcaster seat and zero or more Receivers (ADR-0006).
+The Authority creates it, and it lives until the Authority deletes it, also with no Members.
+
+```ts
+const connection = await authority.registerAuthority({
+    // ...the callbacks above, plus:
+    authorizeBroadcastAccess: async (broadcastName, identification) => {
+        // Return 'broadcaster', 'receiver', or false to refuse.
+        return identification === 'farm-camera' ? 'broadcaster' : 'receiver';
+    },
+});
+
+await connection.createBroadcast('farm-cam');   // creating one that exists is not an error
+await connection.deleteBroadcast('farm-cam');   // every Member gets the 'deleted' event
+```
+
+- Only one Agent holds the Broadcaster seat. A second one is refused until the first leaves or disconnects.
+- The Broadcast is `live` while the seat is held and `offline` otherwise.
+- Without `authorizeBroadcastAccess`, every Agent is refused.
+
 ## Notes
 
 - `new FluxAuthority(networkId, options?)` takes the same `domain` / `secretKey` / `retries` options as the Agent. `domain` defaults to `https://mesh.persistica.io` and must point at the **Mesh**, not the Portal.

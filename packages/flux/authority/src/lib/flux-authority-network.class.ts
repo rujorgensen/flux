@@ -40,6 +40,25 @@ export class FluxAuthorityNetworkConnection {
     }
 
     /**
+     * Creates a Broadcast (ADR-0006). It lives until `deleteBroadcast`, also
+     * with no Broadcaster and no Receivers. Creating one that exists is not an error.
+     */
+    public createBroadcast(
+        broadcastName: string,
+    ): Promise<void> {
+        return this._fluxWebSocketConnection.createBroadcast(broadcastName);
+    }
+
+    /**
+     * Deletes a Broadcast. Its Members get the `deleted` event.
+     */
+    public deleteBroadcast(
+        broadcastName: string,
+    ): Promise<void> {
+        return this._fluxWebSocketConnection.deleteBroadcast(broadcastName);
+    }
+
+    /**
      * Joins a channel on the network.
      */
     public getChannel(

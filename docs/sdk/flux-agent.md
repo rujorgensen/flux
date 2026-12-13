@@ -51,6 +51,8 @@ because Agents run on untrusted machines.
 - `agent.disconnect()`.
 - `connection.joinChannel(name) → Promise<FluxNetworkChannel>` / `connection.leaveChannel(name)`.
 - `channel.publish(message)` / `channel.onPublish(cb)`.
+- `connection.joinBroadcast(name) → Promise<FluxBroadcast>` — joins a Broadcast (ADR-0006). The Authority grants the role. Rejects with `Broadcast not found`, `Not authorized` or `The Broadcaster seat is taken`.
+- `broadcast.role` (`'broadcaster'` or `'receiver'`), `broadcast.state` (`'live'` or `'offline'`), `broadcast.on('state', cb)`, `broadcast.on('deleted', cb)`, `broadcast.leave()`. A Receiver stays joined while the Broadcast is offline. After a reconnect the SDK joins again, and a Broadcaster gets its seat back. Frames do not go through this handle yet: the Media Relay comes in a later release.
 
 ## Network states — `TNetworkConnectionState`
 

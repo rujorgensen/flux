@@ -169,6 +169,12 @@ export class RedisConnection {
             hincrby: hashClient.hincrby.bind(hashClient),
             hmget: hashClient.hmget.bind(hashClient),
             expire: hashClient.expire.bind(hashClient),
+            // Runs a Lua script atomically, for check-and-set across Mesh Processes.
+            eval: (
+                script: string,
+                keys: string[],
+                args: string[],
+            ): Promise<unknown> => hashClient.send('EVAL', [script, String(keys.length), ...keys, ...args]),
         };
     }
 

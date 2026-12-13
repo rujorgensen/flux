@@ -1,3 +1,4 @@
+import type { TBroadcastName } from './broadcast.type';
 import type { TChannelName } from './channel.type';
 import type { TAgentOwnUId } from './client.type';
 
@@ -22,6 +23,20 @@ export const AUTHORITY_ON_EMPTY_CHANNEL = 'aec';
 export const AUTHORITY_CHANNEL_SUBSCRIBE = 'acs';
 export const AUTHORITY_DISCONNECT_AGENT = 'ada';
 
+// * Broadcast (ADR-0006)
+// Authority → Mesh: create and delete. Agent → Mesh: join and leave.
+export const BROADCAST_CREATE = 'b-create';
+export const BROADCAST_DELETE = 'b-delete';
+export const BROADCAST_JOIN = 'b-join';
+export const BROADCAST_LEAVE = 'b-leave';
+// Mesh → client, the answer to one of the four above:
+//   b-ok:{op}:{name}              (b-ok:b-join:{name}:{role}:{state} for a join)
+//   b-err:{op}:{name}:{reason}
+export const BROADCAST_OK = 'b-ok';
+export const BROADCAST_ERROR = 'b-err';
+// Mesh → every Member: b-state:{name}:{live|offline|deleted}
+export const BROADCAST_STATE = 'b-state';
+
 // * Heartbeat — client-driven keepalive so a half-open socket (close code 1006,
 // no close frame) is detected; the mesh echoes every ping with a pong.
 export const HEARTBEAT_PING = 'hb-ping';
@@ -35,6 +50,7 @@ export type TFluxWebSocketClientMessage =
     | typeof AUTHORITY_CHANNEL_SUBSCRIBE
     | typeof HEARTBEAT_PING
     | `${typeof AUTHORITY_DISCONNECT_AGENT}:${string}`
+    | `${typeof BROADCAST_CREATE | typeof BROADCAST_DELETE | typeof BROADCAST_JOIN | typeof BROADCAST_LEAVE}:${TBroadcastName}`
     | `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
     | `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`
     | `${typeof SUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`

@@ -24,6 +24,10 @@ import {
     TNetworkId_S,
     VALIDATION_ERROR_NO_NETWORK_AUTHORITY_SOCKET_PACKAGE,
     isClientId,
+    BROADCAST_CREATE,
+    BROADCAST_DELETE,
+    BROADCAST_JOIN,
+    BROADCAST_LEAVE,
 } from '@flux/shared/types';
 import * as Bun from 'bun';
 import { nanoid } from 'nanoid';
@@ -78,6 +82,8 @@ import { NetworkAgentService } from './register/network-agent.service';
 import { DEFAULT_MACHINE_SOCKET_DIR, MachinePath } from './routing/machine-path/machine-path.class';
 import { decodeFrame } from './routing/machine-path/frame.utils';
 import { ChannelDelivery } from './routing/channel-delivery/channel-delivery.class';
+import { BroadcastRepository } from './business-logic/broadcasts/broadcast.repository';
+import { BroadcastService } from './business-logic/broadcasts/broadcast.service';
 
 PicoLogger.configure({
     allowScopes: '*',
@@ -119,6 +125,7 @@ export class FluxMeshServer {
     private readonly bunServer: Bun.Server<TWebSocketData>;
     private readonly globalChannelPubsub: GlobalChannelPubsub;
     private readonly channelManager: NetworkChannelManager;
+    private readonly broadcastService: BroadcastService;
     private readonly agentManager: AgentManager;
     // Listens for kicks sent by the Portal; without it an authority kick reaches no process.
     private readonly authorityManager: AuthorityManager;
@@ -191,7 +198,7 @@ export class FluxMeshServer {
         const processMessageRouter: ProcessMessageRouter = new ProcessMessageRouter(this.machinePath);
 
         const globalRPCClient: GlobalRPCClient<
-            'authorizeAgentConnection' | 'authorizeChannelAccess'
+            'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess'
         > = new GlobalRPCClient(outgoingMessageRouter, processMessageRouter);
 
         this.bunServer = Bun.serve({
@@ -273,6 +280,7 @@ export class FluxMeshServer {
                                     uid: decodedToken.agentUID,
                                     machineUID: decodedToken.machineUID,
                                     channelNames: new Set(),
+                                    broadcasts: new Map(),
                                     sequence: 0,
                                     throughput: {
                                         bytes: 0,
@@ -461,6 +469,19 @@ export class FluxMeshServer {
                                 ws.subscribe(channel);
                                 void this.globalChannelPubsub.listen(channel);
                             }
+
+                            return;
+                        }
+
+                        case BROADCAST_CREATE:
+                        case BROADCAST_DELETE:
+                        case BROADCAST_JOIN:
+                        case BROADCAST_LEAVE: {
+                            await this.broadcastService.handle(
+                                ws,
+                                packageType,
+                                message_.substring(message_.indexOf(':') + 1),
+                            );
 
                             return;
                         }
@@ -710,6 +731,7 @@ export class FluxMeshServer {
                     networkAuthorityRedisCache,
                     () => this.networkAgentService,
                     (networkId: TNetworkId_S, channelName: TChannelName) => this.channelDelivery.removeLocalMember(networkId, channelName),
+                    (ws: TConnectedClientSocket) => this.broadcastService.leaveAll(ws),
                 ),
 
                 // The socket is ready to receive more data
@@ -725,6 +747,19 @@ export class FluxMeshServer {
             processAddress,
         );
         this.channelManager = new NetworkChannelManager(this.globalChannelPubsub);
+        this.broadcastService = new BroadcastService(
+            new BroadcastRepository(this.redisConnection),
+            this.globalChannelPubsub,
+            async (
+                ws: TConnectedClientSocket,
+                name: string,
+            ): Promise<unknown> => globalRPCClient.call(
+                await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
+                'authorizeBroadcastAccess',
+                name,
+                ws.data.claim,
+            ),
+        );
         this.channelDelivery = new ChannelDelivery(
             this.redisConnection,
             this.bunServer,

@@ -31,6 +31,7 @@ import {
 } from '@flux/shared/utils';
 import {
     type FluxWebSocketConnection,
+    type TBroadcastAuthCallback,
     createWSConnection,
 } from '@flux/shared/connection';
 import { FluxAuthorityNetworkConnection } from './flux-authority-network.class';
@@ -41,6 +42,7 @@ interface IRegisterAuthorityConfiguration<T, M> {
     networkAccessToken: string; // The key to authenticate with the network
     authorizeAgentConnection: TAuthorizeCallback<T>; // Callback to authorize agent connections
     authorizeChannelAccess: TChannnelAuthCallback<M>; // Callback to authorize channel connections
+    authorizeBroadcastAccess?: TBroadcastAuthCallback<M>; // Grants the Broadcaster seat or receive rights. Without it, Broadcasts refuse every Agent.
 }
 
 export class FluxAuthority {
@@ -138,6 +140,7 @@ export class FluxAuthority {
                 .registerAuthority(
                     registerAuthorityConfiguration.authorizeAgentConnection,
                     registerAuthorityConfiguration.authorizeChannelAccess,
+                    registerAuthorityConfiguration.authorizeBroadcastAccess,
                 );
 
             return Promise.resolve(new FluxAuthorityNetworkConnection(this.fluxWebSocketConnection));
