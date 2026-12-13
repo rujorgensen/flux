@@ -9,12 +9,15 @@
  * - the role is recorded on the socket before Redis is written, so a close
  *   always frees what was written;
  * - a join checks after each await that its socket is still open;
- * - the operations of one socket run one at a time;
- * - a Process frees the Members of a Process that crashed (`releaseProcess`);
+ * - the operations of one socket on one Broadcast run one at a time;
+ * - a Process frees the Members of a Process that crashed (`releaseProcess`),
+ *   and its own entries for sockets that are gone (`releaseStaleMembers`),
+ *   which also covers a restart with the same Process address;
  * - the Authority's latest Broadcaster grant takes the seat over, so a
  *   Broadcaster that reconnects gets the seat back from its old socket.
  */
 import {
+    type TAddress,
     type TBroadcastName,
     type TBroadcastOperation,
     type TBroadcastRole,
@@ -53,18 +56,26 @@ const broadcastTopic = (
 
 export class BroadcastService {
 
-    // The last queued operation of each socket.
-    private readonly queues: WeakMap<TConnectedClientSocket, Promise<void>> = new WeakMap();
+    // The last queued operation of each socket, per Broadcast.
+    private readonly queues: WeakMap<TConnectedClientSocket, Map<string, Promise<void>>> = new WeakMap();
+    // Local Members per topic: the Redis subscription ends with the last one.
+    private readonly topicMembers: Map<TGlobalChannel, number> = new Map();
+    // Releases of closed sockets that still run: `drain` waits for them.
+    private readonly closing: Set<Promise<void>> = new Set();
 
     constructor(
         private readonly _repository: BroadcastRepository,
         private readonly _globalChannelPubsub: GlobalChannelPubsub,
         private readonly _authorizeBroadcastAccess: TAuthorizeBroadcastAccess,
+        // True while the socket with this address is connected to this Process.
+        private readonly _isConnected: (address: TAddress) => boolean,
     ) { }
 
     /**
      * Handles `{op}:{name}` from a client and answers with `b-ok` or `b-err`.
-     * The operations of one socket run in order, so a leave cannot overtake its join.
+     * The operations of one socket on one Broadcast run in order, so a leave
+     * cannot overtake its join. Different Broadcasts run in parallel, so one
+     * slow Authority answer does not delay the others.
      */
     public handle(
         ws: TConnectedClientSocket,
@@ -77,11 +88,19 @@ export class BroadcastService {
             return Promise.resolve();
         }
 
+        const queues: Map<string, Promise<void>> = this.queues.get(ws) ?? new Map();
+        this.queues.set(ws, queues);
+
         // `answer` never rejects, so the queue never breaks.
-        const queued: Promise<void> = (this.queues.get(ws) ?? Promise.resolve())
+        const queued: Promise<void> = (queues.get(name) ?? Promise.resolve())
             .then(() => this.answer(ws, operation, name));
 
-        this.queues.set(ws, queued);
+        queues.set(name, queued);
+        void queued.then(() => {
+            if (queues.get(name) === queued) {
+                queues.delete(name);
+            }
+        });
 
         return queued;
     }
@@ -89,25 +108,50 @@ export class BroadcastService {
     /**
      * Frees the seat and the receive rights of a closed socket.
      */
-    public async leaveAll(
+    public leaveAll(
         ws: TConnectedClientSocket,
     ): Promise<void> {
-        await Promise.allSettled(
-            [...ws.data.broadcasts].map(([name, role]: [TBroadcastName, TBroadcastRole]): Promise<void> =>
-                this.release({ networkId: ws.data.networkId, name, address: ws.data.address, role })),
-        );
+        const done: Promise<void> = Promise
+            .allSettled(
+                [...ws.data.broadcasts].map(([name, role]: [TBroadcastName, TBroadcastRole]): Promise<void> => {
+                    this.releaseTopic(broadcastTopic(ws.data.networkId, name));
+
+                    return this.release({ networkId: ws.data.networkId, name, address: ws.data.address, role });
+                }),
+            )
+            .then(() => undefined);
+
+        this.closing.add(done);
+        void done.then(() => this.closing.delete(done));
+
+        return done;
+    }
+
+    /** Waits for the releases of closed sockets: call it before Redis disconnects. */
+    public async drain(
+    ): Promise<void> {
+        await Promise.allSettled([...this.closing]);
     }
 
     /**
      * Frees the seats and receive rights of a Process that crashed: its sockets
-     * never ran their close handler.
+     * never ran their close handler. Throws if one could not be freed; its
+     * entry stays for the next try.
      */
     public async releaseProcess(
         processAddress: TProcessAddress,
     ): Promise<void> {
-        const members: IProcessMember[] = await this._repository.takeProcessMembers(processAddress);
+        await this.releaseMembers(processAddress, () => true);
+    }
 
-        await Promise.allSettled(members.map((member: IProcessMember): Promise<void> => this.release(member)));
+    /**
+     * Frees this Process's entries for sockets that are not connected: left by
+     * a crash of an earlier run with the same address, or by a failed release.
+     */
+    public async releaseStaleMembers(
+        processAddress: TProcessAddress,
+    ): Promise<void> {
+        await this.releaseMembers(processAddress, (member: IProcessMember): boolean => !this._isConnected(member.address));
     }
 
     // ****************************************************************************
@@ -175,6 +219,7 @@ export class BroadcastService {
                 await this.release({ networkId, name, address: ws.data.address, role });
                 ws.data.broadcasts.delete(name);
                 ws.unsubscribe(broadcastTopic(networkId, name));
+                this.releaseTopic(broadcastTopic(networkId, name));
 
                 return '';
             }
@@ -208,7 +253,7 @@ export class BroadcastService {
 
         let state: TBroadcastState;
         try {
-            await this._globalChannelPubsub.listen(topic);
+            await (previousRole === undefined ? this.retainTopic(topic) : this._globalChannelPubsub.listen(topic));
             await this._repository.trackMember(member);
             state = role === 'broadcaster'
                 ? await this.claimSeat(member)
@@ -217,6 +262,7 @@ export class BroadcastService {
             if (previousRole === undefined) {
                 ws.data.broadcasts.delete(name);
                 ws.unsubscribe(topic);
+                this.releaseTopic(topic);
             } else {
                 ws.data.broadcasts.set(name, previousRole);
             }
@@ -243,6 +289,45 @@ export class BroadcastService {
         }
 
         return { role, state };
+    }
+
+    private async releaseMembers(
+        processAddress: TProcessAddress,
+        isStale: (member: IProcessMember) => boolean,
+    ): Promise<void> {
+        const members: IProcessMember[] = (await this._repository.readProcessMembers(processAddress)).filter(isStale);
+        // `release` forgets each entry once it is freed, so a failed one is tried again later.
+        const results: PromiseSettledResult<void>[] = await Promise.allSettled(members.map((member: IProcessMember): Promise<void> => this.release(member)));
+        const failed: number = results.filter((result: PromiseSettledResult<void>): boolean => result.status === 'rejected').length;
+
+        if (failed > 0) {
+            throw new Error(`Could not free ${failed} Broadcast entries of '${processAddress}'`);
+        }
+    }
+
+    private retainTopic(
+        topic: TGlobalChannel,
+    ): Promise<void> {
+        this.topicMembers.set(topic, (this.topicMembers.get(topic) ?? 0) + 1);
+
+        return this._globalChannelPubsub.listen(topic);
+    }
+
+    private releaseTopic(
+        topic: TGlobalChannel,
+    ): void {
+        const count: number = (this.topicMembers.get(topic) ?? 1) - 1;
+
+        if (count > 0) {
+            this.topicMembers.set(topic, count);
+
+            return;
+        }
+
+        this.topicMembers.delete(topic);
+        void this._globalChannelPubsub
+            .unlisten(topic)
+            .catch((error: unknown) => PicoLogger.warn(`Could not unsubscribe from '${topic}': ${String(error)}`, 'broadcast'));
     }
 
     private async claimSeat(

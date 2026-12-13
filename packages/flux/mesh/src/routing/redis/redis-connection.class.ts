@@ -200,32 +200,38 @@ export class RedisConnection {
     /**
      * Subscribes to one websocket channel event from all processes.
      */
+    /** Resolves with a function that ends this subscription. */
     public async subscribeWebsocketChannelEvent(
         channel: TGlobalChannel,
         callback: (
             skipProcessAddress: TProcessAddress,
             message: string,
         ) => unknown,
-    ): Promise<void> {
+    ): Promise<() => Promise<void>> {
+        const onMessage = (
+            message: string,
+        ): void => {
+            const index = message.indexOf(':');
+
+            const [skipProcessAddress, message_] = index !== -1
+                ? [message.slice(0, index), message.slice(index + 1)]
+                : [message, ''];
+
+            callback(
+                skipProcessAddress as TProcessAddress,
+                message_,
+            );
+        };
+
         try {
             // A literal channel: Bun's subscribe is SUBSCRIBE, so a pattern like `~*` matches nothing.
-            await this.pubSub.subscribe(`~${channel}`, (
-                message: string,
-            ) => {
-                const index = message.indexOf(':');
-
-                const [skipProcessAddress, message_] = index !== -1
-                    ? [message.slice(0, index), message.slice(index + 1)]
-                    : [message, ''];
-
-                callback(
-                    skipProcessAddress as TProcessAddress,
-                    message_,
-                );
-            });
+            await this.pubSub.subscribe(`~${channel}`, onMessage);
         } catch {
             console.log(`Error caught while subscribing to websocket channel event '${channel}'`);
         }
+
+        // Removes only this callback, so a newer subscription to the channel stays.
+        return () => this.pubSub.unsubscribe(`~${channel}`, onMessage);
     }
 
     // ****************************************************************************

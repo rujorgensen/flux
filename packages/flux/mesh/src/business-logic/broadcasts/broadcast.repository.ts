@@ -158,14 +158,11 @@ export class BroadcastRepository {
         await this._redisConnection.hash.srem(processMembersKey(processOf(member.address)), processMember(member));
     }
 
-    /** Reads and forgets the Members of a Process that is gone. */
-    public async takeProcessMembers(
+    /** The Members a Process holds. Each entry goes with `untrackMember`. */
+    public async readProcessMembers(
         processAddress: TProcessAddress,
     ): Promise<IProcessMember[]> {
-        const key: string = processMembersKey(processAddress);
-        const entries: string[] = await this._redisConnection.hash.smembers(key);
-
-        await this._redisConnection.hash.del(key);
+        const entries: string[] = await this._redisConnection.hash.smembers(processMembersKey(processAddress));
 
         return entries.flatMap((entry: string): IProcessMember[] => {
             const [networkId, name, address, role] = entry.split('|');

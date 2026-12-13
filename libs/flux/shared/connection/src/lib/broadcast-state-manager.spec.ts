@@ -139,7 +139,7 @@ describe('BroadcastStateManager', () => {
             expect(states).toEqual([]);
         });
 
-        it('emits deleted once and forgets the Broadcast', async () => {
+        it('emits deleted once, forgets the Broadcast, and leaves it on the Mesh', async () => {
             const { manager, sent, broadcast } = await joined();
             let deleted: number = 0;
             broadcast.on('deleted', () => deleted++);
@@ -149,7 +149,8 @@ describe('BroadcastStateManager', () => {
             manager.rejoin();
 
             expect(deleted).toBe(1);
-            expect(sent).toEqual(['b-join:farm-cam']);
+            // The leave frees the Mesh's subscription to the Broadcast.
+            expect(sent).toEqual(['b-join:farm-cam', 'b-leave:farm-cam']);
         });
     });
 
@@ -186,6 +187,27 @@ describe('BroadcastStateManager', () => {
             expect(sent).toEqual(['b-join:farm-cam', 'b-join:farm-cam', 'b-join:farm-cam']);
         });
 
+        it('keeps the handle and tries again after a passing error, such as no Authority yet', async () => {
+            const { manager, sent } = setup();
+            const joining: Promise<FluxBroadcast> = manager.join('farm-cam');
+            manager.onOk('b-join:farm-cam:receiver:live');
+            const broadcast: FluxBroadcast = await joining;
+            const removed: string[] = [];
+            broadcast.on('removed', (reason: string) => removed.push(reason));
+
+            manager.rejoin();
+            manager.onError("b-join:farm-cam:No Authority for network 'n'");
+            expect(sent).toEqual(['b-join:farm-cam', 'b-join:farm-cam']);
+
+            await Bun.sleep(1_100);
+            expect(sent).toEqual(['b-join:farm-cam', 'b-join:farm-cam', 'b-join:farm-cam']);
+
+            manager.onOk('b-join:farm-cam:receiver:offline');
+            expect(removed).toEqual([]);
+            expect(broadcast.state).toBe('offline');
+            expect(await manager.join('farm-cam')).toBe(broadcast);
+        });
+
         it('emits deleted when the Broadcast was deleted while disconnected', async () => {
             const { manager } = setup();
             const joining: Promise<FluxBroadcast> = manager.join('farm-cam');
@@ -214,6 +236,41 @@ describe('BroadcastStateManager', () => {
 
             void manager.join('farm-cam');
             expect(sent).toEqual(['b-join:farm-cam', 'b-leave:farm-cam', 'b-join:farm-cam']);
+        });
+
+        it('does nothing when an old handle leaves after a newer join', async () => {
+            const { manager, sent } = setup();
+            const first: Promise<FluxBroadcast> = manager.join('farm-cam');
+            manager.onOk('b-join:farm-cam:receiver:live');
+            const old: FluxBroadcast = await first;
+            manager.rejoin();
+            manager.onError('b-join:farm-cam:Not authorized');
+            const second: Promise<FluxBroadcast> = manager.join('farm-cam');
+            manager.onOk('b-join:farm-cam:receiver:live');
+            const current: FluxBroadcast = await second;
+
+            await old.leave();
+            manager.onState('farm-cam:offline');
+
+            expect(sent).toEqual(['b-join:farm-cam', 'b-join:farm-cam', 'b-join:farm-cam']);
+            expect(current.state).toBe('offline');
+        });
+
+        it('waits for a join in flight, so the Broadcast is not joined after the leave', async () => {
+            const { manager, sent } = setup();
+            const joining: Promise<FluxBroadcast> = manager.join('farm-cam');
+            const leaving: Promise<void> = manager.leave('farm-cam');
+
+            manager.onOk('b-join:farm-cam:receiver:live');
+            await joining;
+            // The leave goes out after the join settles.
+            await Bun.sleep(0);
+            expect(sent).toEqual(['b-join:farm-cam', 'b-leave:farm-cam']);
+            manager.onOk('b-leave:farm-cam');
+            await leaving;
+            manager.rejoin();
+
+            expect(sent).toEqual(['b-join:farm-cam', 'b-leave:farm-cam']);
         });
 
         it('uses the socket of the moment, not the one of the join', async () => {

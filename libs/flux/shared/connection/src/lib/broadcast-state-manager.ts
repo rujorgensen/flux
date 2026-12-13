@@ -28,6 +28,12 @@ const REQUEST_TIMEOUT_MS: number = 7_000;
 
 const isBroadcastState = (state: string | undefined): state is TBroadcastState => (state === 'live') || (state === 'offline');
 
+// The Authority's refusals. Any other join error (no Authority yet after a
+// Mesh restart, an RPC timeout) passes, so the rejoin is tried again.
+const REFUSALS: ReadonlySet<string> = new Set(['Not authorized', 'Broadcast not found']);
+const MIN_REJOIN_DELAY_MS: number = 1_000;
+const MAX_REJOIN_DELAY_MS: number = 30_000;
+
 /** Splits `{op}:{name}:{rest}`; `rest` may hold more colons. */
 const splitAnswer = (
     answer: string,
@@ -42,6 +48,7 @@ export class BroadcastStateManager {
     private readonly pending: Map<string, IPendingRequest> = new Map();
     private readonly joined: Map<TBroadcastName, FluxBroadcast> = new Map();
     private readonly joining: Map<string, Promise<FluxBroadcast>> = new Map();
+    private readonly rejoinDelays: Map<TBroadcastName, number> = new Map();
 
     /** `send` reads the current socket each time: it changes on a reconnect. */
     constructor(
@@ -137,7 +144,8 @@ export class BroadcastStateManager {
             name as TBroadcastName,
             role,
             state,
-            () => this.leave(name),
+            // An old handle must not end a newer join of the same name.
+            () => ((this.joined.get(broadcast.name) === broadcast) ? this.leave(name) : Promise.resolve()),
         );
 
         this.joined.set(broadcast.name, broadcast);
@@ -148,6 +156,12 @@ export class BroadcastStateManager {
     public async leave(
         name: string,
     ): Promise<void> {
+        // A join in flight would add its handle after this leave.
+        const joining: Promise<FluxBroadcast> | undefined = this.joining.get(name);
+        if (joining) {
+            await joining.catch(() => undefined);
+        }
+
         this.joined.delete(name as TBroadcastName);
 
         await this.request(BROADCAST_LEAVE, name);
@@ -198,6 +212,7 @@ export class BroadcastStateManager {
         }
 
         // The answer to a rejoin.
+        this.rejoinDelays.delete(broadcast.name);
         const state: string | undefined = rest.split(':')[1];
         if (isBroadcastState(state)) {
             broadcast.updateState(state);
@@ -214,13 +229,21 @@ export class BroadcastStateManager {
             return;
         }
 
-        // A rejoin failed. The handle can no longer get state changes, so it is
-        // dropped: a later join asks the Mesh again.
         const broadcast: FluxBroadcast | undefined = this.joined.get(name as TBroadcastName);
 
         if (!broadcast || (key !== `${BROADCAST_JOIN}:${name}`)) {
             return;
         }
+
+        // A rejoin failed for a passing reason: try again later.
+        if (!REFUSALS.has(rest)) {
+            this.retryRejoin(broadcast, rest);
+
+            return;
+        }
+
+        // The Authority refused the rejoin. The handle can no longer get state
+        // changes, so it is dropped: a later join asks the Mesh again.
 
         PicoLogger.error(`Could not join Broadcast '${name}' again: ${rest}`, 'broadcast');
         this.joined.delete(broadcast.name);
@@ -256,6 +279,8 @@ export class BroadcastStateManager {
 
         if (state === 'deleted') {
             this.joined.delete(broadcast.name);
+            // The Mesh keeps the membership until a leave or a disconnect.
+            this.request(BROADCAST_LEAVE, name).catch(() => undefined);
             broadcast.emit('deleted', undefined);
 
             return;
@@ -264,6 +289,26 @@ export class BroadcastStateManager {
         if (isBroadcastState(state)) {
             broadcast.updateState(state);
         }
+    }
+
+    private retryRejoin(
+        broadcast: FluxBroadcast,
+        reason: string,
+    ): void {
+        const delayMs: number = this.rejoinDelays.get(broadcast.name) ?? MIN_REJOIN_DELAY_MS;
+
+        this.rejoinDelays.set(broadcast.name, Math.min(delayMs * 2, MAX_REJOIN_DELAY_MS));
+        PicoLogger.warn(`Could not join Broadcast '${broadcast.name}' again (${reason}): trying again in ${delayMs} ms`, 'broadcast');
+
+        setTimeout(
+            () => {
+                // Not when the app left, or a reconnect rejoins anyway.
+                if (this.joined.get(broadcast.name) === broadcast) {
+                    this._send()?.(`${BROADCAST_JOIN}:${broadcast.name}`);
+                }
+            },
+            delayMs,
+        );
     }
 
     private settle(
