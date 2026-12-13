@@ -78,6 +78,7 @@ function setup(): IHarness {
             ? new Promise<TBroadcastRole>((resolve) => held.set(name, resolve))
             : Promise.resolve('receiver'),
         (address: TAddress) => connected.has(address),
+        undefined,
     );
 
     return { service, calls, members, connected, failingRemovals, held };

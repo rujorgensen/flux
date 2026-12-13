@@ -1,0 +1,21 @@
+{
+    "name": "flux-relay",
+    "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+    "sourceRoot": "libs/flux/relay/src",
+    "projectType": "library",
+    "targets": {
+        "lint": {
+            "executor": "nx-oxlint:lint"
+        },
+        "bun-test": {
+            "executor": "nx:run-commands",
+            "options": {
+                "command": "bun test {projectRoot}/"
+            }
+        }
+    },
+    "tags": [
+        "type:service",
+        "scope:mesh"
+    ]
+}

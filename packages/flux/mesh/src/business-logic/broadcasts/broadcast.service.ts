@@ -36,7 +36,15 @@ import {
 import { PicoLogger } from '@utils/pico-logger';
 import type { TConnectedClientSocket } from '../../connected-client-socket.types';
 import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
+import { signRelayTicket } from '@flux/relay';
 import type { BroadcastRepository, IProcessMember, TClaimSeatResult } from './broadcast.repository';
+
+/** Where the Media Relay is, and the secret it shares with the Mesh. */
+export interface IMediaRelayAccess {
+    /** The public WebSocket URL clients connect to, for example `wss://relay.example.com`. */
+    readonly url: string;
+    readonly secret: string;
+}
 
 /** Asks the network's Authority which role, if any, the Agent gets. */
 export type TAuthorizeBroadcastAccess = (
@@ -69,6 +77,8 @@ export class BroadcastService {
         private readonly _authorizeBroadcastAccess: TAuthorizeBroadcastAccess,
         // True while the socket with this address is connected to this Process.
         private readonly _isConnected: (address: TAddress) => boolean,
+        // Without a Relay, a join works but no Frames can flow.
+        private readonly _relay: IMediaRelayAccess | undefined,
     ) { }
 
     /**
@@ -203,7 +213,14 @@ export class BroadcastService {
             case BROADCAST_JOIN: {
                 const { role, state } = await this.join(ws, name);
 
-                return `:${role}:${state}`;
+                if (!this._relay) {
+                    return `:${role}:${state}`;
+                }
+
+                // The URL goes last: it holds colons.
+                const ticket: string = signRelayTicket({ networkId, broadcast: name, role, address: ws.data.address }, this._relay.secret);
+
+                return `:${role}:${state}:${ticket}:${this._relay.url}`;
             }
 
             default: {
@@ -256,7 +273,9 @@ export class BroadcastService {
             await (previousRole === undefined ? this.retainTopic(topic) : this._globalChannelPubsub.listen(topic));
             await this._repository.trackMember(member);
             state = role === 'broadcaster'
-                ? await this.claimSeat(member)
+                // A join on a socket that already is the Broadcaster (for a new
+                // Relay ticket) keeps the seat, but must not take it back.
+                ? await this.claimSeat(member, previousRole === 'broadcaster')
                 : await this.addReceiver(member);
         } catch (error) {
             if (previousRole === undefined) {
@@ -332,11 +351,16 @@ export class BroadcastService {
 
     private async claimSeat(
         member: IProcessMember,
+        keepOnly: boolean,
     ): Promise<TBroadcastState> {
-        const result: TClaimSeatResult = await this._repository.claimSeat(member.networkId, member.name, member.address);
+        const result: TClaimSeatResult = await this._repository.claimSeat(member.networkId, member.name, member.address, keepOnly);
 
         if (result === 'not-found') {
             throw new Error('Broadcast not found');
+        }
+
+        if (result === 'seat-taken') {
+            throw new Error('Seat taken');
         }
 
         if (result.previousHolder === undefined) {

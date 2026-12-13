@@ -7,6 +7,8 @@ export {
     FluxWebSocketConnection,
 } from './lib/flux-ws-connection';
 export {
+    type IMediaFrame,
+    type TMediaPath,
     FluxBroadcast,
 } from './lib/flux-broadcast.class';
 export {

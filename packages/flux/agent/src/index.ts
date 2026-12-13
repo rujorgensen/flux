@@ -1,6 +1,14 @@
 export type {
-    FluxAgentNetworkConnection
+    FluxAgentNetworkConnection,
+    IMediaFrame,
+    TMediaPath,
 } from '@flux/shared/connection';
+
+export type {
+    TTrack,
+    TTrackCodecs,
+    TVideoTrack,
+} from '@flux/shared/media';
 
 export {
     FluxAgent,

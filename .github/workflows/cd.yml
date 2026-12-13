@@ -49,3 +49,41 @@ jobs:
           tags: |
               ${{ secrets.DOCKER_HUB_USERNAME }}/persistica-mesh:staging-${{ steps.package-version.outputs.current-version }}
               ${{ secrets.DOCKER_HUB_USERNAME }}/persistica-mesh:latest
+
+  # The Media Relay (ADR-0006). A separate job: a failure here never stops the Mesh image.
+  relay-docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      -
+          name: Checkout
+          uses: actions/checkout@v7
+
+      -
+          name: Extract version
+          id: package-version
+          uses: martinbeentjes/npm-get-version-action@main
+
+      -
+        name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      -
+        name: 🗝️ Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_HUB_USERNAME }}
+          password: ${{ secrets.DOCKER_HUB_PASSWORD }}
+
+      -
+        name: Build and push to Docker hub
+        uses: docker/build-push-action@v7
+        with:
+          push: true
+          context: .
+          file: ./apps/backend/relay/Dockerfile
+          target: deploy
+          tags: |
+              ${{ secrets.DOCKER_HUB_USERNAME }}/persistica-relay:staging-${{ steps.package-version.outputs.current-version }}
+              ${{ secrets.DOCKER_HUB_USERNAME }}/persistica-relay:latest

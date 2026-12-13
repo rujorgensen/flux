@@ -14,6 +14,7 @@ function setup(): { manager: BroadcastStateManager; sent: string[]; connected: {
     const connected: { value: boolean; } = { value: true };
     const manager: BroadcastStateManager = new BroadcastStateManager(
         () => connected.value ? (message: string): void => { sent.push(message); } : undefined,
+        undefined,
     );
 
     return { manager, sent, connected };
@@ -278,6 +279,7 @@ describe('BroadcastStateManager', () => {
             let current: number = 0;
             const manager: BroadcastStateManager = new BroadcastStateManager(
                 () => (message: string): void => { sockets[current]?.push(message); },
+                undefined,
             );
             const joining: Promise<FluxBroadcast> = manager.join('farm-cam');
             manager.onOk('b-join:farm-cam:receiver:offline');
