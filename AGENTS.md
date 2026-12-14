@@ -83,6 +83,11 @@ bunx --bun oxlint --quiet
 ```
 Empty output means the code is clean. Fix any reported issues before considering the task done.
 
+## Changelog
+Every release PR updates the changelog on the Portal page /docs/changelog
+(`apps/frontend/portal/src/app/pages/docs-changelog/docs-changelog.component.ts`).
+That page is the source of truth. The repo-root `CHANGELOG.md` was removed; do not add it back.
+
 ## Bump version
 Bump the version of packages if relevant, by running the convenience script:
 
