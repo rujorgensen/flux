@@ -50,6 +50,29 @@ export interface IMediaRelayWebRtcOptions {
 	readonly publicAddress: string;
 }
 
+/**
+ * What the Relay process itself did since the last measurement (FLUX-45).
+ * Process-wide only, so the public endpoint can show it to an operator
+ * without any Network ID or Member address in it.
+ */
+export interface IRelayLoad {
+	readonly at: string;
+	/** CPU of the Relay process since the last measurement, in percent. */
+	readonly cpuPercent: number;
+	/** Resident memory of the Relay process. */
+	readonly rssBytes: number;
+	/** Frames sent to every Receiver, since the last measurement. */
+	readonly egressKbps: number;
+	/** Frames taken from every Broadcaster, since the last measurement. */
+	readonly ingestKbps: number;
+	/** Connected Broadcaster and Receiver sockets. */
+	readonly sockets: number;
+	readonly broadcasts: number;
+	readonly receivers: number;
+	/** Bytes held by the keyframe caches of all Broadcasts. */
+	readonly cacheBytes: number;
+}
+
 interface IRelayRtc {
 	readonly pc: RTCPeerConnection;
 	readonly chunker: FrameChunker;
@@ -134,6 +157,10 @@ const congestionOf = (
 	return bufferedBytes > CONGESTED_BYTES ? 'congested' : 'clear';
 };
 
+const mibOf = (
+	bytes: number,
+): number => Math.round(bytes / 1024 / 1024 * 10) / 10;
+
 export class MediaRelay {
 
 	private readonly broadcasts: Map<string, IRelayBroadcast> = new Map();
@@ -141,7 +168,13 @@ export class MediaRelay {
 	private readonly usedTickets: Map<string, number> = new Map();
 	private readonly server: Bun.Server<IRelaySession>;
 	private readonly expiryTimer: ReturnType<typeof setInterval>;
-	private readonly statsTimer: ReturnType<typeof setInterval> | undefined;
+	private readonly statsTimer: ReturnType<typeof setInterval>;
+	// The Relay's own load (FLUX-45): the last measurement, served on /health?verbose=1.
+	private load: IRelayLoad;
+	private lastCpu: ReturnType<typeof process.cpuUsage> = process.cpuUsage();
+	// Bytes since the last load measurement, over all Broadcasts.
+	private egressTotal: number = 0;
+	private ingestTotal: number = 0;
 
 	constructor(
 		private readonly _options: IMediaRelayOptions,
@@ -162,12 +195,21 @@ export class MediaRelay {
 
 		this.expiryTimer = setInterval(() => this.closeExpired(), EXPIRY_CHECK_MS);
 
+		// Every interval, both what each Broadcast did (FLUX-29) and what the
+		// Relay process itself did (FLUX-45) get measured, and the load is
+		// logged, so an operator can read it without any tool.
 		const onStats: ((stats: IBroadcastStats[]) => void) | undefined = this._options.onStats;
-		if (onStats) {
-			const intervalMs: number = this._options.statsIntervalMs ?? STATS_INTERVAL_MS;
+		const intervalMs: number = this._options.statsIntervalMs ?? STATS_INTERVAL_MS;
 
-			this.statsTimer = setInterval(() => onStats(this.takeStats(intervalMs)), intervalMs);
-		}
+		this.statsTimer = setInterval(() => {
+			onStats?.(this.takeStats(intervalMs));
+
+			this.load = this.takeLoad(intervalMs);
+			PicoLogger.log(`Relay load: CPU ${this.load.cpuPercent} %, RSS ${mibOf(this.load.rssBytes)} MiB, egress ${this.load.egressKbps} kbit/s, ingest ${this.load.ingestKbps} kbit/s, sockets ${this.load.sockets}, Broadcasts ${this.load.broadcasts}, Receivers ${this.load.receivers}, keyframe cache ${mibOf(this.load.cacheBytes)} MiB`, 'relay');
+		}, intervalMs);
+
+		// The first answer of /health?verbose=1, before an interval passed.
+		this.load = this.takeLoad(STATS_INTERVAL_MS);
 
 		PicoLogger.log(`Media Relay on port ${this.server.port}`, 'relay');
 	}
@@ -196,7 +238,12 @@ export class MediaRelay {
 		const url: URL = new URL(request.url);
 
 		if (url.pathname === '/health') {
-			return new Response('ok');
+			// ?verbose=1 shows the Relay's own load (FLUX-45) to an operator.
+			// Plain /health answers 'ok': the Docker health check and the
+			// deploy check use it.
+			return url.searchParams.get('verbose') === '1'
+				? new Response(JSON.stringify(this.load), { headers: { 'content-type': 'application/json' } })
+				: new Response('ok');
 		}
 
 		let ticket: IVerifiedRelayTicket;
@@ -315,6 +362,7 @@ export class MediaRelay {
 		ingress.bytes += bytes.byteLength;
 		ingress.frames++;
 		broadcast.ingress.set(frame.track, ingress);
+		this.ingestTotal += bytes.byteLength;
 
 		if ((frame.track === 'main') && this.overIngestLimit(ws, broadcast, bytes.byteLength)) {
 			return;
@@ -511,6 +559,7 @@ export class MediaRelay {
 	): void {
 		broadcast.egressBytes += bytes.byteLength;
 		receiver.sentBytes += bytes.byteLength;
+		this.egressTotal += bytes.byteLength;
 
 		const rtc: IRelayRtc | undefined = ws.data.rtc;
 
@@ -697,6 +746,50 @@ export class MediaRelay {
 
 			return stats;
 		});
+	}
+
+	/**
+	 * What the Relay process itself did since the last call, with the rates
+	 * over the given window, and resets the counters (FLUX-45). The stats
+	 * interval calls it, and /health?verbose=1 returns the last result.
+	 */
+	public takeLoad(
+		intervalMs: number,
+	): IRelayLoad {
+		// The interval timer may tick a little early: never divide by less.
+		const windowMs: number = Math.max(1, intervalMs);
+		const cpu: ReturnType<typeof process.cpuUsage> = process.cpuUsage();
+		// Microseconds of CPU over the window, in percent.
+		const cpuPercent: number = Math.round((cpu.user - this.lastCpu.user + cpu.system - this.lastCpu.system) / windowMs) / 10;
+
+		let sockets: number = 0;
+		let receivers: number = 0;
+		let cacheBytes: number = 0;
+
+		for (const broadcast of this.broadcasts.values()) {
+			sockets += broadcast.receivers.size + (broadcast.broadcaster ? 1 : 0);
+			receivers += broadcast.receivers.size;
+			cacheBytes += broadcast.cache.bytes;
+		}
+
+		const load: IRelayLoad = {
+			at: new Date().toISOString(),
+			cpuPercent,
+			rssBytes: process.memoryUsage().rss,
+			egressKbps: Math.round(this.egressTotal * 8 / windowMs),
+			ingestKbps: Math.round(this.ingestTotal * 8 / windowMs),
+			sockets,
+			broadcasts: this.broadcasts.size,
+			receivers,
+			cacheBytes,
+		};
+
+		this.lastCpu = cpu;
+		this.egressTotal = 0;
+		this.ingestTotal = 0;
+		this.load = load;
+
+		return load;
 	}
 
 	/** A new Broadcaster, or none: its Frames do not follow the last ones. */

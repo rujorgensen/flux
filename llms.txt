@@ -18,7 +18,7 @@ the Mesh, with protocol — not the Portal.
 - [Flux RTSP](./docs/sdk/flux-rtsp.md): publish an IP camera as a Broadcast; ffmpeg copies its H.264 or H.265 video and AAC audio into the main, sub and audio Tracks without a re-encode.
 - [Flux Lite](./docs/sdk/flux-lite.md): a small Agent for microcontrollers (Espruino on ESP32); the transport interface, reconnect behaviour, and what it does not support (encryption, WebRTC, RPC).
 - [Flux Authority](./docs/sdk/flux-authority.md): authorize Agents, Channels and Broadcasts; see and remove Agent sessions; holds the Network Access Token; must be online before Agents connect.
-- [Flux Mesh](./docs/sdk/flux-mesh.md): run a self-hosted mesh server and Media Relay (one compose file, Relay at `/relay/` on the mesh domain), or use the hosted mesh.
+- [Flux Mesh](./docs/sdk/flux-mesh.md): run a self-hosted mesh server and Media Relay (one compose file, Relay at `/relay/` on the mesh domain), or use the hosted mesh. The Relay logs its own load (CPU, memory, kbit/s, counts) every 5 s and serves the last measurement at `/health?verbose=1`; plain `/health` answers `ok`.
 
 ## Optional
 
