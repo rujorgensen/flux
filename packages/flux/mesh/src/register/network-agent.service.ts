@@ -21,6 +21,9 @@ export class NetworkAgentService {
         private readonly networkAgentRedisCache: NetworkAgentRedisCache,
         private readonly redisConnection: RedisConnection,
         private readonly networkChannelManager: NetworkChannelManager,
+        // Tells the network's Authority that the Agent is gone (#555): from a
+        // closed socket, a kick, and the cleanup of a dead Process.
+        private readonly onUnregistered: (networkId: TNetworkId_S, address: TAddress) => void,
     ) {
         this.networkAgentRedisRepository = new NetworkAgentRedisRepository(
             this.redisConnection,
@@ -101,6 +104,10 @@ export class NetworkAgentService {
                 networkId_,
                 clientOwnUId,
             );
+
+        if (clientAddress_) {
+            this.onUnregistered(networkId_, clientAddress_);
+        }
     }
 
     /**

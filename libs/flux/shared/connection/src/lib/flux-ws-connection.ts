@@ -15,9 +15,12 @@ import {
     ON_NETWORK_CHANNEL_PUBLISH,
     SUBSCRIBED_NETWORK_CHANNEL_NAME,
     AUTHORITY_CHANNEL_SUBSCRIBE,
+    AUTHORITY_AGENT_SUBSCRIBE,
+    AUTHORITY_REVOKE_CHANNEL,
+    CHANNEL_REVOKED,
     AUTHORITY_DISCONNECT_AGENT,
     ERROR,
-    isClientId,
+    isAddress,
     type TBroadcastName,
     type TBroadcastRole,
     type TFluxWebSocketClientMessage,
@@ -124,6 +127,8 @@ export class FluxWebSocketConnection {
     // Whether the authority-side channel-change subscription was requested. The
     // mesh ties it to the socket, so a re-signed-on connection has to ask again.
     private subscribedToChannelChanges: boolean = false;
+    // The same for the Agent events of the network (#555).
+    private subscribedToAgentEvents: boolean = false;
 
     // ****************************************************************************
     // *** Reused socket callbacks
@@ -165,6 +170,7 @@ export class FluxWebSocketConnection {
         this.socket = this.createSocket(this.token);
 
         this.interceptPackageTypeMessages('isReady', this.readyInterceptor);
+        this.interceptPackageTypeMessages(CHANNEL_REVOKED, (channelName: string): void => this.channelStateManager.revoke(channelName as TChannelName));
     }
 
     /**
@@ -520,13 +526,42 @@ export class FluxWebSocketConnection {
     }
 
     /**
+     * Authority: asks the Mesh for the Agent events of the network (#555).
+     */
+    public subscribeToAgentEvents(
+    ): void {
+        this.subscribedToAgentEvents = true;
+        this.webSocketClient?.send(AUTHORITY_AGENT_SUBSCRIBE);
+    }
+
+    /**
+     * Authority: removes an Agent of the network from one channel (#555).
+     */
+    public revokeChannelAccess(
+        id: TAddress,
+        channelName: TChannelName,
+    ): void {
+        if (!isAddress(id)) {
+            throw new Error(`Invalid agent address: '${String(id)}'`);
+        }
+
+        validateChannelNameOrThrow(channelName);
+
+        if (this.webSocketClient) {
+            this.webSocketClient.send(`${AUTHORITY_REVOKE_CHANNEL}:${id}:${channelName}`);
+        } else {
+            console.warn('WebSocket client is not connected');
+        }
+    }
+
+    /**
      * Disconnects an agent from the network.
      */
     public disconnectAgent(
         id: TAddress,
     ): void {
-        if (!isClientId(id)) {
-            throw new Error(`Invalid agent id: '${id}'`);
+        if (!isAddress(id)) {
+            throw new Error(`Invalid agent address: '${String(id)}'`);
         }
 
         if (this.webSocketClient) {
@@ -556,6 +591,10 @@ export class FluxWebSocketConnection {
         // Same for the authority-side channel-change subscription.
         if (this.subscribedToChannelChanges) {
             this.socket.send(AUTHORITY_CHANNEL_SUBSCRIBE);
+        }
+
+        if (this.subscribedToAgentEvents) {
+            this.socket.send(AUTHORITY_AGENT_SUBSCRIBE);
         }
 
         const connectPromiseResolver = this.connectPromiseResolver;

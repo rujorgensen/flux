@@ -48,6 +48,29 @@ await connection.deleteBroadcast('farm-cam');   // every Member gets the 'delete
 - Without `authorizeBroadcastAccess`, every Agent is refused.
 - With a Media Relay, the SDK asks again every 2 minutes for each Member, to renew its Relay ticket. Keep the callback fast. If you stop granting a role, that Agent loses the Relay within 5 minutes (at once if its SDK is unchanged: the handle emits `removed`). A Broadcaster that lost the seat to a newer grant cannot take it back on the same socket: its handle emits `removed` with `Seat taken`.
 
+## Agent sessions
+
+The Authority sees the Agents of its Network connect and go, and can remove them.
+
+```ts
+const sessions = new Map<string, string>();   // address → your session ID
+
+connection.onAgentConnected(({ address, claim }) => {
+    // `claim` is the string that authorizeAgentConnection returned for this Agent.
+    sessions.set(address, claim ?? '');
+});
+connection.onAgentDisconnected((address) => sessions.delete(address));
+
+// The user logs out, or loses access:
+connection.removeAgentFromChannel(address, 'room-42');   // the Agent stays connected
+connection.disconnectAgent(address);                     // closes the Agent's socket
+```
+
+- `onAgentDisconnected` fires when the Agent disconnects, is kicked, or its Mesh Process dies.
+- After `removeAgentFromChannel`, the Agent's channel handle emits `onRevoked`, and the SDK does not join the channel again after a reconnect. If the Agent joins again, `authorizeChannelAccess` is asked again.
+- A kicked Agent waits 30 minutes before it reconnects.
+- An Authority can only act on Agents of its own Network. The Mesh ignores other addresses.
+
 ## Notes
 
 - `new FluxAuthority(networkId, options?)` takes the same `domain` / `secretKey` / `retries` options as the Agent. `domain` defaults to `https://mesh.persistica.io` and must point at the **Mesh**, not the Portal.

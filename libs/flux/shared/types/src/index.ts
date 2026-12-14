@@ -63,6 +63,7 @@ export {
     type TProcessAddress,
     type TMachineAddress,
     type TAddress,
+    isAddress,
     splitAddressOrThrow,
     splitProcessAddress,
 } from './lib/routing.type';
