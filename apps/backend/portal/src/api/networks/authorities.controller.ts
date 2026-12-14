@@ -5,7 +5,7 @@ import {
     type TNetworkId_S,
     isClientId,
 } from '@flux/shared/types';
-import { networkIdValidatorPlugin } from './plugins';
+import { networkIdValidatorPlugin, networkAccessPlugin } from './plugins';
 import { kickSocket } from './kick-socket.util';
 import { networkDecorator } from '../../_decorators/network-service.decorator';
 import type { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
@@ -55,6 +55,9 @@ export const networkAuthorityController = new Elysia({
     .use(networkDecorator)
 
     .use(networkIdValidatorPlugin)
+
+    // Requires a session and network membership (FLUX-39)
+    .use(networkAccessPlugin)
 
     /**
      * '/api/networks/:networkId/authorities/count?when={'now'}'

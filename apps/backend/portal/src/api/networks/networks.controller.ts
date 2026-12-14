@@ -3,6 +3,7 @@ import {
     networkDecorator,
 } from '../../_decorators/network-service.decorator';
 import { betterAuth } from '../../_decorators/auth.decorator';
+import { networkAccessPlugin } from './plugins';
 import type { INetwork_S } from '@flux/shared/features/networks';
 import type { TNetworkId_S } from '@flux/shared/types';
 
@@ -17,6 +18,11 @@ export const apiRoutes = new Elysia({ prefix: '/api/networks' })
 export const networksController = apiRoutes
     // .use(networkIdValidatorPlugin)
     .use(networkDecorator)
+
+    // Requires network membership on the ':networkId' routes (FLUX-39).
+    // Routes without a ':networkId' parameter (create, list) are skipped by
+    // the plugin's guard.
+    .use(networkAccessPlugin)
 
     /**
      * Creates a new network.

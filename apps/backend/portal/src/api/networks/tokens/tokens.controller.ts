@@ -1,5 +1,5 @@
 import { Elysia, t } from 'elysia';
-import { networkIdValidatorPlugin } from '../plugins';
+import { networkIdValidatorPlugin, networkAccessPlugin } from '../plugins';
 import { betterAuth } from '../../../_decorators/auth.decorator';
 import { networkDecorator } from '../../../_decorators/network-service.decorator';
 import { TNetworkToken_S } from '@flux/shared/types';
@@ -53,6 +53,11 @@ export const networkTokenController = new Elysia({
 
     .use(networkIdValidatorPlugin)
     .use(networkDecorator)
+
+    // Requires a session and network membership (FLUX-39). Guards every route
+    // of this controller, including list, reveal and delete, which previously
+    // answered without a session.
+    .use(networkAccessPlugin)
 
     .error({
         TokenNotFoundError,

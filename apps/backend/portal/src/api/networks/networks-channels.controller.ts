@@ -13,7 +13,7 @@ import {
     type RedisConnection,
     getMeshRedisConnection,
 } from '@flux/mesh';
-import { networkIdValidatorPlugin } from './plugins';
+import { networkIdValidatorPlugin, networkAccessPlugin } from './plugins';
 
 const redisConnection_: RedisConnection = getMeshRedisConnection();
 const networkChannelRedisCacheService: NetworkChannelService = new NetworkChannelService(redisConnection_);
@@ -116,6 +116,51 @@ export const networkChannelController = new Elysia({
     .use(networkIdValidatorPlugin)
 
     /**
+     * 'GET /api/networks/:networkId/channels/:channelName?token=<networkToken>'
+     *
+     * Opens a Server-Sent Events stream that forwards every data packet
+     * published on the given channel to the connected client in real time.
+     * Requires the network access token as a query parameter.
+     *
+     * Declared BEFORE networkAccessPlugin: this route authorizes with the
+     * network access token, not with a session, so it must stay outside the
+     * session-and-membership guard (FLUX-39).
+     */
+    .get('/:channelName', async function* ({ networkId, params, request }) {
+        yield* createChannelEventStream(
+            networkId,
+            params.channelName as TChannelName,
+            request.signal,
+        );
+    }, {
+        query: t.Object({ token: t.String() }),
+        beforeHandle: async ({ networkId, params, query, set }) => {
+            try {
+                validateChannelNameOrThrow(params.channelName);
+            } catch {
+                set.status = 400;
+
+                return { message: 'Invalid channel name' };
+            }
+
+            if (!await networkTokenCache.isValidToken(
+                networkId,
+                query.token as TNetworkToken_S,
+            )) {
+                set.status = 401;
+
+                return { message: 'Unauthorized: invalid network token' };
+            }
+
+            // Explicit return required by Elysia's beforeHandle type signature.
+            return undefined;
+        },
+    })
+
+    // Requires a session and network membership (FLUX-39)
+    .use(networkAccessPlugin)
+
+    /**
      * '/api/networks/:networkId/channels/count?when={'now'}'
      * '/api/networks/:networkId/channels/count?startDate={startDate}&endDate={endDate}'
      */
@@ -184,44 +229,6 @@ export const networkChannelController = new Elysia({
                 networkId,
                 params.channelName as TChannelName,
             );
-    })
-
-    /**
-     * 'GET /api/networks/:networkId/channels/:channelName?token=<networkToken>'
-     *
-     * Opens a Server-Sent Events stream that forwards every data packet
-     * published on the given channel to the connected client in real time.
-     * Requires the network access token as a query parameter.
-     */
-    .get('/:channelName', async function* ({ networkId, params, request }) {
-        yield* createChannelEventStream(
-            networkId,
-            params.channelName as TChannelName,
-            request.signal,
-        );
-    }, {
-        query: t.Object({ token: t.String() }),
-        beforeHandle: async ({ networkId, params, query, set }) => {
-            try {
-                validateChannelNameOrThrow(params.channelName);
-            } catch {
-                set.status = 400;
-
-                return { message: 'Invalid channel name' };
-            }
-
-            if (!await networkTokenCache.isValidToken(
-                networkId,
-                query.token as TNetworkToken_S,
-            )) {
-                set.status = 401;
-
-                return { message: 'Unauthorized: invalid network token' };
-            }
-
-            // Explicit return required by Elysia's beforeHandle type signature.
-            return undefined;
-        },
     })
 
     /**

@@ -4,7 +4,7 @@ import {
     type TNetworkAgentCountAt,
     isClientId,
 } from '@flux/shared/types';
-import { networkIdValidatorPlugin } from './plugins';
+import { networkIdValidatorPlugin, networkAccessPlugin } from './plugins';
 import { kickSocket } from './kick-socket.util';
 import { networkDecorator } from '../../_decorators/network-service.decorator';
 
@@ -26,6 +26,9 @@ export const networkAgentController = new Elysia({ prefix: '/api/networks/:netwo
     .use(networkDecorator)
 
     .use(networkIdValidatorPlugin)
+
+    // Requires a session and network membership (FLUX-39)
+    .use(networkAccessPlugin)
 
     /**
      * '/api/networks/:networkId/agents/count?when={'now'}'

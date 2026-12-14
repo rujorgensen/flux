@@ -57,4 +57,47 @@ describe('NetworkRepository', () => {
             channels,
         });
     });
+
+    it('checks network membership via userNetwork', async () => {
+        const findFirst = mock(async () => ({ userId: 'user-1' }));
+
+        const repository = new NetworkRepository({
+            userNetwork: {
+                findFirst,
+            },
+        } as never);
+
+        const result = await repository.isUserMemberOfNetwork(
+            'user-1',
+            'network-1' as never,
+        );
+
+        expect(findFirst).toHaveBeenCalledWith({
+            where: {
+                networkId: 'network-1',
+                userId: 'user-1',
+            },
+            select: {
+                userId: true,
+            },
+        });
+        expect(result).toBe(true);
+    });
+
+    it('returns false when the user is not a member of the network', async () => {
+        const findFirst = mock(async () => null);
+
+        const repository = new NetworkRepository({
+            userNetwork: {
+                findFirst,
+            },
+        } as never);
+
+        const result = await repository.isUserMemberOfNetwork(
+            'user-2',
+            'network-1' as never,
+        );
+
+        expect(result).toBe(false);
+    });
 });
