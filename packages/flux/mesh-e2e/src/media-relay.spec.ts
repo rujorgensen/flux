@@ -412,5 +412,48 @@ describe('Media Relay', () => {
             sender.sendFrame(frame('main', false, 12));
             await waitFor(() => received.some((received_) => received_.timestamp === 12), 3_000, 'a Frame over WebRTC again');
         }, 30_000);
+
+        // FLUX-28. Both Agents run on this host, so their host candidates connect, as on a LAN.
+        it('moves a Receiver on the LAN to the Broadcaster directly, and back to the Relay when that path fails', async () => {
+            const { sender, receiver, received } = await setupBroadcast(undefined);
+            const name: string = `cam-${nameCounter}`;
+            const paths: (string | undefined)[] = [];
+            receiver.on('path', (path) => paths.push(path));
+            sender.setTracks({ main: 'avc1.42001e' });
+
+            // A camera: 20 Frames a second, a keyframe each second.
+            let timestamp: number = 0;
+            const camera: ReturnType<typeof setInterval> = setInterval(() => {
+                sender.sendFrame(frame('main', timestamp % 20 === 0, timestamp));
+                timestamp++;
+            }, 50);
+
+            try {
+                await waitFor(() => receiver.path === 'lan', 10_000, 'the Receiver on the LAN path');
+                await waitFor(() => reports.at(-1)?.find((s: IBroadcastStats): boolean => s.broadcast === name)?.receivers[0]?.path === 'lan', 3_000, 'a report with the Receiver on the LAN');
+
+                const onLan: number = received.length;
+                await waitFor(() => received.length >= onLan + 10, 3_000, 'Frames over the LAN');
+
+                // As a lost LAN path would.
+                (receiver as unknown as { lan: { pc: RTCPeerConnection; }; }).lan.pc.close();
+                await waitFor(() => (receiver.path === 'webrtc') || (receiver.path === 'websocket'), 3_000, 'the Receiver back on the Relay');
+
+                const sentAtFallback: number = timestamp;
+                await waitFor(() => received.some((f: IMediaFrame): boolean => f.timestamp === sentAtFallback + 10), 3_000, 'Frames from the Relay again');
+            } finally {
+                clearInterval(camera);
+            }
+
+            const timestamps: number[] = received.map((f: IMediaFrame): number => f.timestamp);
+            // No Frame twice, none out of order.
+            expect(timestamps).toEqual([...timestamps].sort((a: number, b: number) => a - b));
+            expect(new Set(timestamps).size).toBe(timestamps.length);
+            // From the switch to the LAN on, no Frame is lost: the moves happen at keyframes.
+            const first: number = timestamps.find((t: number): boolean => t % 20 === 0) ?? 0;
+            const last: number = timestamps.at(-1) ?? 0;
+            expect(timestamps.filter((t: number): boolean => t >= first)).toEqual(Array.from({ length: last - first + 1 }, (_, i: number) => first + i));
+            expect(paths).toContain('lan');
+        }, 30_000);
     });
 });

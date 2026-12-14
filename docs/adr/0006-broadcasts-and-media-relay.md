@@ -27,7 +27,7 @@ chat is in scope as N Broadcasts, one per participant.
   Redis (FLUX-35). It can run on another machine, with `FLUX_MEDIA_RELAY_URL` and
   `FLUX_MEDIA_RELAY_SECRET`. The Mesh keeps auth and Broadcast state, and tells the
   SDK which Relay to use. The WebRTC signaling with the Relay goes over the Member's Relay WebSocket,
-  which the Mesh's ticket already authorizes (FLUX-26). The Mesh keeps the signaling for LAN-direct. The developer configures only `domain`.
+  which the Mesh's ticket already authorizes (FLUX-26). The LAN-direct signaling also goes through the Relay, between the two sockets of one Broadcast (FLUX-28). The developer configures only `domain`.
 - **Transport-agnostic.** Frame format, drop rules, track switching and the keyframe cache live in one
   shared library. Transports are adapters: WebRTC data channels and WebSocket now, WebTransport later.
   The data channel is reliable and ordered, as the WebSocket is: the Relay's drop rules, not the
@@ -47,7 +47,7 @@ chat is in scope as N Broadcasts, one per participant.
   new receiver, so the picture shows at once. It clears the cache when the sender goes offline.
 - **LAN-direct.** A receiver on the sender's LAN connects to the sender directly over WebRTC, using ICE
   host candidates only. All other receivers use the Relay. Internet-direct peering is a later option.
-  If the direct path fails, the receiver falls back to the Relay.
+  If the direct path fails, the receiver falls back to the Relay. How: ADR-0003 (FLUX-28).
 - **Camera ingest.** `@persistica/flux-rtsp` (FLUX-27) is a separate package: a Bun bridge on the camera LAN that
   reads RTSP with `ffmpeg -c copy` (no re-encode) and publishes both camera streams.
 - **Flux Lite** never sends or receives video.
@@ -85,8 +85,8 @@ chat is in scope as N Broadcasts, one per participant.
 ## Consequences
 
 - Server-side WebRTC in Bun is werift: the Relay uses it directly, Bun Agents through its
-  `RTCPeerConnection` polyfill. LAN-direct still needs the open ADR-0003 work for Agent-to-Agent
-  peering: multi-peer, ICE candidate exchange, sender identity.
+  `RTCPeerConnection` polyfill. LAN-direct has its own multi-peer Peer Connections in the Broadcast
+  handle; the generic Agent-to-Agent peering of ADR-0003 is still partial.
 - The Relay host must expose UDP ports for WebRTC (`FLUX_MEDIA_RELAY_UDP_PORTS`,
   `FLUX_MEDIA_RELAY_PUBLIC_IP`). Without them, the Relay stays on WebSocket. The Coolify proxy is built for HTTP and WebSocket.
 - Video through the Relay is visible to the operator only as headers when `secretKey` is set.

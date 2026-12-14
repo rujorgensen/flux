@@ -1,7 +1,7 @@
 import type { TTrack, TVideoTrack } from './frame';
 
 /** How a Member's Frames travel to and from the Relay. */
-export type TMediaPathName = 'webrtc' | 'websocket';
+export type TMediaPathName = 'webrtc' | 'websocket' | 'lan';
 
 export interface ITrackStats {
     /** As the Broadcaster announced it, for example `avc1.640028`. */

@@ -76,6 +76,10 @@ interface IReceiver {
     // Since the last stats.
     sentBytes: number;
     dropped: number;
+    // LAN-direct (FLUX-28): the Frames come from the Broadcaster over the LAN,
+    // so the Relay sends none. `lanKbps` is what the Broadcaster reports.
+    paused: boolean;
+    lanKbps: number;
 }
 
 interface IRelayBroadcast {
@@ -241,14 +245,22 @@ export class MediaRelay {
             return;
         }
 
-        const receiver: IReceiver = { gate: new ReceiverGate(broadcast.mainBlocked ? 'sub' : 'main'), wanted: 'main', lastCongestedAt: 0, sentBytes: 0, dropped: 0 };
+        const receiver: IReceiver = { gate: new ReceiverGate(broadcast.mainBlocked ? 'sub' : 'main'), wanted: 'main', lastCongestedAt: 0, sentBytes: 0, dropped: 0, paused: false, lanKbps: 0 };
         broadcast.receivers.set(ws, receiver);
 
         if (broadcast.tracks) {
             ws.send(broadcast.tracks);
         }
 
-        // The Frames since the last keyframe, so the picture shows at once.
+        this.catchUp(ws, broadcast, receiver);
+    }
+
+    /** The Frames since the last keyframe, so the picture shows at once. */
+    private catchUp(
+        ws: TRelaySocket,
+        broadcast: IRelayBroadcast,
+        receiver: IReceiver,
+    ): void {
         for (const frame of [...broadcast.cache.frames(receiver.gate.videoTrack), ...broadcast.cache.frames('audio')]) {
             if (receiver.gate.admit(frame, this.bufferedOf(ws) > CATCH_UP_BYTES ? 'saturated' : 'clear')) {
                 this.sendFrame(ws, broadcast, receiver, frame.bytes);
@@ -337,7 +349,46 @@ export class MediaRelay {
             return;
         }
 
+        // LAN-direct signaling (FLUX-28), only between the Members of this Broadcast.
+        if ((message?.type === 'lan-offer') && broadcast.receivers.has(ws)) {
+            broadcast.broadcaster?.send(JSON.stringify({ ...message, from: ws.data.address }));
+
+            return;
+        }
+
+        if ((message?.type === 'lan-answer') && (broadcast.broadcaster === ws)) {
+            for (const member of broadcast.receivers.keys()) {
+                if (member.data.address === message.to) {
+                    member.send(JSON.stringify(message));
+                }
+            }
+
+            return;
+        }
+
+        if ((message?.type === 'lan-stats') && (broadcast.broadcaster === ws)) {
+            const kbpsOf: Map<string, number> = new Map(message.receivers.map((r) => [r.address, r.kbps]));
+
+            for (const [member, receiver] of broadcast.receivers) {
+                receiver.lanKbps = kbpsOf.get(member.data.address) ?? 0;
+            }
+
+            return;
+        }
+
         const receiver: IReceiver | undefined = broadcast.receivers.get(ws);
+
+        if ((message?.type === 'relay-pause') && receiver && (message.paused !== receiver.paused)) {
+            receiver.paused = message.paused;
+
+            if (!message.paused) {
+                // Back from the LAN: start again at the last keyframe.
+                receiver.gate = new ReceiverGate(broadcast.mainBlocked ? 'sub' : receiver.wanted);
+                this.catchUp(ws, broadcast, receiver);
+            }
+
+            return;
+        }
 
         if ((message?.type === 'video-track') && receiver) {
             receiver.wanted = message.track;
@@ -381,6 +432,10 @@ export class MediaRelay {
         const now: number = Date.now();
 
         for (const [ws, receiver] of broadcast.receivers) {
+            if (receiver.paused) {
+                continue;
+            }
+
             const congestion: TCongestion = congestionOf(this.bufferedOf(ws));
 
             if (congestion !== 'clear') {
@@ -608,13 +663,15 @@ export class MediaRelay {
                     : undefined,
                 receivers: [...broadcast.receivers].map(([ws, receiver]: [TRelaySocket, IReceiver]) => ({
                     address: ws.data.address,
-                    path: pathOf(ws),
+                    // LAN-direct: self-reported by the Broadcaster, for display only.
+                    path: receiver.paused ? 'lan' : pathOf(ws),
                     track: receiver.gate.videoTrack,
-                    kbps: kbps(receiver.sentBytes),
+                    kbps: receiver.paused ? receiver.lanKbps : kbps(receiver.sentBytes),
                     dropped: receiver.dropped,
                 })),
                 egressBytes: broadcast.egressBytes,
-                receiverSeconds: broadcast.receivers.size * seconds,
+                // A Receiver on the LAN costs the Relay nothing: not billed.
+                receiverSeconds: [...broadcast.receivers.values()].filter((receiver: IReceiver): boolean => !receiver.paused).length * seconds,
                 cacheByteSeconds: broadcast.cache.bytes * seconds,
             };
 
