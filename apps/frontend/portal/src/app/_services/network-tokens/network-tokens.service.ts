@@ -4,108 +4,108 @@ import { api } from '../api/api';
 import type { ITokenMetaData_S } from '@flux/shared/types';
 
 @Injectable({
-    providedIn: 'root',
+	providedIn: 'root',
 })
 export class NetworkTokensService {
 
-    public readTokens$(
-        networkId: string,
-    ): Observable<ITokenMetaData_S[]> {
-        return from(
-            api
-                .api
-                .networks({
-                    networkId,
-                })
-                .tokens
-                .get()
-                .then((response) => {
-                    if (!response.data) {
-                        throw new Error('No tokens returned from API');
-                    }
+	public readTokens$(
+		networkId: string,
+	): Observable<ITokenMetaData_S[]> {
+		return from(
+			api
+				.api
+				.networks({
+					networkId,
+				})
+				.tokens
+				.get()
+				.then((response) => {
+					if (!response.data) {
+						throw new Error('No tokens returned from API');
+					}
 
-                    return response.data;
-                }),
-        );
-    }
+					return response.data;
+				}),
+		);
+	}
 
-    public createToken$(
-        networkId: string,
-    ): Observable<ITokenMetaData_S> {
-        return from(
-            api
-                .api
-                .networks({
-                    networkId,
-                })
-                .tokens
-                .post()
-                .then((response) => {
-                    if (!response.data) {
-                        throw new Error('No token returned from API');
-                    }
+	public createToken$(
+		networkId: string,
+	): Observable<ITokenMetaData_S> {
+		return from(
+			api
+				.api
+				.networks({
+					networkId,
+				})
+				.tokens
+				.post()
+				.then((response) => {
+					if (!response.data) {
+						throw new Error('No token returned from API');
+					}
 
-                    return response.data;
-                }),
-        );
-    }
+					return response.data;
+				}),
+		);
+	}
 
-    public revealToken$(
-        networkId: string,
-        tokenIndex: number,
-    ): Observable<string> {
-        return from(
-            api
-                .api
-                .networks({
-                    networkId,
-                })
-                .tokens
-                .reveal
-                .get(
-                    {
-                        query: {
-                            tokenIndex,
-                        },
-                    },
-                )
-                .then((response) => {
-                    if (!response.data) {
-                        throw new Error('No token value returned from API');
-                    }
+	public revealToken$(
+		networkId: string,
+		tokenIndex: number,
+	): Observable<string> {
+		return from(
+			api
+				.api
+				.networks({
+					networkId,
+				})
+				.tokens
+				.reveal
+				.get(
+					{
+						query: {
+							tokenIndex,
+						},
+					},
+				)
+				.then((response) => {
+					if (!response.data) {
+						throw new Error('No token value returned from API');
+					}
 
-                    return response.data.value;
-                }),
-        );
-    }
+					return response.data.value;
+				}),
+		);
+	}
 
-    public delete$(
-        networkId: string,
-        tokenIndex: number,
-    ): Observable<string> {
-        return from(
-            api
-                .api
-                .networks({
-                    networkId,
-                })
-                .tokens
-                .delete(
-                    {},
-                    {
-                        query: {
-                            tokenIndex,
-                        },
-                    },
-                )
-                .then((response) => {
-                    if (!response.data) {
-                        throw new Error('No response from API');
-                    }
+	public delete$(
+		networkId: string,
+		tokenIndex: number,
+	): Observable<string> {
+		return from(
+			api
+				.api
+				.networks({
+					networkId,
+				})
+				.tokens
+				.delete(
+					{},
+					{
+						query: {
+							tokenIndex,
+						},
+					},
+				)
+				.then((response) => {
+					if (!response.data) {
+						throw new Error('No response from API');
+					}
 
-                    return response.data.message;
-                }),
-        );
-    }
+					return response.data.message;
+				}),
+		);
+	}
 
 }

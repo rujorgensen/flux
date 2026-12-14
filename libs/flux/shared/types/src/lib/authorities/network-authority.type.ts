@@ -1,15 +1,15 @@
 import type {
-    TAddress,
-    TClientId,
+	TAddress,
+	TClientId,
 } from '@flux/shared/types';
 
 export type TNetworkAuthority = {
-    id: TClientId;
-    connectedAt: Date;
-    address: TAddress;
+	id: TClientId;
+	connectedAt: Date;
+	address: TAddress;
 };
 
 export type TNetworkAuthorityCountAt = {
-    count: number;
-    date: Date;
+	count: number;
+	date: Date;
 };

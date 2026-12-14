@@ -1,26 +1,26 @@
 import type {
-    TAuthenticationTicket,
-    TNetworkAuthorityAuthenticationTicket,
+	TAuthenticationTicket,
+	TNetworkAuthorityAuthenticationTicket,
 } from './auth.types';
 
 /**
  * Soft check on the general shape of the ticket.
  */
 export const checkAuthTicketShape = (
-    ticket: unknown,
+	ticket: unknown,
 ): ticket is TAuthenticationTicket => {
-    return typeof ticket === 'string';
+	return typeof ticket === 'string';
 };
 
 /**
  * Soft check on the general shape of the ticket.
  */
 export const checkNAATTicketShape = (
-    ticket: unknown,
+	ticket: unknown,
 ): ticket is TNetworkAuthorityAuthenticationTicket => {
-    return typeof ticket === 'string' &&
-        ticket.startsWith('naat-')
-        ;
+	return (typeof ticket === 'string')
+		&& ticket.startsWith('naat-')
+		;
 };
 
 /**
@@ -28,5 +28,5 @@ export const checkNAATTicketShape = (
  * Returns a JWT for later identification.
  */
 export type TAuthorizeCallback<T> = (
-    auth: T,
+	auth: T,
 ) => Promise<string>;

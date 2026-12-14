@@ -1,27 +1,38 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    "group:allNonMajor"
-  ],
-  "automerge": true,
-  "automergeType": "pr",
-  "separateMajorMinor": true,
-  "schedule": ["on Sunday"],
-  "prConcurrentLimit": 5,
-  "prHourlyLimit": 2,
-  "packageRules": [
-    {
-      "description": "A Postgres major needs pg_upgrade on the data volume. Postgres 19 on the 18 volume took production down (2026-11-28).",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["postgres"],
-      "matchUpdateTypes": ["major"],
-      "enabled": false
-    },
-    {
-      "description": "Never Prisma 8.",
-      "matchPackageNames": ["prisma", "@prisma/**"],
-      "allowedVersions": "<8"
-    }
-  ]
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": [
+		"config:recommended",
+		"group:allNonMajor"
+	],
+	"automerge": true,
+	"automergeType": "pr",
+	"separateMajorMinor": true,
+	"schedule": [
+		"on Sunday"
+	],
+	"prConcurrentLimit": 5,
+	"prHourlyLimit": 2,
+	"packageRules": [
+		{
+			"description": "A Postgres major needs pg_upgrade on the data volume. Postgres 19 on the 18 volume took production down (2026-11-28).",
+			"matchDatasources": [
+				"docker"
+			],
+			"matchPackageNames": [
+				"postgres"
+			],
+			"matchUpdateTypes": [
+				"major"
+			],
+			"enabled": false
+		},
+		{
+			"description": "Never Prisma 8.",
+			"matchPackageNames": [
+				"prisma",
+				"@prisma/**"
+			],
+			"allowedVersions": "<8"
+		}
+	]
 }

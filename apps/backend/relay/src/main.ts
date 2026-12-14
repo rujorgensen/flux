@@ -13,7 +13,7 @@ import { PicoLogger } from '@utils/pico-logger';
 const override: string | undefined = process.env['FLUX_MEDIA_RELAY_SECRET'];
 const redisUrl: string | undefined = process.env['FLUX_MESH_REDIS_URL'];
 if (!override && !redisUrl) {
-    throw new Error('Set FLUX_MESH_REDIS_URL (the Mesh\'s Redis) or FLUX_MEDIA_RELAY_SECRET (the same value as on the Mesh)');
+	throw new Error('Set FLUX_MESH_REDIS_URL (the Mesh\'s Redis) or FLUX_MEDIA_RELAY_SECRET (the same value as on the Mesh)');
 }
 
 // A failure stops the Relay: the container restarts until Redis answers.
@@ -27,21 +27,22 @@ const publicAddress: string | undefined = process.env['FLUX_MEDIA_RELAY_PUBLIC_I
 let webrtc: IMediaRelayWebRtcOptions | undefined;
 
 if (publicAddress && (udpPorts.length === 2) && udpPorts.every(Number.isInteger) && ((udpPorts[0] as number) < (udpPorts[1] as number))) {
-    webrtc = { portRange: [udpPorts[0] as number, udpPorts[1] as number], publicAddress };
+	webrtc = { portRange: [udpPorts[0] as number, udpPorts[1] as number], publicAddress };
 } else if (publicAddress || process.env['FLUX_MEDIA_RELAY_UDP_PORTS']) {
-    throw new Error('Set both FLUX_MEDIA_RELAY_UDP_PORTS (for example 50000-50100) and FLUX_MEDIA_RELAY_PUBLIC_IP, or neither');
+	throw new Error('Set both FLUX_MEDIA_RELAY_UDP_PORTS (for example 50000-50100) and FLUX_MEDIA_RELAY_PUBLIC_IP, or neither');
 }
 
 // Metering (FLUX-29) needs the Mesh's Redis. A Relay on another machine without it does not meter.
 const usage: BroadcastUsageRedisService | undefined = redisUrl ? new BroadcastUsageRedisService(new RedisClient(redisUrl)) : undefined;
 
 export const mediaRelay: MediaRelay = new MediaRelay({
-    port: Number(process.env['PORT'] ?? 5_200),
-    secret,
-    webrtc,
-    onStats: usage
-        ? (stats: IBroadcastStats[]): void => void usage.writeStats(stats).catch((error: unknown) => {
-            PicoLogger.warn(`Could not write Broadcast stats: ${error instanceof Error ? error.message : 'unknown'}`, 'relay');
-        })
-        : undefined,
+	port: Number(process.env['PORT'] ?? 5_200),
+	secret,
+	webrtc,
+	onStats: usage
+		? (stats: IBroadcastStats[]): void =>
+			void usage.writeStats(stats).catch((error: unknown) => {
+				PicoLogger.warn(`Could not write Broadcast stats: ${error instanceof Error ? error.message : 'unknown'}`, 'relay');
+			})
+		: undefined,
 });

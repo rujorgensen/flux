@@ -7,124 +7,126 @@ import { api } from '../../_services/api/api';
 type AuthMode = 'loading' | 'google' | 'master-password' | 'error';
 
 @Component({
-    selector: 'app-login-form',
-    imports: [FormsModule],
-    templateUrl: './login-form.component.html',
-    styleUrl: './login-form.component.css',
-    changeDetection: ChangeDetectionStrategy.OnPush,
+	selector: 'app-login-form',
+	imports: [FormsModule],
+	templateUrl: './login-form.component.html',
+	styleUrl: './login-form.component.css',
+	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LoginFormComponent {
-    protected readonly authMode = signal<AuthMode>('loading');
-    protected readonly isSubmitting = signal<boolean>(false);
-    protected readonly masterPassword = signal<string>('');
-    protected readonly masterPasswordAdminEmail = signal<string | null>(null);
 
-    constructor(
-        private readonly _userService: UserService,
-    ) {
-        void this.loadAuthConfig();
-    }
+	protected readonly authMode = signal<AuthMode>('loading');
+	protected readonly isSubmitting = signal<boolean>(false);
+	protected readonly masterPassword = signal<string>('');
+	protected readonly masterPasswordAdminEmail = signal<string | null>(null);
 
-    protected googleSignIn(
+	constructor(
+		private readonly _userService: UserService,
+	) {
+		void this.loadAuthConfig();
+	}
 
-    ): void {
-        const callbackURL = this.getCallbackURL();
+	protected googleSignIn(
 
-        void this._userService
-            .authClient
-            .signIn
-            .social(
-                {
-                    provider: 'google',
-                    callbackURL,
-                },
-                {
-                    onSuccess: () => {
-                        console.log('Google sign-in successful');
-                    },
-                    onError: (ctx) => {
-                        console.error('Google sign-in error:', ctx.error.message);
-                        toast.error(ctx.error.message);
-                    },
-                },
-            );
-    }
+	): void {
+		const callbackURL = this.getCallbackURL();
 
-    protected signInWithMasterPassword(
+		void this._userService
+			.authClient
+			.signIn
+			.social(
+				{
+					provider: 'google',
+					callbackURL,
+				},
+				{
+					onSuccess: () => {
+						console.log('Google sign-in successful');
+					},
+					onError: (ctx) => {
+						console.error('Google sign-in error:', ctx.error.message);
+						toast.error(ctx.error.message);
+					},
+				},
+			);
+	}
 
-    ): void {
-        const password = this.masterPassword();
-        const adminEmail = this.masterPasswordAdminEmail();
+	protected signInWithMasterPassword(
 
-        if (!adminEmail) {
-            toast.error('Master password sign-in is not available.');
-            return;
-        }
+	): void {
+		const password = this.masterPassword();
+		const adminEmail = this.masterPasswordAdminEmail();
 
-        if (password.length === 0) {
-            toast.error('Enter the master password.');
-            return;
-        }
+		if (!adminEmail) {
+			toast.error('Master password sign-in is not available.');
+			return;
+		}
 
-        this.isSubmitting.set(true);
+		if (password.length === 0) {
+			toast.error('Enter the master password.');
+			return;
+		}
 
-        void this._userService
-            .authClient
-            .signIn
-            .email(
-                {
-                    email: adminEmail,
-                    password,
-                    callbackURL: this.getCallbackURL(),
-                    rememberMe: true,
-                },
-                {
-                    onSuccess: () => {
-                        this.isSubmitting.set(false);
-                    },
-                    onError: (ctx) => {
-                        this.isSubmitting.set(false);
-                        console.error('Master password sign-in error:', ctx.error.message);
-                        toast.error(ctx.error.message);
-                    },
-                },
-            );
-    }
+		this.isSubmitting.set(true);
 
-    protected retryLoadAuthConfig(
+		void this._userService
+			.authClient
+			.signIn
+			.email(
+				{
+					email: adminEmail,
+					password,
+					callbackURL: this.getCallbackURL(),
+					rememberMe: true,
+				},
+				{
+					onSuccess: () => {
+						this.isSubmitting.set(false);
+					},
+					onError: (ctx) => {
+						this.isSubmitting.set(false);
+						console.error('Master password sign-in error:', ctx.error.message);
+						toast.error(ctx.error.message);
+					},
+				},
+			);
+	}
 
-    ): void {
-        void this.loadAuthConfig();
-    }
+	protected retryLoadAuthConfig(
 
-    private async loadAuthConfig(
+	): void {
+		void this.loadAuthConfig();
+	}
 
-    ): Promise<void> {
-        this.authMode.set('loading');
+	private async loadAuthConfig(
 
-        try {
-            const response = await api.api.auth.config.get();
-            if (!response.data) {
-                throw new Error('Auth config response did not include data.');
-            }
+	): Promise<void> {
+		this.authMode.set('loading');
 
-            this.masterPasswordAdminEmail.set(response.data.masterPasswordAdminEmail);
-            this.authMode.set(
-                response.data.isMasterPasswordLoginEnabled
-                    ? 'master-password'
-                    : 'google',
-            );
-        } catch (error: unknown) {
-            console.error('Failed to load auth config:', error);
-            this.authMode.set('error');
-        }
-    }
+		try {
+			const response = await api.api.auth.config.get();
+			if (!response.data) {
+				throw new Error('Auth config response did not include data.');
+			}
 
-    private getCallbackURL(
+			this.masterPasswordAdminEmail.set(response.data.masterPasswordAdminEmail);
+			this.authMode.set(
+				response.data.isMasterPasswordLoginEnabled
+					? 'master-password'
+					: 'google',
+			);
+		} catch (error: unknown) {
+			console.error('Failed to load auth config:', error);
+			this.authMode.set('error');
+		}
+	}
 
-    ): string {
-        return typeof window !== 'undefined'
-            ? window.location.origin
-            : '/';
-    }
+	private getCallbackURL(
+
+	): string {
+		return typeof window !== 'undefined'
+			? window.location.origin
+			: '/';
+	}
+
 }

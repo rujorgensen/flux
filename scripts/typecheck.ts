@@ -40,73 +40,73 @@ const CONCURRENCY = 6;
 //   `noUncheckedIndexedAccess` fallout; backend/mesh also surfaces errors in
 //   libs/flux/shared/types under its stricter flags) — 24/20/5 errors as of 2026-07-16.
 const EXCLUDE: string[] = [
-    'libs/backend/features/network/',
-    'apps/demo/',
-    'apps/backend/portal/',
-    'apps/backend/mesh/',
+	'libs/backend/features/network/',
+	'apps/demo/',
+	'apps/backend/portal/',
+	'apps/backend/mesh/',
 ];
 
 async function findProjects(): Promise<string[]> {
-    const projects: string[] = [];
-    const glob = new Glob('**/tsconfig.{lib,app}.json');
-    for await (const file of glob.scan({ cwd: ROOT, dot: false })) {
-        if (file.includes('node_modules')) continue;
-        if (EXCLUDE.some(excluded => file.includes(excluded))) continue;
-        projects.push(file);
-    }
-    return projects.sort();
+	const projects: string[] = [];
+	const glob = new Glob('**/tsconfig.{lib,app}.json');
+	for await (const file of glob.scan({ cwd: ROOT, dot: false })) {
+		if (file.includes('node_modules')) continue;
+		if (EXCLUDE.some(excluded => file.includes(excluded))) continue;
+		projects.push(file);
+	}
+	return projects.sort();
 }
 
 async function typecheck(project: string): Promise<{ project: string; ok: boolean; output: string; }> {
-    const proc = Bun.spawn([TSGO, '--noEmit', '--pretty', '-p', project], {
-        cwd: ROOT,
-        stdout: 'pipe',
-        stderr: 'pipe',
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-    ]);
-    return { project, ok: exitCode === 0, output: (stdout + stderr).trim() };
+	const proc = Bun.spawn([TSGO, '--noEmit', '--pretty', '-p', project], {
+		cwd: ROOT,
+		stdout: 'pipe',
+		stderr: 'pipe',
+	});
+	const [stdout, stderr, exitCode] = await Promise.all([
+		new Response(proc.stdout).text(),
+		new Response(proc.stderr).text(),
+		proc.exited,
+	]);
+	return { project, ok: exitCode === 0, output: (stdout + stderr).trim() };
 }
 
 async function main(): Promise<void> {
-    const projects = await findProjects();
-    console.log(`Typechecking ${projects.length} projects with tsgo...\n`);
+	const projects = await findProjects();
+	console.log(`Typechecking ${projects.length} projects with tsgo...\n`);
 
-    const failures: { project: string; output: string; }[] = [];
-    let index = 0;
+	const failures: { project: string; output: string; }[] = [];
+	let index = 0;
 
-    async function worker(): Promise<void> {
-        while (index < projects.length) {
-            const project = projects[index++];
-            const { ok, output } = await typecheck(project);
-            if (ok) {
-                console.log(`  ✔ ${project}`);
-            } else {
-                console.log(`  ✘ ${project}`);
-                failures.push({ project, output });
-            }
-        }
-    }
+	async function worker(): Promise<void> {
+		while (index < projects.length) {
+			const project = projects[index++];
+			const { ok, output } = await typecheck(project);
+			if (ok) {
+				console.log(`  ✔ ${project}`);
+			} else {
+				console.log(`  ✘ ${project}`);
+				failures.push({ project, output });
+			}
+		}
+	}
 
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+	await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
-    if (failures.length > 0) {
-        console.error(`\n${failures.length} project(s) failed typecheck:\n`);
-        for (const { project, output } of failures) {
-            console.error(`── ${project} ${'─'.repeat(Math.max(0, 60 - project.length))}`);
-            console.error(output || '(no output)');
-            console.error('');
-        }
-        process.exit(1);
-    }
+	if (failures.length > 0) {
+		console.error(`\n${failures.length} project(s) failed typecheck:\n`);
+		for (const { project, output } of failures) {
+			console.error(`── ${project} ${'─'.repeat(Math.max(0, 60 - project.length))}`);
+			console.error(output || '(no output)');
+			console.error('');
+		}
+		process.exit(1);
+	}
 
-    console.log('\nAll projects typecheck clean.');
+	console.log('\nAll projects typecheck clean.');
 }
 
 main().catch((err: unknown) => {
-    console.error(err);
-    process.exit(1);
+	console.error(err);
+	process.exit(1);
 });

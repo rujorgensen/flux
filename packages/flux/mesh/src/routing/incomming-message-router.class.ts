@@ -3,45 +3,46 @@
  */
 import type { TClientId } from '@flux/shared/types';
 import {
-    type RedisConnection,
-    getMeshRedisConnection,
+	type RedisConnection,
+	getMeshRedisConnection,
 } from './redis/redis-connection.class';
 
 export class IncommingMessageRouter {
-    private readonly redisConnection: RedisConnection = getMeshRedisConnection();
 
-    constructor(
-        private readonly onLocal: (
-            clientId: TClientId,
-            onMessage: (message: string) => void
-        ) => void
-    ) { }
+	private readonly redisConnection: RedisConnection = getMeshRedisConnection();
 
-    /**
-     *
-     * @param address
-     * @param message
-     *
-     * @returns { void }
-     */
-    //     public subscribe(
-    //         clientId: TClientId,
-    //         onMessage: (
-    //             message: string,
-    //         ) => void,
-    //     ): void {
-    // console.log("subscreibing client", clientId);
-    //         // Listen to local
-    //         this.onLocal(
-    //             clientId,
-    //             onMessage,
-    //         );
+	constructor(
+		private readonly onLocal: (
+			clientId: TClientId,
+			onMessage: (message: string) => void,
+		) => void,
+	) {}
 
-    //         // Listen to remote
-    //         this.redisConnection
-    //             .subscribe(
-    //                 clientId,
-    //                 onMessage,
-    //             );
-    //     }
+	/**
+	 * @param address
+	 * @param message
+	 *
+	 * @returns { void }
+	 */
+	//     public subscribe(
+	//         clientId: TClientId,
+	//         onMessage: (
+	//             message: string,
+	//         ) => void,
+	//     ): void {
+	// console.log("subscreibing client", clientId);
+	//         // Listen to local
+	//         this.onLocal(
+	//             clientId,
+	//             onMessage,
+	//         );
+
+	//         // Listen to remote
+	//         this.redisConnection
+	//             .subscribe(
+	//                 clientId,
+	//                 onMessage,
+	//             );
+	//     }
+
 }

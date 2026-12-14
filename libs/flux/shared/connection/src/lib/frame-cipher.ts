@@ -20,55 +20,58 @@ const PBKDF2_ITERATIONS: number = 100_000;
 type TSealedHeader = Pick<IFrameHeader, 'track' | 'keyframe' | 'timestamp'>;
 
 const additionalData = (
-    header: TSealedHeader,
+	header: TSealedHeader,
 ): Uint8Array<ArrayBuffer> => new TextEncoder().encode(`${header.track}:${header.keyframe ? 1 : 0}:${header.timestamp}`);
 
 export class FrameCipher {
 
-    private readonly key: Promise<CryptoKey>;
+	private readonly key: Promise<CryptoKey>;
 
-    constructor(
-        secretKey: string,
-        broadcastName: string,
-    ) {
-        // The salt must be the same on every Agent, so it cannot be random. Per
-        // Broadcast, so two Broadcasts never share a key.
-        this.key = crypto.subtle
-            .importKey('raw', new TextEncoder().encode(secretKey), 'PBKDF2', false, ['deriveKey'])
-            .then((material: CryptoKey): Promise<CryptoKey> => crypto.subtle.deriveKey(
-                { name: 'PBKDF2', salt: new TextEncoder().encode(`flux-broadcast:${broadcastName}`), iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-                material,
-                { name: 'AES-GCM', length: 256 },
-                false,
-                ['encrypt', 'decrypt'],
-            ));
-    }
+	constructor(
+		secretKey: string,
+		broadcastName: string,
+	) {
+		// The salt must be the same on every Agent, so it cannot be random. Per
+		// Broadcast, so two Broadcasts never share a key.
+		this.key = crypto.subtle
+			.importKey('raw', new TextEncoder().encode(secretKey), 'PBKDF2', false, ['deriveKey'])
+			.then((material: CryptoKey): Promise<CryptoKey> =>
+				crypto.subtle.deriveKey(
+					{ name: 'PBKDF2', salt: new TextEncoder().encode(`flux-broadcast:${broadcastName}`), iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+					material,
+					{ name: 'AES-GCM', length: 256 },
+					false,
+					['encrypt', 'decrypt'],
+				),
+			);
+	}
 
-    public async encrypt(
-        header: TSealedHeader,
-        payload: Uint8Array,
-    ): Promise<Uint8Array> {
-        const iv: Uint8Array<ArrayBuffer> = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-        const ciphertext: ArrayBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: additionalData(header) }, await this.key, payload as Uint8Array<ArrayBuffer>);
-        const sealed: Uint8Array = new Uint8Array(IV_BYTES + ciphertext.byteLength);
+	public async encrypt(
+		header: TSealedHeader,
+		payload: Uint8Array,
+	): Promise<Uint8Array> {
+		const iv: Uint8Array<ArrayBuffer> = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+		const ciphertext: ArrayBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: additionalData(header) }, await this.key, payload as Uint8Array<ArrayBuffer>);
+		const sealed: Uint8Array = new Uint8Array(IV_BYTES + ciphertext.byteLength);
 
-        sealed.set(iv);
-        sealed.set(new Uint8Array(ciphertext), IV_BYTES);
+		sealed.set(iv);
+		sealed.set(new Uint8Array(ciphertext), IV_BYTES);
 
-        return sealed;
-    }
+		return sealed;
+	}
 
-    /** Rejects if the payload was not sealed with the same `secretKey`, Broadcast and header, or was changed. */
-    public async decrypt(
-        header: TSealedHeader,
-        sealed: Uint8Array,
-    ): Promise<Uint8Array> {
-        const plaintext: ArrayBuffer = await crypto.subtle.decrypt(
-            { name: 'AES-GCM', iv: sealed.subarray(0, IV_BYTES) as Uint8Array<ArrayBuffer>, additionalData: additionalData(header) },
-            await this.key,
-            sealed.subarray(IV_BYTES) as Uint8Array<ArrayBuffer>,
-        );
+	/** Rejects if the payload was not sealed with the same `secretKey`, Broadcast and header, or was changed. */
+	public async decrypt(
+		header: TSealedHeader,
+		sealed: Uint8Array,
+	): Promise<Uint8Array> {
+		const plaintext: ArrayBuffer = await crypto.subtle.decrypt(
+			{ name: 'AES-GCM', iv: sealed.subarray(0, IV_BYTES) as Uint8Array<ArrayBuffer>, additionalData: additionalData(header) },
+			await this.key,
+			sealed.subarray(IV_BYTES) as Uint8Array<ArrayBuffer>,
+		);
 
-        return new Uint8Array(plaintext);
-    }
+		return new Uint8Array(plaintext);
+	}
+
 }

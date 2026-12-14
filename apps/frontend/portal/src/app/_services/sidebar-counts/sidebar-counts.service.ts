@@ -1,11 +1,11 @@
 import { Injectable } from '@angular/core';
 import {
-    type Observable,
-    from,
-    map,
-    shareReplay,
-    startWith,
-    switchMap,
+	type Observable,
+	from,
+	map,
+	shareReplay,
+	startWith,
+	switchMap,
 } from 'rxjs';
 import { filterNil } from '$lib/app/_operators/filter-nil.operator';
 import { api } from '../api/api';
@@ -19,118 +19,121 @@ import { onChannelUpdate$$ } from '$lib/app/data/flux/channel-update.service.fn'
 import { onDataUsageUpdate$$ } from '$lib/app/data/flux/data-usage.service.fn';
 
 @Injectable({
-    providedIn: 'root',
+	providedIn: 'root',
 })
 export class NetworkStatsService {
-    public readonly agentCount$$: Observable<TNetworkChannelCountAt>;
-    public readonly authorityCount$$: Observable<TNetworkChannelCountAt>;
-    public readonly channelCount$$: Observable<TNetworkChannelCountAt>;
-    public readonly totalDataUsage$$: Observable<number>;
 
-    constructor(
-        private readonly networksService: NetworksService,
-        private readonly fluxNetworkAgentService: FluxNetworkAgentService,
-    ) {
-        const initialCounts$ = this.networksService
-            .selectedNetwork$
-            .pipe(
-                filterNil(),
-                switchMap((network) => {
-                    const networkId = network.id;
+	public readonly agentCount$$: Observable<TNetworkChannelCountAt>;
+	public readonly authorityCount$$: Observable<TNetworkChannelCountAt>;
+	public readonly channelCount$$: Observable<TNetworkChannelCountAt>;
+	public readonly totalDataUsage$$: Observable<number>;
 
-                    return from(api
-                        .api
-                        .networks({ networkId })['connection-status']
-                        .get())
-                        .pipe(
-                            map((response) => ({
-                                networkId,
-                                agents: response.data?.agents ?? null,
-                                authorities: response.data?.authorities ?? null,
-                                channels: response.data?.channels ?? null,
-                            })),
-                        )
-                        ;
-                }),
-                shareReplay(1)
-            );
+	constructor(
+		private readonly networksService: NetworksService,
+		private readonly fluxNetworkAgentService: FluxNetworkAgentService,
+	) {
+		const initialCounts$ = this.networksService
+			.selectedNetwork$
+			.pipe(
+				filterNil(),
+				switchMap((network) => {
+					const networkId = network.id;
 
-        this.agentCount$$ = initialCounts$
-            .pipe(
-                switchMap((initialCounts) =>
-                    this.fluxNetworkAgentService
-                        .networkFluxAgent$$
-                        .pipe(
-                            switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
-                                onConnectedAgentCount$$(
-                                    initialCounts.networkId,
-                                    fluxAgentNetworkConnection,
-                                ),
-                            ),
-                            startWith({
-                                count: initialCounts.agents ?? 0,
-                                date: new Date(),
-                            }),
-                        ),
-                ),
-            );
+					return from(
+						api
+							.api
+							.networks({ networkId })['connection-status']
+							.get(),
+					)
+						.pipe(
+							map((response) => ({
+								networkId,
+								agents: response.data?.agents ?? null,
+								authorities: response.data?.authorities ?? null,
+								channels: response.data?.channels ?? null,
+							})),
+						)
+						;
+				}),
+				shareReplay(1),
+			);
 
-        this.authorityCount$$ = initialCounts$
-            .pipe(
-                switchMap((initialCounts) =>
-                    this.fluxNetworkAgentService
-                        .networkFluxAgent$$
-                        .pipe(
-                            switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
-                                onConnectedAuthorityCount$$(
-                                    initialCounts.networkId,
-                                    fluxAgentNetworkConnection,
-                                ),
-                            ),
-                            startWith({
-                                count: initialCounts.authorities ?? 0,
-                                date: new Date(),
-                            }),
-                        ),
-                ),
-            );
+		this.agentCount$$ = initialCounts$
+			.pipe(
+				switchMap((initialCounts) =>
+					this.fluxNetworkAgentService
+						.networkFluxAgent$$
+						.pipe(
+							switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
+								onConnectedAgentCount$$(
+									initialCounts.networkId,
+									fluxAgentNetworkConnection,
+								),
+							),
+							startWith({
+								count: initialCounts.agents ?? 0,
+								date: new Date(),
+							}),
+						),
+				),
+			);
 
-        this.channelCount$$ = initialCounts$
-            .pipe(
-                switchMap((initialCounts) =>
-                    this.fluxNetworkAgentService
-                        .networkFluxAgent$$
-                        .pipe(
-                            switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
-                                onChannelUpdate$$(
-                                    initialCounts.networkId,
-                                    fluxAgentNetworkConnection,
-                                ),
-                            ),
+		this.authorityCount$$ = initialCounts$
+			.pipe(
+				switchMap((initialCounts) =>
+					this.fluxNetworkAgentService
+						.networkFluxAgent$$
+						.pipe(
+							switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
+								onConnectedAuthorityCount$$(
+									initialCounts.networkId,
+									fluxAgentNetworkConnection,
+								),
+							),
+							startWith({
+								count: initialCounts.authorities ?? 0,
+								date: new Date(),
+							}),
+						),
+				),
+			);
 
-                            startWith({
-                                count: initialCounts.channels ?? 0,
-                                date: new Date(),
-                            }),
-                        ),
-                ),
-            );
+		this.channelCount$$ = initialCounts$
+			.pipe(
+				switchMap((initialCounts) =>
+					this.fluxNetworkAgentService
+						.networkFluxAgent$$
+						.pipe(
+							switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
+								onChannelUpdate$$(
+									initialCounts.networkId,
+									fluxAgentNetworkConnection,
+								),
+							),
+							startWith({
+								count: initialCounts.channels ?? 0,
+								date: new Date(),
+							}),
+						),
+				),
+			);
 
-        this.totalDataUsage$$ = initialCounts$
-            .pipe(
-                switchMap((initialCounts) =>
-                    this.fluxNetworkAgentService
-                        .networkFluxAgent$$
-                        .pipe(
-                            switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
-                                onDataUsageUpdate$$(
-                                    initialCounts.networkId,
-                                    fluxAgentNetworkConnection,
-                                ),
-                            ),
-                            startWith(0),
-                        ),
-                ),
-            );
-    }
+		this.totalDataUsage$$ = initialCounts$
+			.pipe(
+				switchMap((initialCounts) =>
+					this.fluxNetworkAgentService
+						.networkFluxAgent$$
+						.pipe(
+							switchMap((fluxAgentNetworkConnection: FluxAgentNetworkConnection) =>
+								onDataUsageUpdate$$(
+									initialCounts.networkId,
+									fluxAgentNetworkConnection,
+								),
+							),
+							startWith(0),
+						),
+				),
+			);
+	}
+
 }

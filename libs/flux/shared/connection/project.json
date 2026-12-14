@@ -1,33 +1,33 @@
 {
-    "name": "flux-shared-connection",
-    "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-    "sourceRoot": "libs/flux/shared/connection/src",
-    "projectType": "library",
-    "targets": {
-        "lint": {
-            "executor": "nx-oxlint:lint"
-        },
-        "build": {
-            "executor": "@nx/esbuild:esbuild",
-            "outputs": [
-                "{options.outputPath}"
-            ],
-            "options": {
-                "outputPath": "dist/libs/flux/shared/connection",
-                "main": "libs/flux/shared/connection/src/index.ts",
-                "tsConfig": "libs/flux/shared/connection/tsconfig.lib.json",
-                "assets": []
-            }
-        },
-        "bun-test": {
-            "executor": "nx:run-commands",
-            "options": {
-                "command": "bun test {projectRoot}/"
-            }
-        }
-    },
-    "tags": [
-        "type:connection",
-        "scope:shared"
-    ]
+	"name": "flux-shared-connection",
+	"$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+	"sourceRoot": "libs/flux/shared/connection/src",
+	"projectType": "library",
+	"targets": {
+		"lint": {
+			"executor": "nx-oxlint:lint"
+		},
+		"build": {
+			"executor": "@nx/esbuild:esbuild",
+			"outputs": [
+				"{options.outputPath}"
+			],
+			"options": {
+				"outputPath": "dist/libs/flux/shared/connection",
+				"main": "libs/flux/shared/connection/src/index.ts",
+				"tsConfig": "libs/flux/shared/connection/tsconfig.lib.json",
+				"assets": []
+			}
+		},
+		"bun-test": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun test {projectRoot}/"
+			}
+		}
+	},
+	"tags": [
+		"type:connection",
+		"scope:shared"
+	]
 }

@@ -6,6 +6,6 @@ import { CommonModule } from '@angular/common';
 	imports: [CommonModule],
 	templateUrl: './terms-of-service.component.html',
 	styleUrls: ['./terms-of-service.component.css'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TermsOfServicePageComponent {}

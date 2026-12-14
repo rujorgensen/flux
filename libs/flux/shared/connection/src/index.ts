@@ -1,19 +1,19 @@
 export {
-    FluxAgentNetworkConnection,
+	FluxAgentNetworkConnection,
 } from './lib/agent/flux-agent-network.class';
 export {
-    type TBroadcastAuthCallback,
-    createWSConnection,
-    FluxWebSocketConnection,
+	type TBroadcastAuthCallback,
+	createWSConnection,
+	FluxWebSocketConnection,
 } from './lib/flux-ws-connection';
 export {
-    type IMediaFrame,
-    type TMediaPath,
-    FluxBroadcast,
+	type IMediaFrame,
+	type TMediaPath,
+	FluxBroadcast,
 } from './lib/flux-broadcast.class';
 export {
-    FluxNetworkChannel,
+	FluxNetworkChannel,
 } from './lib/flux-network-channel.class';
 export {
-    NetworkChannelEventEmitter,
+	NetworkChannelEventEmitter,
 } from './lib/network-channel-manager.class';

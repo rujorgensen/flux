@@ -1,3 +1,3 @@
 export {
-    NetworkAuthorityRedisService,
+	NetworkAuthorityRedisService,
 } from './lib/network-authority-redis.service';

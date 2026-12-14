@@ -4,14 +4,14 @@ import type { TNetworkId_S } from './network.type';
 // *** Network Layer Messager (before being connected to network)
 // ****************************************************************************
 export interface IValidationSocketPackage {
-    networkId: TNetworkId_S;
-    clientName?: string; // Optional custom client name, throws, if already exists
-    data: unknown;
+	networkId: TNetworkId_S;
+	clientName?: string; // Optional custom client name, throws, if already exists
+	data: unknown;
 }
 
 export interface IRegisterAutoritySocketPackage {
-    networkId: TNetworkId_S;
-    networkAccessToken: string;
+	networkId: TNetworkId_S;
+	networkAccessToken: string;
 }
 
 // ****************************************************************************
@@ -26,14 +26,14 @@ export const VALIDATION_ERROR_WS_DATA_SOCKET_PACKAGE: string = 'Expected data pr
  * Identifies a node that is connected to the network.
  */
 export interface IConnectedNode {
-    nodeSessionId: string;
-    ip: {
-        address: string, // "::ffff:127.0.0.1",
-        family: string, // "IPv6",
-        port: number,
-    };
+	nodeSessionId: string;
+	ip: {
+		address: string; // "::ffff:127.0.0.1",
+		family: string; // "IPv6",
+		port: number;
+	};
 }
 
 export type TCallbackFunction = (
-    message: string,
+	message: string,
 ) => void;

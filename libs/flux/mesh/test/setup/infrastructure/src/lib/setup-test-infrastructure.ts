@@ -1,73 +1,73 @@
 import { RedisClient } from 'bun';
 import { beforeAll, afterAll } from 'bun:test';
 import {
-    type StartedRedisContainer,
-    RedisContainer,
+	type StartedRedisContainer,
+	RedisContainer,
 } from '@testcontainers/redis';
 import {
-    Wait,
+	Wait,
 } from 'testcontainers';
 
 declare global {
-    var infrastructureRedisURL: string | null;
-    var infrastructureRedisContainer: StartedRedisContainer | null;
+	var infrastructureRedisURL: string | null;
+	var infrastructureRedisContainer: StartedRedisContainer | null;
 }
 
 let globalRedisContainer: StartedRedisContainer | null = null;
 beforeAll(async () => {
-    // global setup
-    console.info('🛠️\tSetting up test infrastructure...');
+	// global setup
+	console.info('🛠️\tSetting up test infrastructure...');
 
-    if (globalRedisContainer === null) {
+	if (globalRedisContainer === null) {
 
-        // * Start Redis container
-        const redisContainer: StartedRedisContainer = await new RedisContainer('redis:8.6.0')
-            .withWaitStrategy(Wait.forLogMessage('Ready to accept connections'))
-            .start();
+		// * Start Redis container
+		const redisContainer: StartedRedisContainer = await new RedisContainer('redis:8.6.0')
+			.withWaitStrategy(Wait.forLogMessage('Ready to accept connections'))
+			.start();
 
-        globalThis['infrastructureRedisURL'] = redisContainer.getConnectionUrl();
-        globalRedisContainer = redisContainer;
-    } else {
-        globalThis['infrastructureRedisURL'] = globalRedisContainer.getConnectionUrl();
-    }
+		globalThis['infrastructureRedisURL'] = redisContainer.getConnectionUrl();
+		globalRedisContainer = redisContainer;
+	} else {
+		globalThis['infrastructureRedisURL'] = globalRedisContainer.getConnectionUrl();
+	}
 
-    if (await testRedisConnection(globalThis['infrastructureRedisURL'])) {
-        console.info(`✅\tRedis is ready at ${globalThis['infrastructureRedisURL']} for testing`);
-    } else {
-        throw new Error(`💀\tRedis is NOT running ${globalThis['infrastructureRedisURL']}`);
-    }
+	if (await testRedisConnection(globalThis['infrastructureRedisURL'])) {
+		console.info(`✅\tRedis is ready at ${globalThis['infrastructureRedisURL']} for testing`);
+	} else {
+		throw new Error(`💀\tRedis is NOT running ${globalThis['infrastructureRedisURL']}`);
+	}
 
-    // Allow pulling the image if needed
+	// Allow pulling the image if needed
 }, { timeout: 60_000 });
 
 afterAll(async () => {
-    console.log('Tearing down test infrastructure...');
-    await globalRedisContainer?.stop();
+	console.log('Tearing down test infrastructure...');
+	await globalRedisContainer?.stop();
 
-    globalRedisContainer = null;
+	globalRedisContainer = null;
 });
 
 /**
  * Test if Redis is running at url.
  */
 async function testRedisConnection(
-    url: string,
+	url: string,
 ): Promise<boolean> {
-    try {
-        const client = new RedisClient(url);
+	try {
+		const client = new RedisClient(url);
 
-        await client.connect();
+		await client.connect();
 
-        if (client.connected) {
-            client.close();
+		if (client.connected) {
+			client.close();
 
-            return true;
-        }
+			return true;
+		}
 
-        return false;
-    } catch (e) {
-        console.error(e instanceof Error ? e.message : e);
+		return false;
+	} catch (e) {
+		console.error(e instanceof Error ? e.message : e);
 
-        return false;
-    }
+		return false;
+	}
 }

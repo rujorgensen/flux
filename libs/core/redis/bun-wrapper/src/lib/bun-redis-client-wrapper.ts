@@ -4,184 +4,186 @@ import { EventEmitter } from '@flux/shared/utils';
 type MessageHandler = (channel: string, message: string) => void;
 
 export class BunRedisClient extends EventEmitter<{
-    error: Error,
-    reconnecting: unknown,
-    ready: unknown,
-    end: unknown,
+	error: Error;
+	reconnecting: unknown;
+	ready: unknown;
+	end: unknown;
 }> {
-    public connected = false;
-    public readonly client: RedisClient;
 
-    private readonly handlers: Map<string, Set<MessageHandler>> = new Map();
-    private reconnecting = false;
-    private disconnected = false;
+	public connected = false;
+	public readonly client: RedisClient;
 
-    private reconnectAttempts = 0;
-    private readonly maxReconnects: number | null = null;
-    private readonly baseDelayMilliseconds = 200;
-    private readonly maxDelayMilliseconds = 2_000;
+	private readonly handlers: Map<string, Set<MessageHandler>> = new Map();
+	private reconnecting = false;
+	private disconnected = false;
 
-    constructor(
-        private readonly options: {
-            url: string,
-            socket: {
-                reconnectStrategy: (
-                    retries: number,
-                ) => number,
-            },
-        },
-    ) {
-        super();
+	private reconnectAttempts = 0;
+	private readonly maxReconnects: number | null = null;
+	private readonly baseDelayMilliseconds = 200;
+	private readonly maxDelayMilliseconds = 2_000;
 
-        this.client = new RedisClient(
-            this.options.url,
-            {
-                // We're providing our own implementation
-                autoReconnect: false,
-                idleTimeout: 0,
-            },
-        );
-    }
+	constructor(
+		private readonly options: {
+			url: string;
+			socket: {
+				reconnectStrategy: (
+					retries: number,
+				) => number;
+			};
+		},
+	) {
+		super();
 
-    /**
-     * Creates a new independent instance of this client with the same options.
-     */
-    public clone(
+		this.client = new RedisClient(
+			this.options.url,
+			{
+				// We're providing our own implementation
+				autoReconnect: false,
+				idleTimeout: 0,
+			},
+		);
+	}
 
-    ): BunRedisClient {
-        return new BunRedisClient(this.options);
-    }
+	/**
+	 * Creates a new independent instance of this client with the same options.
+	 */
+	public clone(
 
-    /**
-     * Returns the connection URL with the password masked for safe display.
-     */
-    public getUrl(
+	): BunRedisClient {
+		return new BunRedisClient(this.options);
+	}
 
-    ): string {
-        try {
-            const parsed = new URL(this.options.url);
+	/**
+	 * Returns the connection URL with the password masked for safe display.
+	 */
+	public getUrl(
 
-            if (parsed.password) {
-                parsed.password = '***';
-            }
+	): string {
+		try {
+			const parsed = new URL(this.options.url);
 
-            return parsed.toString();
-        } catch {
-            return this.options.url;
-        }
-    }
+			if (parsed.password) {
+				parsed.password = '***';
+			}
 
-    /**
-     * Connects to the Redis server.
-     */
-    public async connect(
+			return parsed.toString();
+		} catch {
+			return this.options.url;
+		}
+	}
 
-    ): Promise<void> {
-        if (this.reconnecting) {
-            return;
-        }
+	/**
+	 * Connects to the Redis server.
+	 */
+	public async connect(
 
-        await this.connect_();
-    }
+	): Promise<void> {
+		if (this.reconnecting) {
+			return;
+		}
 
-    /**
-     * Internal connection helper that handles the actual connection logic.
-     */
-    private async connect_(
+		await this.connect_();
+	}
 
-    ): Promise<void> {
-        if (this.connected) {
-            return;
-        }
+	/**
+	 * Internal connection helper that handles the actual connection logic.
+	 */
+	private async connect_(
 
-        if (this.disconnected) {
-            return;
-        }
+	): Promise<void> {
+		if (this.connected) {
+			return;
+		}
 
-        try {
-            await this.client.connect();
+		if (this.disconnected) {
+			return;
+		}
 
-            if (!this.client.connected) {
-                throw new Error('Unexpected error.');
-            }
+		try {
+			await this.client.connect();
 
-            this.connected = true;
-            this.emit('ready', void 0);
-            this.reconnectAttempts = 0;
+			if (!this.client.connected) {
+				throw new Error('Unexpected error.');
+			}
 
-            this.client.onclose = (error) => {
-                if (this.disconnected) {
-                    return;
-                }
-                console.error('⬇️ Redis client disconnected:', error);
-                this.connected = false;
-                this.emit('end', void 0);
-                void this.retryReconnect();
-            };
-        } catch (error) {
-            console.error('Initial Redis connection failed:', error);
-            this.connected = false;
-            this.emit('error', error instanceof Error ? error : new Error('Unknown error'));
-            void this.retryReconnect();
-        }
-    }
+			this.connected = true;
+			this.emit('ready', void 0);
+			this.reconnectAttempts = 0;
 
-    /**
-     * Retries the connection with exponential backoff until the max reconnect attempts are reached.
-     */
-    private async retryReconnect(
+			this.client.onclose = (error) => {
+				if (this.disconnected) {
+					return;
+				}
+				console.error('⬇️ Redis client disconnected:', error);
+				this.connected = false;
+				this.emit('end', void 0);
+				void this.retryReconnect();
+			};
+		} catch (error) {
+			console.error('Initial Redis connection failed:', error);
+			this.connected = false;
+			this.emit('error', error instanceof Error ? error : new Error('Unknown error'));
+			void this.retryReconnect();
+		}
+	}
 
-    ) {
-        if (this.reconnecting || this.disconnected) {
-            return;
-        }
+	/**
+	 * Retries the connection with exponential backoff until the max reconnect attempts are reached.
+	 */
+	private async retryReconnect(
 
-        this.reconnecting = true;
+	) {
+		if (this.reconnecting || this.disconnected) {
+			return;
+		}
 
-        while (!this.connected && (this.reconnectAttempts <= (this.maxReconnects ?? Number.POSITIVE_INFINITY))) {
-            // oxlint-disable-next-line typescript/no-unnecessary-condition
-            const delay: number = this.options.socket.reconnectStrategy(this.reconnectAttempts) ?? Math.min(this.baseDelayMilliseconds * 2 ** this.reconnectAttempts, this.maxDelayMilliseconds);
+		this.reconnecting = true;
 
-            this.emit('reconnecting', void 0);
-            console.log(this.options.url, `Reconnecting (${this.reconnectAttempts}) to Redis in ${delay}ms...`);
+		while (!this.connected && (this.reconnectAttempts <= (this.maxReconnects ?? Number.POSITIVE_INFINITY))) {
+			// oxlint-disable-next-line typescript/no-unnecessary-condition
+			const delay: number = this.options.socket.reconnectStrategy(this.reconnectAttempts) ?? Math.min(this.baseDelayMilliseconds * 2 ** this.reconnectAttempts, this.maxDelayMilliseconds);
 
-            await new Promise(res => setTimeout(res, delay));
-            this.reconnectAttempts++;
+			this.emit('reconnecting', void 0);
+			console.log(this.options.url, `Reconnecting (${this.reconnectAttempts}) to Redis in ${delay}ms...`);
 
-            try {
-                // Bun v1.2.16 required allocating a fresh RedisClient on every reconnect because a closed instance could not be reconnected via
-                // client.connect(). That left orphaned clients behind, each able to emit ERR_REDIS_CONNECTION_CLOSED asynchronously (bypassing
-                // try/catch) and crash the process. As of Bun 1.3.14 the same instance reconnects cleanly after both a local close() and a real
-                // server drop, so we reuse this.client and never overwrite it. Verified by bun-redis-client-wrapper.spec.ts — if that regresses,
-                // restore the re-instantiation here.
-                await this.connect_();
-                console.log('✅ Redis client reconnected');
+			await new Promise(res => setTimeout(res, delay));
+			this.reconnectAttempts++;
 
-                break;
-            } catch (error) {
-                this.emit('error', error instanceof Error ? error : new Error('Reconnection attempt failed: Unknown error'));
-            }
-        }
+			try {
+				// Bun v1.2.16 required allocating a fresh RedisClient on every reconnect because a closed instance could not be reconnected via
+				// client.connect(). That left orphaned clients behind, each able to emit ERR_REDIS_CONNECTION_CLOSED asynchronously (bypassing
+				// try/catch) and crash the process. As of Bun 1.3.14 the same instance reconnects cleanly after both a local close() and a real
+				// server drop, so we reuse this.client and never overwrite it. Verified by bun-redis-client-wrapper.spec.ts — if that regresses,
+				// restore the re-instantiation here.
+				await this.connect_();
+				console.log('✅ Redis client reconnected');
 
-        if (!this.connected) {
-            this.emit('error', new Error('Max reconnection attempts reached. Will not retry.'));
-        }
+				break;
+			} catch (error) {
+				this.emit('error', error instanceof Error ? error : new Error('Reconnection attempt failed: Unknown error'));
+			}
+		}
 
-        this.reconnecting = false;
-    }
+		if (!this.connected) {
+			this.emit('error', new Error('Max reconnection attempts reached. Will not retry.'));
+		}
 
-    /**
-     * Disconnects the Redis client and clears all handlers.
-     */
-    public disconnect(
+		this.reconnecting = false;
+	}
 
-    ) {
-        this.disconnected = true;
-        this.handlers.clear();
-        this.connected = false;
-        // Do not call this.client.close() — Bun's RedisClient fires ERR_REDIS_CONNECTION_CLOSED
-        // asynchronously (bypassing try/catch) when the connection is already closed.
-        // Setting disconnected = true is sufficient: the onclose callback and retryReconnect
-        // loop both check this flag and exit early, preventing any unhandled errors.
-    }
+	/**
+	 * Disconnects the Redis client and clears all handlers.
+	 */
+	public disconnect(
+
+	) {
+		this.disconnected = true;
+		this.handlers.clear();
+		this.connected = false;
+		// Do not call this.client.close() — Bun's RedisClient fires ERR_REDIS_CONNECTION_CLOSED
+		// asynchronously (bypassing try/catch) when the connection is already closed.
+		// Setting disconnected = true is sufficient: the onclose callback and retryReconnect
+		// loop both check this flag and exit early, preventing any unhandled errors.
+	}
+
 }

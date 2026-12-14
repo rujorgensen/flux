@@ -60,15 +60,15 @@ export const ERROR = 'e';
 
 // Allowed message types on the ws interface
 export type TFluxWebSocketClientMessage =
-    | typeof AUTHORITY_CHANNEL_SUBSCRIBE
-    | typeof AUTHORITY_AGENT_SUBSCRIBE
-    | typeof HEARTBEAT_PING
-    | `${typeof AUTHORITY_DISCONNECT_AGENT}:${string}`
-    | `${typeof AUTHORITY_REVOKE_CHANNEL}:${string}:${TChannelName}`
-    | `${typeof BROADCAST_CREATE | typeof BROADCAST_DELETE | typeof BROADCAST_JOIN | typeof BROADCAST_LEAVE}:${TBroadcastName}`
-    | `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
-    | `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`
-    | `${typeof SUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`
-    | `${typeof UNSUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`
-    | `${typeof RPC_REQUEST}:${string}`
-    | `${typeof RPC_RESPONSE}:${string}`;
+	typeof AUTHORITY_CHANNEL_SUBSCRIBE
+	| typeof AUTHORITY_AGENT_SUBSCRIBE
+	| typeof HEARTBEAT_PING
+	| `${typeof AUTHORITY_DISCONNECT_AGENT}:${string}`
+	| `${typeof AUTHORITY_REVOKE_CHANNEL}:${string}:${TChannelName}`
+	| `${typeof BROADCAST_CREATE | typeof BROADCAST_DELETE | typeof BROADCAST_JOIN | typeof BROADCAST_LEAVE}:${TBroadcastName}`
+	| `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
+	| `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`
+	| `${typeof SUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`
+	| `${typeof UNSUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`
+	| `${typeof RPC_REQUEST}:${string}`
+	| `${typeof RPC_RESPONSE}:${string}`;

@@ -8,35 +8,36 @@ import { NetworkAuthorityCache } from '../../register/network-authority-cache.cl
 
 export class LocalAuthorityManager {
 
-    constructor(
-        private readonly _clientMap: Map<TClientId, TConnectedClientSocket>,
-        private readonly _networkAuthorityRedisCache: NetworkAuthorityCache,
-    ) {}
+	constructor(
+		private readonly _clientMap: Map<TClientId, TConnectedClientSocket>,
+		private readonly _networkAuthorityRedisCache: NetworkAuthorityCache,
+	) {}
 
-    public async kickAuthority(
-        clientId: TClientId,
-    ): Promise<void> {
-        const client: TConnectedClientSocket | undefined = this._clientMap
-            .get(clientId);
+	public async kickAuthority(
+		clientId: TClientId,
+	): Promise<void> {
+		const client: TConnectedClientSocket | undefined = this._clientMap
+			.get(clientId);
 
-        if (client) {
-            // Let the client know
-            client.close(1002, 'Kicked by process');
+		if (client) {
+			// Let the client know
+			client.close(1002, 'Kicked by process');
 
-            // Cleanup local
-            this._clientMap
-                .delete(
-                    clientId,
-                );
-        } else {
-            PicoLogger.warn(`We expected to find a client, but didn't. Ignoring.`, 'authority-manager');
-        }
+			// Cleanup local
+			this._clientMap
+				.delete(
+					clientId,
+				);
+		} else {
+			PicoLogger.warn(`We expected to find a client, but didn't. Ignoring.`, 'authority-manager');
+		}
 
-        // Cleanup redis
-        await this._networkAuthorityRedisCache
-            .unregister(
-                clientId,
-                client?.data.networkId,
-            );
-    }
+		// Cleanup redis
+		await this._networkAuthorityRedisCache
+			.unregister(
+				clientId,
+				client?.data.networkId,
+			);
+	}
+
 }

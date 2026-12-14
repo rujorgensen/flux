@@ -1,23 +1,23 @@
 import {
-    afterNextRender,
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    ElementRef,
-    Injector,
-    OnInit,
-    Signal,
-    signal,
-    ViewChild,
+	afterNextRender,
+	ChangeDetectionStrategy,
+	Component,
+	computed,
+	ElementRef,
+	Injector,
+	OnInit,
+	Signal,
+	signal,
+	ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
-    NavigationEnd,
-    Router,
-    RouterLink,
-    RouterLinkActive,
-    RouterOutlet,
+	NavigationEnd,
+	Router,
+	RouterLink,
+	RouterLinkActive,
+	RouterOutlet,
 } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, filter, map, startWith } from 'rxjs';
@@ -30,187 +30,190 @@ import { version } from '../../../../package.json';
 import { toast } from 'ngx-sonner';
 
 interface UserSession {
-    id?: string;
-    name?: string;
-    email?: string;
-    image?: string;
-    isFluxAdmin?: boolean;
+	id?: string;
+	name?: string;
+	email?: string;
+	image?: string;
+	isFluxAdmin?: boolean;
 }
 
 @Component({
-    selector: 'app-dashboard-layout',
-    templateUrl: './dashboard-layout.component.html',
-    styleUrl: './dashboard-layout.component.scss',
-    imports: [
-        CommonModule,
-        FormsModule,
-        RouterLink,
-        RouterLinkActive,
-        RouterOutlet,
-        NetworkSelectorComponent,
-    ],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+	selector: 'app-dashboard-layout',
+	templateUrl: './dashboard-layout.component.html',
+	styleUrl: './dashboard-layout.component.scss',
+	imports: [
+		CommonModule,
+		FormsModule,
+		RouterLink,
+		RouterLinkActive,
+		RouterOutlet,
+		NetworkSelectorComponent,
+	],
+	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardLayoutComponent implements OnInit {
-    protected readonly userSession = signal<UserSession | null>(null);
-    protected readonly pageTitle: Signal<string>;
 
-    protected readonly isFluxAdmin = computed(() => this.userSession()?.isFluxAdmin ?? false);
+	protected readonly userSession = signal<UserSession | null>(null);
+	protected readonly pageTitle: Signal<string>;
 
-    @ViewChild('networkAliasInput') networkAliasInput?: ElementRef<HTMLInputElement>;
+	protected readonly isFluxAdmin = computed(() => this.userSession()?.isFluxAdmin ?? false);
 
-    protected readonly MAX_NETWORKS = MAX_NETWORKS;
-    protected readonly appVersion = version;
-    protected readonly selfHosted;
-    protected readonly isSigningOut = signal<boolean>(false);
+	@ViewChild('networkAliasInput')
+	networkAliasInput?: ElementRef<HTMLInputElement>;
 
-    // Modal state
-    protected readonly showCreateModal = signal<boolean>(false);
-    protected readonly newNetworkAlias = signal<string>('');
+	protected readonly MAX_NETWORKS = MAX_NETWORKS;
+	protected readonly appVersion = version;
+	protected readonly selfHosted;
+	protected readonly isSigningOut = signal<boolean>(false);
 
-    protected readonly selectedNetwork$;
+	// Modal state
+	protected readonly showCreateModal = signal<boolean>(false);
+	protected readonly newNetworkAlias = signal<string>('');
 
-    protected readonly agentCount$;
-    protected readonly authorityCount$;
-    protected readonly channelCount$;
+	protected readonly selectedNetwork$;
 
-    protected readonly isDashboardItemsOpen: ReturnType<typeof computed<boolean>>;
-    protected readonly isDocsOpen: ReturnType<typeof computed<boolean>>;
-    protected readonly isSettingsOpen: ReturnType<typeof computed<boolean>>;
-    protected readonly isAdminOpen: ReturnType<typeof computed<boolean>>;
-    private readonly currentUrl;
+	protected readonly agentCount$;
+	protected readonly authorityCount$;
+	protected readonly channelCount$;
 
-    constructor(
-        protected readonly networksService: NetworksService,
-        private readonly router: Router,
-        private readonly networkStatsService: NetworkStatsService,
-        private readonly userService: UserService,
-        private readonly instanceService: InstanceService,
-        private readonly injector: Injector,
-    ) {
-        this.selfHosted = toSignal(this.instanceService.selfHosted$, { initialValue: false });
-        this.selectedNetwork$ = this.networksService.selectedNetwork$;
-        this.agentCount$ = this.networkStatsService.agentCount$$;
-        this.authorityCount$ = this.networkStatsService.authorityCount$$;
-        this.channelCount$ = this.networkStatsService.channelCount$$;
+	protected readonly isDashboardItemsOpen: ReturnType<typeof computed<boolean>>;
+	protected readonly isDocsOpen: ReturnType<typeof computed<boolean>>;
+	protected readonly isSettingsOpen: ReturnType<typeof computed<boolean>>;
+	protected readonly isAdminOpen: ReturnType<typeof computed<boolean>>;
+	private readonly currentUrl;
 
-        this.pageTitle = toSignal(
-            this.router.events.pipe(
-                filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-                startWith(null),
-                map(() => {
-                    let route = this.router.routerState.snapshot.root;
-                    while (route.firstChild) {
-                        route = route.firstChild;
-                    }
-                    return (route.data['title'] as string | undefined) ?? 'Dashboard';
-                }),
-            ),
-            { initialValue: 'Dashboard' },
-        );
+	constructor(
+		protected readonly networksService: NetworksService,
+		private readonly router: Router,
+		private readonly networkStatsService: NetworkStatsService,
+		private readonly userService: UserService,
+		private readonly instanceService: InstanceService,
+		private readonly injector: Injector,
+	) {
+		this.selfHosted = toSignal(this.instanceService.selfHosted$, { initialValue: false });
+		this.selectedNetwork$ = this.networksService.selectedNetwork$;
+		this.agentCount$ = this.networkStatsService.agentCount$$;
+		this.authorityCount$ = this.networkStatsService.authorityCount$$;
+		this.channelCount$ = this.networkStatsService.channelCount$$;
 
-        this.currentUrl = toSignal(
-            this.router.events.pipe(
-                filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-                map((e) => e.urlAfterRedirects),
-                startWith(this.router.url),
-            ),
-            {
-                initialValue: this.router.url,
-            },
-        );
+		this.pageTitle = toSignal(
+			this.router.events.pipe(
+				filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+				startWith(null),
+				map(() => {
+					let route = this.router.routerState.snapshot.root;
+					while (route.firstChild) {
+						route = route.firstChild;
+					}
+					return (route.data['title'] as string | undefined) ?? 'Dashboard';
+				}),
+			),
+			{ initialValue: 'Dashboard' },
+		);
 
-        this.isDashboardItemsOpen = computed(() => {
-            const url = this.currentUrl();
-            return url === '/' || [
-                '/dashboard/connected-authorities',
-                '/dashboard/connected-agents',
-                '/dashboard/active-channels',
-            ].some((path) => url.startsWith(path));
-        });
+		this.currentUrl = toSignal(
+			this.router.events.pipe(
+				filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+				map((e) => e.urlAfterRedirects),
+				startWith(this.router.url),
+			),
+			{
+				initialValue: this.router.url,
+			},
+		);
 
-        this.isDocsOpen = computed(() =>
-            this.currentUrl().startsWith('/docs'),
-        );
+		this.isDashboardItemsOpen = computed(() => {
+			const url = this.currentUrl();
+			return (url === '/') || [
+				'/dashboard/connected-authorities',
+				'/dashboard/connected-agents',
+				'/dashboard/active-channels',
+			].some((path) => url.startsWith(path));
+		});
 
-        this.isSettingsOpen = computed(() =>
-            this.currentUrl().startsWith('/settings'),
-        );
+		this.isDocsOpen = computed(() =>
+			this.currentUrl().startsWith('/docs'),
+		);
 
-        this.isAdminOpen = computed(() =>
-            this.currentUrl().startsWith('/admin'),
-        );
+		this.isSettingsOpen = computed(() =>
+			this.currentUrl().startsWith('/settings'),
+		);
 
-        // Redirect to no-network when the last network is deleted
-        combineLatest([this.networksService.isLoading$, this.networksService.selectedNetwork$]).pipe(
-            takeUntilDestroyed(),
-            filter(([loading]) => !loading),
-            filter(([, network]) => network === null),
-            filter(() => !this.router.url.startsWith('/no-network')),
-        ).subscribe(
-            () => this.router.navigate(['/no-network']),
-        );
-    }
+		this.isAdminOpen = computed(() =>
+			this.currentUrl().startsWith('/admin'),
+		);
 
-    async ngOnInit(
-    ): Promise<void> {
-        const session = await this.userService
-            .authClient
-            .getSession();
+		// Redirect to no-network when the last network is deleted
+		combineLatest([this.networksService.isLoading$, this.networksService.selectedNetwork$]).pipe(
+			takeUntilDestroyed(),
+			filter(([loading]) => !loading),
+			filter(([, network]) => network === null),
+			filter(() => !this.router.url.startsWith('/no-network')),
+		).subscribe(
+			() => this.router.navigate(['/no-network']),
+		);
+	}
 
-        if (session.data) {
-            this.userSession.set(session.data.user as UserSession);
-        }
-    }
+	async ngOnInit(
+	): Promise<void> {
+		const session = await this.userService
+			.authClient
+			.getSession();
 
-    protected openCreateModal(
+		if (session.data) {
+			this.userSession.set(session.data.user as UserSession);
+		}
+	}
 
-    ): void {
-        this.newNetworkAlias.set('');
-        this.showCreateModal.set(true);
-        afterNextRender(
-            () => this.networkAliasInput?.nativeElement.focus(),
-            { injector: this.injector },
-        );
-    }
+	protected openCreateModal(
 
-    protected closeCreateModal(
+	): void {
+		this.newNetworkAlias.set('');
+		this.showCreateModal.set(true);
+		afterNextRender(
+			() => this.networkAliasInput?.nativeElement.focus(),
+			{ injector: this.injector },
+		);
+	}
 
-    ): void {
-        this.showCreateModal.set(false);
-    }
+	protected closeCreateModal(
 
-    protected confirmCreate(
+	): void {
+		this.showCreateModal.set(false);
+	}
 
-    ): void {
-        const alias = this.newNetworkAlias().trim();
-        if (alias) {
-            this.networksService.createNetwork(alias);
-            this.showCreateModal.set(false);
-        }
-    }
+	protected confirmCreate(
 
-    protected onAliasChange(
-        value: string,
-    ): void {
-        this.newNetworkAlias.set(value);
-    }
+	): void {
+		const alias = this.newNetworkAlias().trim();
+		if (alias) {
+			this.networksService.createNetwork(alias);
+			this.showCreateModal.set(false);
+		}
+	}
 
-    protected async signOut(
-    ): Promise<void> {
-        if (this.isSigningOut()) {
-            return;
-        }
+	protected onAliasChange(
+		value: string,
+	): void {
+		this.newNetworkAlias.set(value);
+	}
 
-        this.isSigningOut.set(true);
+	protected async signOut(
+	): Promise<void> {
+		if (this.isSigningOut()) {
+			return;
+		}
 
-        try {
-            await this.userService.authClient.signOut();
-            await this.router.navigate(['/sign-in']);
-        } catch (error: unknown) {
-            console.error('Failed to sign out', error);
-            toast.error('Failed to sign out. Please try again.');
-            this.isSigningOut.set(false);
-        }
-    }
+		this.isSigningOut.set(true);
+
+		try {
+			await this.userService.authClient.signOut();
+			await this.router.navigate(['/sign-in']);
+		} catch (error: unknown) {
+			console.error('Failed to sign out', error);
+			toast.error('Failed to sign out. Please try again.');
+			this.isSigningOut.set(false);
+		}
+	}
+
 }

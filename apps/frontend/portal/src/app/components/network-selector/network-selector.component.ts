@@ -1,7 +1,7 @@
 import {
-    ChangeDetectionStrategy,
-    Component,
-    output,
+	ChangeDetectionStrategy,
+	Component,
+	output,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { combineLatest, map } from 'rxjs';
@@ -9,43 +9,45 @@ import { NetworksService } from '../../_services/networks.service';
 import type { INetwork_S } from '@flux/shared/features/networks';
 
 @Component({
-    selector: 'app-network-selector',
-    imports: [
-        CommonModule,
-    ],
-    templateUrl: './network-selector.component.html',
-    changeDetection: ChangeDetectionStrategy.OnPush,
+	selector: 'app-network-selector',
+	imports: [
+		CommonModule,
+	],
+	templateUrl: './network-selector.component.html',
+	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NetworkSelectorComponent {
-    readonly createRequested = output();
 
-    protected readonly vm$;
+	readonly createRequested = output();
 
-    constructor(
-        protected readonly networksService: NetworksService,
-    ) {
-        this.vm$ = combineLatest({
-            networks: this.networksService.networks$,
-            selectedNetwork: this.networksService.selectedNetwork$,
-            isLoading: this.networksService.isLoading$,
-            canCreateNetwork: this.networksService.canCreateNetwork$,
-        }).pipe(
-            map((vm) => ({ ...vm, hasNetworks: vm.networks.length > 0 })),
-        );
-    }
+	protected readonly vm$;
 
-    protected selectNetwork(
-        network: INetwork_S,
-    ): void {
-        this.networksService.selectNetwork(network);
+	constructor(
+		protected readonly networksService: NetworksService,
+	) {
+		this.vm$ = combineLatest({
+			networks: this.networksService.networks$,
+			selectedNetwork: this.networksService.selectedNetwork$,
+			isLoading: this.networksService.isLoading$,
+			canCreateNetwork: this.networksService.canCreateNetwork$,
+		}).pipe(
+			map((vm) => ({ ...vm, hasNetworks: vm.networks.length > 0 })),
+		);
+	}
 
-        // The daisyUI dropdown stays open while focus is inside it.
-        (document.activeElement as HTMLElement | null)?.blur();
-    }
+	protected selectNetwork(
+		network: INetwork_S,
+	): void {
+		this.networksService.selectNetwork(network);
 
-    protected requestCreate(
+		// The daisyUI dropdown stays open while focus is inside it.
+		(document.activeElement as HTMLElement | null)?.blur();
+	}
 
-    ): void {
-        this.createRequested.emit();
-    }
+	protected requestCreate(
+
+	): void {
+		this.createRequested.emit();
+	}
+
 }

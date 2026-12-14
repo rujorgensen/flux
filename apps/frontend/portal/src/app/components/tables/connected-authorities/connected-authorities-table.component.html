@@ -1,79 +1,131 @@
 @if (rows(); as data) {
-    @if (hasRows()) {
-        <div class="flex items-center justify-between gap-4 px-4 pt-4 pb-2">
-            <p class="text-sm text-base-content/70" aria-live="polite">
-                {{ total() }} connected {{ total() === 1 ? 'authority' : 'authorities' }}
-            </p>
-            <app-confirm-button
-                label="Kick all"
-                [armedLabel]="'Kick all ' + total() + '?'"
-                ariaLabel="Kick all authorities"
-                variant="outline"
-                [busy]="kickingAll()"
-                (confirmed)="onKickAllAuthorities()"
-            />
-        </div>
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Connected At</th>
-                    <th><span class="sr-only">Actions</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @for (row of data; track row.data.id) {
-                    <tr [animate.leave]="'row-leave'">
-                        <td>{{ row.data.id }}</td>
-                        <td>
-                            <time class="nowrap" [attr.datetime]="row.data.connectedAt | date:'yyyy-MM-dd HH:mm'">
-                                {{ row.data.connectedAt | date: 'yyyy-MM-dd HH:mm' }}
-                            </time>
-                        </td>
-                        <td class="text-right">
-                            @if (row.disconnecting) {
-                                <span class="badge badge-error badge-sm tabular-nums">
-                                    Disconnected · {{ row.secondsLeft }}s
-                                </span>
-                            } @else {
-                                <app-confirm-button
-                                    label="Kick"
-                                    armedLabel="Kick authority?"
-                                    [ariaLabel]="'Kick authority ' + row.data.id"
-                                    variant="ghost"
-                                    [busy]="kickingAuthorityId() === row.data.id"
-                                    (confirmed)="onKickAuthority(row)"
-                                />
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <div class="flex items-center justify-end mt-4 px-4 pb-4">
-            <div class="flex items-center gap-2 text-sm">
-                <div class="flex items-center gap-2 text-sm">
-                    <span class="whitespace-nowrap">Rows per page:</span>
-                    <select class="select select-sm" (change)="onPageSizeChange($event)">
-                        <option value="10" [selected]="pageSize() === 10">10</option>
-                        <option value="25" [selected]="pageSize() === 25">25</option>
-                        <option value="50" [selected]="pageSize() === 50">50</option>
-                        <option value="100" [selected]="pageSize() === 100">100</option>
-                    </select>
-                </div>
-                <span>Page {{ page() }} of {{ totalPages() }}</span>
-                <div class="join">
-                    <button class="join-item btn btn-sm" (click)="prevPage()" [disabled]="page() === 1">«</button>
-                    <button class="join-item btn btn-sm" (click)="nextPage()" [disabled]="page() >= totalPages()">»</button>
-                </div>
-            </div>
-        </div>
-    } @else {
-        <div class="flex flex-col items-center justify-center py-16 text-base-content/50">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="w-12 h-12 stroke-current mb-3" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 3l7 4v5c0 4.286-2.864 8.057-7 9-4.136-.943-7-4.714-7-9V7l7-4Zm-2.25 8.25h4.5m-4.5 3h4.5M8.75 8.25h6.5" />
-            </svg>
-            <span class="text-sm font-medium">No connected authorities</span>
-        </div>
-    }
+	@if (hasRows()) {
+		<div class="flex items-center justify-between gap-4 px-4 pt-4 pb-2">
+			<p
+				class="text-sm text-base-content/70"
+				aria-live="polite"
+			>
+				{{ total() }} connected {{ total() === 1 ? 'authority' : 'authorities' }}
+			</p>
+			<app-confirm-button
+				label="Kick all"
+				[armedLabel]="'Kick all ' + total() + '?'"
+				ariaLabel="Kick all authorities"
+				variant="outline"
+				[busy]="kickingAll()"
+				(confirmed)="onKickAllAuthorities()"
+			/>
+		</div>
+		<table class="table">
+			<thead>
+				<tr>
+					<th>ID</th>
+					<th>Connected At</th>
+					<th><span class="sr-only">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				@for (row of data; track row.data.id) {
+					<tr [animate.leave]="'row-leave'">
+						<td>{{ row.data.id }}</td>
+						<td>
+							<time
+								class="nowrap"
+								[attr.datetime]="row.data.connectedAt | date: 'yyyy-MM-dd HH:mm'"
+							>
+								{{ row.data.connectedAt | date: 'yyyy-MM-dd HH:mm' }}
+							</time>
+						</td>
+						<td class="text-right">
+							@if (row.disconnecting) {
+								<span class="badge badge-error badge-sm tabular-nums">
+									Disconnected · {{ row.secondsLeft }}s
+								</span>
+							} @else {
+								<app-confirm-button
+									label="Kick"
+									armedLabel="Kick authority?"
+									[ariaLabel]="'Kick authority ' + row.data.id"
+									variant="ghost"
+									[busy]="kickingAuthorityId() === row.data.id"
+									(confirmed)="onKickAuthority(row)"
+								/>
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+		<div class="flex items-center justify-end mt-4 px-4 pb-4">
+			<div class="flex items-center gap-2 text-sm">
+				<div class="flex items-center gap-2 text-sm">
+					<span class="whitespace-nowrap">Rows per page:</span>
+					<select
+						class="select select-sm"
+						(change)="onPageSizeChange($event)"
+					>
+						<option
+							value="10"
+							[selected]="pageSize() === 10"
+						>
+							10
+						</option>
+						<option
+							value="25"
+							[selected]="pageSize() === 25"
+						>
+							25
+						</option>
+						<option
+							value="50"
+							[selected]="pageSize() === 50"
+						>
+							50
+						</option>
+						<option
+							value="100"
+							[selected]="pageSize() === 100"
+						>
+							100
+						</option>
+					</select>
+				</div>
+				<span>Page {{ page() }} of {{ totalPages() }}</span>
+				<div class="join">
+					<button
+						class="join-item btn btn-sm"
+						(click)="prevPage()"
+						[disabled]="page() === 1"
+					>
+						«
+					</button>
+					<button
+						class="join-item btn btn-sm"
+						(click)="nextPage()"
+						[disabled]="page() >= totalPages()"
+					>
+						»
+					</button>
+				</div>
+			</div>
+		</div>
+	} @else {
+		<div class="flex flex-col items-center justify-center py-16 text-base-content/50">
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				fill="none"
+				viewBox="0 0 24 24"
+				class="w-12 h-12 stroke-current mb-3"
+				aria-hidden="true"
+			>
+				<path
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					stroke-width="1.5"
+					d="M12 3l7 4v5c0 4.286-2.864 8.057-7 9-4.136-.943-7-4.714-7-9V7l7-4Zm-2.25 8.25h4.5m-4.5 3h4.5M8.75 8.25h6.5"
+				/>
+			</svg>
+			<span class="text-sm font-medium">No connected authorities</span>
+		</div>
+	}
 }

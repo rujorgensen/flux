@@ -9,26 +9,26 @@ import { RedisClient } from 'bun';
 const SECRET_KEY: string = 'flux:media-relay:secret';
 
 export const resolveRelaySecret = async (
-    override: string | undefined,
-    redisUrl: string,
+	override: string | undefined,
+	redisUrl: string,
 ): Promise<string> => {
-    if (override) {
-        return override;
-    }
+	if (override) {
+		return override;
+	}
 
-    const client: RedisClient = new RedisClient(redisUrl);
+	const client: RedisClient = new RedisClient(redisUrl);
 
-    try {
-        // NX: a second writer keeps the first value, so all agree.
-        await client.send('SET', [SECRET_KEY, Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString('base64'), 'NX']);
-        const secret: string | null = await client.get(SECRET_KEY);
+	try {
+		// NX: a second writer keeps the first value, so all agree.
+		await client.send('SET', [SECRET_KEY, Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString('base64'), 'NX']);
+		const secret: string | null = await client.get(SECRET_KEY);
 
-        if (!secret) {
-            throw new Error(`No Relay secret in Redis at '${SECRET_KEY}'`);
-        }
+		if (!secret) {
+			throw new Error(`No Relay secret in Redis at '${SECRET_KEY}'`);
+		}
 
-        return secret;
-    } finally {
-        client.close();
-    }
+		return secret;
+	} finally {
+		client.close();
+	}
 };

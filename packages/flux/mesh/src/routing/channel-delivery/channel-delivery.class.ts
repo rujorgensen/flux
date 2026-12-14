@@ -12,294 +12,296 @@
  * already served are listed in the frame header and drop the Redis copy.
  */
 import {
-    type TAddress,
-    type TChannelName,
-    type TMachineAddress,
-    type TNetworkId_S,
-    type TProcessAddress,
-    splitProcessAddress,
+	type TAddress,
+	type TChannelName,
+	type TMachineAddress,
+	type TNetworkId_S,
+	type TProcessAddress,
+	splitProcessAddress,
 } from '@flux/shared/types';
 import { PicoLogger } from '@utils/pico-logger';
 import type { RedisConnection } from '../redis/redis-connection.class';
 import type { MachinePath } from '../machine-path/machine-path.class';
 import {
-    type IChannelFrame,
-    encodeChannelFrame,
+	type IChannelFrame,
+	encodeChannelFrame,
 } from '../machine-path/frame.utils';
 import { DuplicateFilter } from './duplicate-filter.class';
 import {
-    channelMembershipKey as membershipKey,
-    channelTopic,
-    channelTrafficKey as trafficKey,
+	channelMembershipKey as membershipKey,
+	channelTopic,
+	channelTrafficKey as trafficKey,
 } from './channel-keys.utils';
 
 interface IOpenChannel {
-    ready: Promise<void>;
-    // Processes, other than this one, that hold Members of the Channel, and Portal packet views.
-    memberProcesses: Set<TProcessAddress>;
-    onTraffic: (payload: string) => void;
-    onMembership: (payload: string) => void;
+	ready: Promise<void>;
+	// Processes, other than this one, that hold Members of the Channel, and Portal packet views.
+	memberProcesses: Set<TProcessAddress>;
+	onTraffic: (payload: string) => void;
+	onMembership: (payload: string) => void;
 }
 
 export interface IChannelMemberSource {
-    readNetworkChannelMemberAddresses(
-        networkId: TNetworkId_S,
-        channelName: TChannelName,
-    ): Promise<TAddress[]>;
+	readNetworkChannelMemberAddresses(
+		networkId: TNetworkId_S,
+		channelName: TChannelName,
+	): Promise<TAddress[]>;
 }
 
 export interface IChannelTopicServer {
-    publish(
-        topic: string,
-        message: string,
-    ): unknown;
-    subscriberCount(
-        topic: string,
-    ): number;
+	publish(
+		topic: string,
+		message: string,
+	): unknown;
+	subscriberCount(
+		topic: string,
+	): number;
 }
 
 export class ChannelDelivery {
-    private readonly channels: Map<string, IOpenChannel> = new Map();
-    // A re-open waits for the close before it, so peers read our `-` before our `+`.
-    private readonly closing: Map<string, Promise<void>> = new Map();
-    private readonly duplicateFilter: DuplicateFilter = new DuplicateFilter();
-    private readonly machineAddress: TMachineAddress;
-    private readonly sweepTimer: ReturnType<typeof setInterval>;
 
-    constructor(
-        private readonly redisConnection: RedisConnection,
-        private readonly topicServer: IChannelTopicServer,
-        private readonly machinePath: MachinePath,
-        private readonly memberSource: IChannelMemberSource,
-        private readonly processAddress: TProcessAddress,
-    ) {
-        this.machineAddress = splitProcessAddress(this.processAddress)[0];
-        this.sweepTimer = setInterval(() => this.duplicateFilter.sweep(), 30_000);
-    }
+	private readonly channels: Map<string, IOpenChannel> = new Map();
+	// A re-open waits for the close before it, so peers read our `-` before our `+`.
+	private readonly closing: Map<string, Promise<void>> = new Map();
+	private readonly duplicateFilter: DuplicateFilter = new DuplicateFilter();
+	private readonly machineAddress: TMachineAddress;
+	private readonly sweepTimer: ReturnType<typeof setInterval>;
 
-    /**
-     * Called after a local Member joined. The first local Member opens the Channel on
-     * this Process: subscribe, seed the membership cache, announce. Resolves once the
-     * subscription is active, so the join may be acked to the Client.
-     */
-    public addLocalMember(
-        networkId: TNetworkId_S,
-        channelName: TChannelName,
-    ): Promise<void> {
-        const topic: string = channelTopic(networkId, channelName);
-        const existing: IOpenChannel | undefined = this.channels.get(topic);
+	constructor(
+		private readonly redisConnection: RedisConnection,
+		private readonly topicServer: IChannelTopicServer,
+		private readonly machinePath: MachinePath,
+		private readonly memberSource: IChannelMemberSource,
+		private readonly processAddress: TProcessAddress,
+	) {
+		this.machineAddress = splitProcessAddress(this.processAddress)[0];
+		this.sweepTimer = setInterval(() => this.duplicateFilter.sweep(), 30_000);
+	}
 
-        if (existing) {
-            return existing.ready;
-        }
+	/**
+	 * Called after a local Member joined. The first local Member opens the Channel on
+	 * this Process: subscribe, seed the membership cache, announce. Resolves once the
+	 * subscription is active, so the join may be acked to the Client.
+	 */
+	public addLocalMember(
+		networkId: TNetworkId_S,
+		channelName: TChannelName,
+	): Promise<void> {
+		const topic: string = channelTopic(networkId, channelName);
+		const existing: IOpenChannel | undefined = this.channels.get(topic);
 
-        const channel: IOpenChannel = {
-            ready: Promise.resolve(),
-            memberProcesses: new Set(),
-            onTraffic: (payload: string) => this.receiveFromMesh(topic, payload),
-            onMembership: (payload: string) => this.receiveMembership(channel, payload),
-        };
+		if (existing) {
+			return existing.ready;
+		}
 
-        channel.ready = (this.closing.get(topic) ?? Promise.resolve())
-            .then(() => this.open(networkId, channelName, topic, channel))
-            .catch((error: unknown) => {
-                // Let the next join retry instead of caching the failure.
-                this.channels.delete(topic);
-                throw error;
-            });
-        this.channels.set(topic, channel);
+		const channel: IOpenChannel = {
+			ready: Promise.resolve(),
+			memberProcesses: new Set(),
+			onTraffic: (payload: string) => this.receiveFromMesh(topic, payload),
+			onMembership: (payload: string) => this.receiveMembership(channel, payload),
+		};
 
-        return channel.ready;
-    }
+		channel.ready = (this.closing.get(topic) ?? Promise.resolve())
+			.then(() => this.open(networkId, channelName, topic, channel))
+			.catch((error: unknown) => {
+				// Let the next join retry instead of caching the failure.
+				this.channels.delete(topic);
+				throw error;
+			});
+		this.channels.set(topic, channel);
 
-    /**
-     * Called after a local Member left (or disconnected). The last local Member closes
-     * the Channel on this Process.
-     */
-    public removeLocalMember(
-        networkId: TNetworkId_S,
-        channelName: TChannelName,
-    ): void {
-        const topic: string = channelTopic(networkId, channelName);
-        const channel: IOpenChannel | undefined = this.channels.get(topic);
+		return channel.ready;
+	}
 
-        if (!channel || (this.topicServer.subscriberCount(topic) > 0)) {
-            return;
-        }
+	/**
+	 * Called after a local Member left (or disconnected). The last local Member closes
+	 * the Channel on this Process.
+	 */
+	public removeLocalMember(
+		networkId: TNetworkId_S,
+		channelName: TChannelName,
+	): void {
+		const topic: string = channelTopic(networkId, channelName);
+		const channel: IOpenChannel | undefined = this.channels.get(topic);
 
-        this.channels.delete(topic);
+		if (!channel || (this.topicServer.subscriberCount(topic) > 0)) {
+			return;
+		}
 
-        const closed: Promise<void> = channel.ready
-            .then(async () => {
-                await this.redisConnection.publishToRedisChannel(membershipKey(topic), `-${this.processAddress}`);
-                await this.redisConnection.unsubscribeFromRedisChannel(trafficKey(topic), channel.onTraffic);
-                await this.redisConnection.unsubscribeFromRedisChannel(membershipKey(topic), channel.onMembership);
-            })
-            .catch((error: unknown) => {
-                PicoLogger.error(`Failed to close channel '${topic}': ${String(error)}`, 'channel-delivery');
-            })
-            .finally(() => {
-                if (this.closing.get(topic) === closed) {
-                    this.closing.delete(topic);
-                }
-            });
+		this.channels.delete(topic);
 
-        this.closing.set(topic, closed);
-    }
+		const closed: Promise<void> = channel.ready
+			.then(async () => {
+				await this.redisConnection.publishToRedisChannel(membershipKey(topic), `-${this.processAddress}`);
+				await this.redisConnection.unsubscribeFromRedisChannel(trafficKey(topic), channel.onTraffic);
+				await this.redisConnection.unsubscribeFromRedisChannel(membershipKey(topic), channel.onMembership);
+			})
+			.catch((error: unknown) => {
+				PicoLogger.error(`Failed to close channel '${topic}': ${String(error)}`, 'channel-delivery');
+			})
+			.finally(() => {
+				if (this.closing.get(topic) === closed) {
+					this.closing.delete(topic);
+				}
+			});
 
-    /**
-     * Publishes a Member's message. The sender is excluded from local delivery.
-     */
-    public publish(
-        sender: {
-            publish(topic: string, message: string): unknown;
-        },
-        senderClientId: string,
-        sequence: number,
-        networkId: TNetworkId_S,
-        channelName: TChannelName,
-        message: string,
-    ): void {
-        const topic: string = channelTopic(networkId, channelName);
-        const listeners: Set<TProcessAddress> = this.channels.get(topic)?.memberProcesses ?? new Set();
+		this.closing.set(topic, closed);
+	}
 
-        // * local
-        sender.publish(topic, message);
+	/**
+	 * Publishes a Member's message. The sender is excluded from local delivery.
+	 */
+	public publish(
+		sender: {
+			publish(topic: string, message: string): unknown;
+		},
+		senderClientId: string,
+		sequence: number,
+		networkId: TNetworkId_S,
+		channelName: TChannelName,
+		message: string,
+	): void {
+		const topic: string = channelTopic(networkId, channelName);
+		const listeners: Set<TProcessAddress> = this.channels.get(topic)?.memberProcesses ?? new Set();
 
-        // * machine
-        const servedByMachinePath: TProcessAddress[] = [];
-        const frame: string = encodeChannelFrame({
-            topic,
-            senderClientId,
-            sequence,
-            message,
-        });
+		// * local
+		sender.publish(topic, message);
 
-        for (const peer of listeners) {
-            // Listeners also include Portal packet views, whose addresses are not Process addresses.
-            if (!peer.startsWith(`${this.machineAddress}/`)) {
-                continue;
-            }
+		// * machine
+		const servedByMachinePath: TProcessAddress[] = [];
+		const frame: string = encodeChannelFrame({
+			topic,
+			senderClientId,
+			sequence,
+			message,
+		});
 
-            if (this.machinePath.send(peer, frame) && this.machinePath.isSettled(peer)) {
-                servedByMachinePath.push(peer);
-            }
-        }
+		for (const peer of listeners) {
+			// Listeners also include Portal packet views, whose addresses are not Process addresses.
+			if (!peer.startsWith(`${this.machineAddress}/`)) {
+				continue;
+			}
 
-        // * mesh
-        // A listener that opened the Channel a moment ago and whose `+` is not read
-        // yet misses this message. That is a publish concurrent with a join (at-most-once, ADR-0001).
-        if (servedByMachinePath.length === listeners.size) {
-            return;
-        }
+			if (this.machinePath.send(peer, frame) && this.machinePath.isSettled(peer)) {
+				servedByMachinePath.push(peer);
+			}
+		}
 
-        void this.redisConnection
-            .publishToRedisChannel(
-                trafficKey(topic),
-                `${this.processAddress};${senderClientId};${sequence};${servedByMachinePath.join(',')}:${message}`,
-            )
-            .catch(() => {
-                PicoLogger.error(`Mesh path publish failed on channel '${topic}'`, 'channel-delivery');
-            });
-    }
+		// * mesh
+		// A listener that opened the Channel a moment ago and whose `+` is not read
+		// yet misses this message. That is a publish concurrent with a join (at-most-once, ADR-0001).
+		if (servedByMachinePath.length === listeners.size) {
+			return;
+		}
 
-    /**
-     * Entry point for Channel frames that arrive over the machine path.
-     */
-    public receiveFromMachine(
-        frame: IChannelFrame,
-    ): void {
-        this.deliverLocally(frame.topic, frame.senderClientId, frame.sequence, frame.message);
-    }
+		void this.redisConnection
+			.publishToRedisChannel(
+				trafficKey(topic),
+				`${this.processAddress};${senderClientId};${sequence};${servedByMachinePath.join(',')}:${message}`,
+			)
+			.catch(() => {
+				PicoLogger.error(`Mesh path publish failed on channel '${topic}'`, 'channel-delivery');
+			});
+	}
 
-    public stop(
-    ): void {
-        clearInterval(this.sweepTimer);
-    }
+	/**
+	 * Entry point for Channel frames that arrive over the machine path.
+	 */
+	public receiveFromMachine(
+		frame: IChannelFrame,
+	): void {
+		this.deliverLocally(frame.topic, frame.senderClientId, frame.sequence, frame.message);
+	}
 
-    // ****************************************************************************
-    // *** Internal Helpers
-    // ****************************************************************************
+	public stop(
+	): void {
+		clearInterval(this.sweepTimer);
+	}
 
-    private async open(
-        networkId: TNetworkId_S,
-        channelName: TChannelName,
-        topic: string,
-        channel: IOpenChannel,
-    ): Promise<void> {
-        // Subscribe before the seed read and the announcement, so no membership change is missed.
-        await this.redisConnection.subscribeToRedisChannel(membershipKey(topic), channel.onMembership);
-        await this.redisConnection.subscribeToRedisChannel(trafficKey(topic), channel.onTraffic);
+	// ****************************************************************************
+	// *** Internal Helpers
+	// ****************************************************************************
 
-        const memberAddresses: TAddress[] = await this.memberSource
-            .readNetworkChannelMemberAddresses(
-                networkId,
-                channelName,
-            );
+	private async open(
+		networkId: TNetworkId_S,
+		channelName: TChannelName,
+		topic: string,
+		channel: IOpenChannel,
+	): Promise<void> {
+		// Subscribe before the seed read and the announcement, so no membership change is missed.
+		await this.redisConnection.subscribeToRedisChannel(membershipKey(topic), channel.onMembership);
+		await this.redisConnection.subscribeToRedisChannel(trafficKey(topic), channel.onTraffic);
 
-        for (const address of memberAddresses) {
-            const memberProcess: TProcessAddress = address.slice(0, address.lastIndexOf('/')) as TProcessAddress;
+		const memberAddresses: TAddress[] = await this.memberSource
+			.readNetworkChannelMemberAddresses(
+				networkId,
+				channelName,
+			);
 
-            if (memberProcess !== this.processAddress) {
-                channel.memberProcesses.add(memberProcess);
-            }
-        }
+		for (const address of memberAddresses) {
+			const memberProcess: TProcessAddress = address.slice(0, address.lastIndexOf('/')) as TProcessAddress;
 
-        await this.redisConnection.publishToRedisChannel(membershipKey(topic), `+${this.processAddress}`);
-    }
+			if (memberProcess !== this.processAddress) {
+				channel.memberProcesses.add(memberProcess);
+			}
+		}
 
-    private receiveMembership(
-        channel: IOpenChannel,
-        payload: string,
-    ): void {
-        const memberProcess: TProcessAddress = payload.slice(1) as TProcessAddress;
+		await this.redisConnection.publishToRedisChannel(membershipKey(topic), `+${this.processAddress}`);
+	}
 
-        if (memberProcess === this.processAddress) {
-            return;
-        }
+	private receiveMembership(
+		channel: IOpenChannel,
+		payload: string,
+	): void {
+		const memberProcess: TProcessAddress = payload.slice(1) as TProcessAddress;
 
-        if (payload.startsWith('+')) {
-            channel.memberProcesses.add(memberProcess);
-        } else if (payload.startsWith('-')) {
-            channel.memberProcesses.delete(memberProcess);
-        }
-    }
+		if (memberProcess === this.processAddress) {
+			return;
+		}
 
-    private receiveFromMesh(
-        topic: string,
-        payload: string,
-    ): void {
-        // Header: {senderProcess};{senderClientId};{sequence};{servedByMachinePath,...}
-        const headerEnd: number = payload.indexOf(':');
+		if (payload.startsWith('+')) {
+			channel.memberProcesses.add(memberProcess);
+		} else if (payload.startsWith('-')) {
+			channel.memberProcesses.delete(memberProcess);
+		}
+	}
 
-        if (headerEnd === -1) {
-            return;
-        }
+	private receiveFromMesh(
+		topic: string,
+		payload: string,
+	): void {
+		// Header: {senderProcess};{senderClientId};{sequence};{servedByMachinePath,...}
+		const headerEnd: number = payload.indexOf(':');
 
-        const header: string[] = payload.slice(0, headerEnd).split(';');
+		if (headerEnd === -1) {
+			return;
+		}
 
-        if (
-            (header.length !== 4) ||
-            (header[0] === this.processAddress) ||
-            header[3].split(',').includes(this.processAddress)
-        ) {
-            return;
-        }
+		const header: string[] = payload.slice(0, headerEnd).split(';');
 
-        this.deliverLocally(topic, header[1], Number(header[2]), payload.slice(headerEnd + 1));
-    }
+		if (
+			(header.length !== 4)
+			|| (header[0] === this.processAddress)
+			|| header[3].split(',').includes(this.processAddress)
+		) {
+			return;
+		}
 
-    private deliverLocally(
-        topic: string,
-        senderClientId: string,
-        sequence: number,
-        message: string,
-    ): void {
-        // A frame for a Channel this Process no longer holds Members of is stale.
-        if (!this.channels.has(topic) || !this.duplicateFilter.accept(senderClientId, sequence)) {
-            return;
-        }
+		this.deliverLocally(topic, header[1], Number(header[2]), payload.slice(headerEnd + 1));
+	}
 
-        this.topicServer.publish(topic, message);
-    }
+	private deliverLocally(
+		topic: string,
+		senderClientId: string,
+		sequence: number,
+		message: string,
+	): void {
+		// A frame for a Channel this Process no longer holds Members of is stale.
+		if (!this.channels.has(topic) || !this.duplicateFilter.accept(senderClientId, sequence)) {
+			return;
+		}
+
+		this.topicServer.publish(topic, message);
+	}
+
 }

@@ -1,8 +1,8 @@
 import {
-    ChangeDetectionStrategy,
-    Component,
-    Signal,
-    signal,
+	ChangeDetectionStrategy,
+	Component,
+	Signal,
+	signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -11,24 +11,25 @@ import { SyntaxHighlightPipe } from '$lib/app/_pipes/syntax-highlight.pipe';
 import { PackageManagerService, TPackageManager } from '$lib/app/_services/package-manager/package-manager.service';
 
 @Component({
-    selector: 'app-docs-get-started',
-    imports: [
-        // * Modules
-        CommonModule,
-        RouterLink,
-        // * Pipes
-        SyntaxHighlightPipe,
-    ],
-    templateUrl: './docs-get-started.component.html',
-    styleUrls: ['./docs-get-started.component.css'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+	selector: 'app-docs-get-started',
+	imports: [
+		// * Modules
+		CommonModule,
+		RouterLink,
+		// * Pipes
+		SyntaxHighlightPipe,
+	],
+	templateUrl: './docs-get-started.component.html',
+	styleUrls: ['./docs-get-started.component.css'],
+	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DocsGetStartedPageComponent {
-    protected readonly copiedSnippet = signal<string | null>(null);
-    protected readonly selectedPm: Signal<TPackageManager>;
-    protected readonly packageManagers: TPackageManager[] = ['bun', 'npm', 'pnpm', 'yarn'];
 
-    protected readonly meshSnippet = `import { FluxMeshServer } from '@persistica/flux-mesh';
+	protected readonly copiedSnippet = signal<string | null>(null);
+	protected readonly selectedPm: Signal<TPackageManager>;
+	protected readonly packageManagers: TPackageManager[] = ['bun', 'npm', 'pnpm', 'yarn'];
+
+	protected readonly meshSnippet = `import { FluxMeshServer } from '@persistica/flux-mesh';
 
 const server = new FluxMeshServer();
 
@@ -36,8 +37,7 @@ server.onReady(() => {
     console.log('🚀 Mesh server running on port 5100');
 });`;
 
-
-    protected readonly authoritySnippet = `import { FluxAuthority } from '@persistica/flux-authority';
+	protected readonly authoritySnippet = `import { FluxAuthority } from '@persistica/flux-authority';
 
 const NETWORK_ID = 'your-network-id';
 const NETWORK_ACCESS_TOKEN = 'your-network-access-token';
@@ -64,7 +64,7 @@ await authority.registerAuthority({
 
 console.log('✅ Authority registered');`;
 
-    protected readonly agentSnippet = `import { FluxAgent } from '@persistica/flux-agent';
+	protected readonly agentSnippet = `import { FluxAgent } from '@persistica/flux-agent';
 
 const NETWORK_ID = 'your-network-id';
 const NETWORK_CODE = 'your-network-access-code';
@@ -86,7 +86,7 @@ channel.subscribe((message) => {
 // Publish a message
 channel.publish({ text: 'Hello, Flux!' });`;
 
-    protected readonly liteSnippet = `import { createFluxLiteAgent } from '@persistica/flux-lite';
+	protected readonly liteSnippet = `import { createFluxLiteAgent } from '@persistica/flux-lite';
 
 const agent = createFluxLiteAgent(
     {
@@ -105,24 +105,25 @@ const agent = createFluxLiteAgent(
 agent.join('general');
 agent.publish('general', { text: 'Hello from a device' });`;
 
-    constructor(
-        protected readonly _packageManagerService: PackageManagerService,
-    ) {
-        this.selectedPm = toSignal(this._packageManagerService.selectedPm$, {
-            initialValue: 'bun',
-        });
-    }
+	constructor(
+		protected readonly _packageManagerService: PackageManagerService,
+	) {
+		this.selectedPm = toSignal(this._packageManagerService.selectedPm$, {
+			initialValue: 'bun',
+		});
+	}
 
-    protected copyToClipboard(
-        snippetId: string,
-        text: string,
-    ): void {
-        void navigator
-            .clipboard
-            .writeText(text)
-            .then(() => {
-                this.copiedSnippet.set(snippetId);
-                setTimeout(() => this.copiedSnippet.set(null), 2000);
-            });
-    }
+	protected copyToClipboard(
+		snippetId: string,
+		text: string,
+	): void {
+		void navigator
+			.clipboard
+			.writeText(text)
+			.then(() => {
+				this.copiedSnippet.set(snippetId);
+				setTimeout(() => this.copiedSnippet.set(null), 2000);
+			});
+	}
+
 }

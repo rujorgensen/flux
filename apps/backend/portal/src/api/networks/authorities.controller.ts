@@ -1,9 +1,9 @@
 import { Elysia, t } from 'elysia';
 import {
-    type TClientId,
-    type TNetworkAuthorityCountAt,
-    type TNetworkId_S,
-    isClientId,
+	type TClientId,
+	type TNetworkAuthorityCountAt,
+	type TNetworkId_S,
+	isClientId,
 } from '@flux/shared/types';
 import { networkIdValidatorPlugin, networkAccessPlugin } from './plugins';
 import { kickSocket } from './kick-socket.util';
@@ -11,12 +11,14 @@ import { networkDecorator } from '../../_decorators/network-service.decorator';
 import type { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
 
 class InvalidAuthorityIdError extends Error {
-    status = 400;
 
-    constructor(
-    ) {
-        super('Invalid authority ID');
-    }
+	status = 400;
+
+	constructor(
+	) {
+		super('Invalid authority ID');
+	}
+
 }
 
 /**
@@ -25,143 +27,148 @@ class InvalidAuthorityIdError extends Error {
  * The mesh server's `GlobalClientManager.onKickClient` listener picks this up.
  */
 async function kickAuthoritySocket(
-    networkId: TNetworkId_S,
-    authorityId: TClientId,
-    networkAuthorityService: NetworkAuthorityRedisService,
+	networkId: TNetworkId_S,
+	authorityId: TClientId,
+	networkAuthorityService: NetworkAuthorityRedisService,
 ): Promise<void> {
-    const authority = await networkAuthorityService
-        .readAuthorityByClientId(
-            networkId,
-            authorityId,
-        );
+	const authority = await networkAuthorityService
+		.readAuthorityByClientId(
+			networkId,
+			authorityId,
+		);
 
-    if (!authority) {
-        return;
-    }
+	if (!authority) {
+		return;
+	}
 
-    await kickSocket(
-        'authority',
-        authority.address,
-    );
+	await kickSocket(
+		'authority',
+		authority.address,
+	);
 }
 
 export const networkAuthorityController = new Elysia({
-    prefix: '/api/networks/:networkId/authorities',
+	prefix: '/api/networks/:networkId/authorities',
 })
-    .error({
-        InvalidAuthorityIdError,
-    })
+	.error({
+		InvalidAuthorityIdError,
+	})
+	.use(networkDecorator)
+	.use(networkIdValidatorPlugin)
 
-    .use(networkDecorator)
+	// Requires a session and network membership (FLUX-39)
+	.use(networkAccessPlugin)
 
-    .use(networkIdValidatorPlugin)
+	/**
+	 * '/api/networks/:networkId/authorities/count?when={'now'}'
+	 * '/api/networks/:networkId/authorities/count?startDate={startDate}&endDate={endDate}'
+	 */
+	.get(
+		'count',
+		({ networkId, query, serviceProviders }): Promise<TNetworkAuthorityCountAt> => {
+			if (query.when === 'now') {
+				return serviceProviders
+					.networkAuthorityService
+					.readAuthorityCount(
+						networkId,
+					);
+			}
 
-    // Requires a session and network membership (FLUX-39)
-    .use(networkAccessPlugin)
+			throw new Error('Only ?when=now is supported as query parameter');
+		},
+		{
+			query: t.Object({
+				when: t.Optional(t.Literal('now')),
+				startDate: t.Optional(t.Date()),
+				endDate: t.Optional(t.Date()),
+			}),
+		},
+	)
 
-    /**
-     * '/api/networks/:networkId/authorities/count?when={'now'}'
-     * '/api/networks/:networkId/authorities/count?startDate={startDate}&endDate={endDate}'
-     */
-    .get('count', ({ networkId, query, serviceProviders }): Promise<TNetworkAuthorityCountAt> => {
-        if (query.when === 'now') {
-            return serviceProviders
-                .networkAuthorityService
-                .readAuthorityCount(
-                    networkId,
-                );
-        }
+	/**
+	 * '/api/networks/:networkId/authorities/connected?page={page}&pageSize={pageSize}'
+	 */
 
-        throw new Error('Only ?when=now is supported as query parameter');
-    },
-        {
-            query: t.Object({
-                when: t.Optional(t.Literal('now')),
-                startDate: t.Optional(t.Date()),
-                endDate: t.Optional(t.Date()),
-            })
-        })
+	.get(
+		'connected',
+		async ({
+			networkId,
+			query,
+			serviceProviders,
+		}) => {
+			const page = query.page ?? 1;
+			const pageSize = Math.min(query.pageSize ?? 25, 100);
+			const all = await serviceProviders
+				.networkAuthorityService
+				.readAuthorities(networkId);
+			const total = all.length;
+			const start = (page - 1) * pageSize;
 
-    /**
-     * '/api/networks/:networkId/authorities/connected?page={page}&pageSize={pageSize}'
-     */
+			return {
+				data: all.slice(start, start + pageSize),
+				total,
+				page,
+				pageSize,
+			};
+		},
+		{
+			query: t.Object({
+				page: t.Optional(t.Number({ minimum: 1 })),
+				pageSize: t.Optional(t.Number({ minimum: 1, maximum: 100 })),
+			}),
+		},
+	)
 
-    .get('connected', async ({
-        networkId,
-        query,
-        serviceProviders,
-    }) => {
-        const page = query.page ?? 1;
-        const pageSize = Math.min(query.pageSize ?? 25, 100);
-        const all = await serviceProviders
-            .networkAuthorityService
-            .readAuthorities(networkId);
-        const total = all.length;
-        const start = (page - 1) * pageSize;
+	/**
+	 * 'DELETE /api/networks/:networkId/authorities'
+	 *
+	 * Kicks (removes) all connected authorities from the network and closes their sockets.
+	 */
+	.delete('', async ({
+		networkId,
+		serviceProviders,
+	}) => {
+		const authorities = await serviceProviders
+			.networkAuthorityService
+			.readAuthorities(
+				networkId,
+			);
 
-        return {
-            data: all.slice(start, start + pageSize),
-            total,
-            page,
-            pageSize,
-        };
-    },
-        {
-            query: t.Object({
-                page: t.Optional(t.Number({ minimum: 1 })),
-                pageSize: t.Optional(t.Number({ minimum: 1, maximum: 100 })),
-            }),
-        },
-    )
+		await Promise.all(
+			authorities.map((authority) =>
+				kickAuthoritySocket(
+					networkId,
+					authority.id,
+					serviceProviders.networkAuthorityService,
+				),
+			),
+		);
 
-    /**
-     * 'DELETE /api/networks/:networkId/authorities'
-     *
-     * Kicks (removes) all connected authorities from the network and closes their sockets.
-     */
-    .delete('', async ({
-        networkId,
-        serviceProviders,
-    }) => {
-        const authorities = await serviceProviders
-            .networkAuthorityService
-            .readAuthorities(
-                networkId,
-            );
+		return { message: `${authorities.length} authority(ies) kicked successfully.`, count: authorities.length };
+	})
 
-        await Promise.all(
-            authorities.map((authority) => kickAuthoritySocket(
-                networkId,
-                authority.id,
-                serviceProviders.networkAuthorityService,
-            )),
-        );
+	/**
+	 * 'DELETE /api/networks/:networkId/authorities/:authorityId'
+	 *
+	 * Kicks (removes) a connected authority from the network.
+	 */
+	.delete(':authorityId', async ({
+		networkId,
+		params: { authorityId },
+		serviceProviders,
+	}) => {
+		if (!isClientId(authorityId)) {
+			throw new InvalidAuthorityIdError();
+		}
 
-        return { message: `${authorities.length} authority(ies) kicked successfully.`, count: authorities.length };
-    })
+		await kickAuthoritySocket(
+			networkId,
+			authorityId,
+			serviceProviders.networkAuthorityService,
+		);
 
-    /**
-     * 'DELETE /api/networks/:networkId/authorities/:authorityId'
-     *
-     * Kicks (removes) a connected authority from the network.
-     */
-    .delete(':authorityId', async ({
-        networkId,
-        params: { authorityId },
-        serviceProviders,
-    }) => {
-        if (!isClientId(authorityId)) {
-            throw new InvalidAuthorityIdError();
-        }
+		return { message: `Authority ${authorityId} kicked successfully.` };
+	}, {
 
-        await kickAuthoritySocket(
-            networkId,
-            authorityId,
-            serviceProviders.networkAuthorityService,
-        );
-
-        return { message: `Authority ${authorityId} kicked successfully.` };
-    }, {
-
-    })
-    ;
+	})
+	;

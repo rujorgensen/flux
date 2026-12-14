@@ -1,0 +1,4 @@
+# Commits that a `git blame --ignore-revs-file=.git-blame-ignore-revs` skips: they
+# only move lines around, so they hide the last commit that changed the code.
+# Reformat of the whole repo with the private repo formatter (FLUX-17).
+740ea2599334306c4f8342b539b41fe5c68ad337

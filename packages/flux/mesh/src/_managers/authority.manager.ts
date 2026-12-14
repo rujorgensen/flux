@@ -1,9 +1,9 @@
 import {
-    type TAddress,
-    type TClientId,
-    type TMachineAddress,
-    type TProcessId,
-    splitAddressOrThrow,
+	type TAddress,
+	type TClientId,
+	type TMachineAddress,
+	type TProcessId,
+	splitAddressOrThrow,
 } from '@flux/shared/types';
 import { RedisConnection } from '../routing/redis/redis-connection.class';
 import { GlobalClientManager } from './global/global-client.manager';
@@ -13,59 +13,61 @@ import { TConnectedClientSocket } from '../connected-client-socket.types';
 import { NetworkAuthorityCache } from '../register/network-authority-cache.class';
 
 export class AuthorityManager {
-    private readonly machineAddress: TMachineAddress = readMachineAddress();
-    private readonly processAddress: TProcessId = readProcessId();
 
-    private readonly _globalClientManager: GlobalClientManager;
-    private readonly _localAuthorityManager: LocalAuthorityManager;
+	private readonly machineAddress: TMachineAddress = readMachineAddress();
+	private readonly processAddress: TProcessId = readProcessId();
 
-    constructor(
-        private readonly _redisConnection: RedisConnection,
-        private readonly _clientMap: Map<TClientId, TConnectedClientSocket>,
-        private readonly _networkAuthorityRedisCache: NetworkAuthorityCache,
-    ) {
-        this._globalClientManager = new GlobalClientManager(this._redisConnection);
-        this._localAuthorityManager = new LocalAuthorityManager(
-            this._clientMap,
-            this._networkAuthorityRedisCache,
-        );
+	private readonly _globalClientManager: GlobalClientManager;
+	private readonly _localAuthorityManager: LocalAuthorityManager;
 
-        // Subscribe to global events
-        this._globalClientManager
-            .onKickClient(
-                'authority',
-                this._localAuthorityManager.kickAuthority.bind(this._localAuthorityManager),
-            );
-    }
+	constructor(
+		private readonly _redisConnection: RedisConnection,
+		private readonly _clientMap: Map<TClientId, TConnectedClientSocket>,
+		private readonly _networkAuthorityRedisCache: NetworkAuthorityCache,
+	) {
+		this._globalClientManager = new GlobalClientManager(this._redisConnection);
+		this._localAuthorityManager = new LocalAuthorityManager(
+			this._clientMap,
+			this._networkAuthorityRedisCache,
+		);
 
-    public kick(
-        authorityAddress: TAddress,
-    ): void {
-        const [machineAddress, processId, clientId] = splitAddressOrThrow(authorityAddress);
+		// Subscribe to global events
+		this._globalClientManager
+			.onKickClient(
+				'authority',
+				this._localAuthorityManager.kickAuthority.bind(this._localAuthorityManager),
+			);
+	}
 
-        // * Not on the same machine
-        if (machineAddress !== this.machineAddress) {
-            void this._globalClientManager
-                .kickClient(
-                    'authority',
-                    authorityAddress,
-                );
-            return;
-        }
+	public kick(
+		authorityAddress: TAddress,
+	): void {
+		const [machineAddress, processId, clientId] = splitAddressOrThrow(authorityAddress);
 
-        // * Not on the same process
-        if (processId !== this.processAddress) {
-            // ! Route through Redis for now, but change to direct process connection
-            void this._globalClientManager
-                .kickClient(
-                    'authority',
-                    authorityAddress,
-                );
-            return;
-        }
+		// * Not on the same machine
+		if (machineAddress !== this.machineAddress) {
+			void this._globalClientManager
+				.kickClient(
+					'authority',
+					authorityAddress,
+				);
+			return;
+		}
 
-        // * This must be to local process
-        void this._localAuthorityManager
-            .kickAuthority(clientId);
-    }
+		// * Not on the same process
+		if (processId !== this.processAddress) {
+			// ! Route through Redis for now, but change to direct process connection
+			void this._globalClientManager
+				.kickClient(
+					'authority',
+					authorityAddress,
+				);
+			return;
+		}
+
+		// * This must be to local process
+		void this._localAuthorityManager
+			.kickAuthority(clientId);
+	}
+
 }

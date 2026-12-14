@@ -1,10 +1,10 @@
 import type {
-    TNetworkId_S,
-    TNetworkToken_S,
+	TNetworkId_S,
+	TNetworkToken_S,
 } from '@flux/shared/types';
 import { RedisConnection } from '@flux/mesh';
 import type {
-    NetworkTokenService,
+	NetworkTokenService,
 } from './tokens/network-token.service';
 
 /**
@@ -20,49 +20,50 @@ import type {
  * populates the in-process cache, and then answers the request.
  */
 export class NetworkTokenCache {
-    private readonly cache: Map<TNetworkId_S, Set<TNetworkToken_S>> = new Map();
 
+	private readonly cache: Map<TNetworkId_S, Set<TNetworkToken_S>> = new Map();
 
-    constructor(
-        private readonly _redisConnection: RedisConnection,
-        private readonly _networkTokenService: NetworkTokenService,
-    ) {
-        this._redisConnection
-            .subscribeToNetworkTokenEvents(
-                (
-                    networkId: TNetworkId_S,
-                    tokens: TNetworkToken_S[],
-                ) => {
-                    this.cache.set(networkId, new Set(tokens));
-                },
-            );
-    }
+	constructor(
+		private readonly _redisConnection: RedisConnection,
+		private readonly _networkTokenService: NetworkTokenService,
+	) {
+		this._redisConnection
+			.subscribeToNetworkTokenEvents(
+				(
+					networkId: TNetworkId_S,
+					tokens: TNetworkToken_S[],
+				) => {
+					this.cache.set(networkId, new Set(tokens));
+				},
+			);
+	}
 
-    /**
-     * Returns `true` when the given plain-text token value is currently valid
-     * for the specified network.
-     *
-     * If the network has no entry in the in-process cache (cold start), the
-     * method falls back to the persistent Redis Set written by the portal and
-     * populates the cache before answering.
-     */
-    public async isValidToken(
-        networkId: TNetworkId_S,
-        token: TNetworkToken_S,
-    ): Promise<boolean> {
-        const cached: Set<TNetworkToken_S> | undefined = this.cache.get(networkId);
+	/**
+	 * Returns `true` when the given plain-text token value is currently valid
+	 * for the specified network.
+	 *
+	 * If the network has no entry in the in-process cache (cold start), the
+	 * method falls back to the persistent Redis Set written by the portal and
+	 * populates the cache before answering.
+	 */
+	public async isValidToken(
+		networkId: TNetworkId_S,
+		token: TNetworkToken_S,
+	): Promise<boolean> {
+		const cached: Set<TNetworkToken_S> | undefined = this.cache.get(networkId);
 
-        if (cached !== undefined) {
-            return cached.has(token);
-        }
+		if (cached !== undefined) {
+			return cached.has(token);
+		}
 
-        const tokens = await this._networkTokenService
-            .readTokensByNetworkId(networkId);
+		const tokens = await this._networkTokenService
+			.readTokensByNetworkId(networkId);
 
-        const tokenSet = new Set(tokens);
+		const tokenSet = new Set(tokens);
 
-        this.cache.set(networkId, tokenSet);
+		this.cache.set(networkId, tokenSet);
 
-        return tokenSet.has(token);
-    }
+		return tokenSet.has(token);
+	}
+
 }

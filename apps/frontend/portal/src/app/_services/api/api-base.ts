@@ -5,9 +5,9 @@ import { isDevMode } from '@angular/core';
  * Used both for Eden Treaty and for browser APIs (e.g. EventSource) that require a full URL.
  */
 const browserOrigin: string | undefined = typeof window !== 'undefined'
-    ? window.location.origin
-    : undefined;
+	? window.location.origin
+	: undefined;
 
 export const apiBaseUrl: string = isDevMode()
-    ? 'http://localhost:3000'
-    : browserOrigin ?? 'https://persistica.io';
+	? 'http://localhost:3000'
+	: browserOrigin ?? 'https://persistica.io';

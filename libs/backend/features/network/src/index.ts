@@ -1,8 +1,8 @@
 export {
-    NetworkTokenCache,
+	NetworkTokenCache,
 } from './lib/network-token-cache.class';
 
 export {
-    NetworkTokenService,
-    getNetworkTokenServiceInstance,
+	NetworkTokenService,
+	getNetworkTokenServiceInstance,
 } from './lib/tokens/network-token.service';

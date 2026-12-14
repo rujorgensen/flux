@@ -1,33 +1,33 @@
 {
-    "name": "@flux/relay",
-    "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-    "sourceRoot": "apps/backend/relay/src",
-    "projectType": "application",
-    "tags": [
-        "scope:mesh"
-    ],
-    "targets": {
-        "lint": {
-            "executor": "nx-oxlint:lint"
-        },
-        "serve": {
-            "executor": "nx:run-commands",
-            "options": {
-                "command": "bun run --watch {projectRoot}/src/main.ts --tsconfig-override=tsconfig.app.json"
-            },
-            "continuous": true
-        },
-        "build": {
-            "executor": "nx:run-commands",
-            "options": {
-                "command": "bun run {projectRoot}/build.js",
-                "args": [
-                    "--projectRoot={projectRoot}"
-                ]
-            }
-        },
-        "docker-build": {
-            "command": "docker build -f apps/backend/relay/Dockerfile . -t flux-relay"
-        }
-    }
+	"name": "@flux/relay",
+	"$schema": "../../../node_modules/nx/schemas/project-schema.json",
+	"sourceRoot": "apps/backend/relay/src",
+	"projectType": "application",
+	"tags": [
+		"scope:mesh"
+	],
+	"targets": {
+		"lint": {
+			"executor": "nx-oxlint:lint"
+		},
+		"serve": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun run --watch {projectRoot}/src/main.ts --tsconfig-override=tsconfig.app.json"
+			},
+			"continuous": true
+		},
+		"build": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun run {projectRoot}/build.js",
+				"args": [
+					"--projectRoot={projectRoot}"
+				]
+			}
+		},
+		"docker-build": {
+			"command": "docker build -f apps/backend/relay/Dockerfile . -t flux-relay"
+		}
+	}
 }

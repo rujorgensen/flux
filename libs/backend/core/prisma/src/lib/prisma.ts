@@ -4,7 +4,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 let prisma: PrismaClient | undefined;
 
 if (!Bun.env['FLUX_DATABASE_URL']) {
-    throw new Error('FLUX_DATABASE_URL is not set in environment variables');
+	throw new Error('FLUX_DATABASE_URL is not set in environment variables');
 }
 
 const FLUX_DATABASE_URL: string = Bun.env['FLUX_DATABASE_URL'];
@@ -12,13 +12,13 @@ const FLUX_DATABASE_URL: string = Bun.env['FLUX_DATABASE_URL'];
 export const getPortalPgRepository = (
 
 ): PrismaClient => {
-    prisma ??= new PrismaClient({
-        adapter: new PrismaPg({
-            connectionString: FLUX_DATABASE_URL,
-        }),
-    });
+	prisma ??= new PrismaClient({
+		adapter: new PrismaPg({
+			connectionString: FLUX_DATABASE_URL,
+		}),
+	});
 
-    return prisma;
+	return prisma;
 };
 
 // create a new user

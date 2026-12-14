@@ -27,80 +27,83 @@ export type TCongestion = 'clear' | 'congested' | 'saturated';
  * once, pass the `KeyframeCache` Frames through `admit` first.
  */
 export class ReceiverGate {
-    private currentVideoTrack: TVideoTrack;
-    private pendingVideoTrack: TVideoTrack | undefined;
-    private readonly waitingForKeyframe: Set<TTrack> = new Set(['main', 'sub', 'audio']);
 
-    constructor(
-        videoTrack: TVideoTrack,
-    ) {
-        this.currentVideoTrack = videoTrack;
-    }
+	private currentVideoTrack: TVideoTrack;
+	private pendingVideoTrack: TVideoTrack | undefined;
+	private readonly waitingForKeyframe: Set<TTrack> = new Set(['main', 'sub', 'audio']);
 
-    /** The video Track the Receiver gets now. */
-    get videoTrack(): TVideoTrack {
-        return this.currentVideoTrack;
-    }
+	constructor(
+		videoTrack: TVideoTrack,
+	) {
+		this.currentVideoTrack = videoTrack;
+	}
 
-    /** Switches to `track` at its next Keyframe that is sent. */
-    requestVideoTrack(
-        track: TVideoTrack,
-    ): void {
-        this.pendingVideoTrack = track === this.currentVideoTrack ? undefined : track;
-    }
+	/** The video Track the Receiver gets now. */
+	get videoTrack(
+	): TVideoTrack {
+		return this.currentVideoTrack;
+	}
 
-    /** Returns `true` when the Frame must be sent to this Receiver. */
-    admit(
-        frame: Pick<IFrameHeader, 'track' | 'keyframe'>,
-        congestion: TCongestion,
-    ): boolean {
-        if (frame.track === 'audio') {
-            return this.pass(frame, congestion === 'saturated');
-        }
+	/** Switches to `track` at its next Keyframe that is sent. */
+	requestVideoTrack(
+		track: TVideoTrack,
+	): void {
+		this.pendingVideoTrack = track === this.currentVideoTrack ? undefined : track;
+	}
 
-        const dropVideo: boolean = congestion !== 'clear';
+	/** Returns `true` when the Frame must be sent to this Receiver. */
+	admit(
+		frame: Pick<IFrameHeader, 'track' | 'keyframe'>,
+		congestion: TCongestion,
+	): boolean {
+		if (frame.track === 'audio') {
+			return this.pass(frame, congestion === 'saturated');
+		}
 
-        if (frame.track === this.pendingVideoTrack) {
-            if (!frame.keyframe || dropVideo) {
-                return false;
-            }
+		const dropVideo: boolean = congestion !== 'clear';
 
-            this.currentVideoTrack = frame.track;
-            this.pendingVideoTrack = undefined;
-            this.waitingForKeyframe.delete(frame.track);
+		if (frame.track === this.pendingVideoTrack) {
+			if (!frame.keyframe || dropVideo) {
+				return false;
+			}
 
-            return true;
-        }
+			this.currentVideoTrack = frame.track;
+			this.pendingVideoTrack = undefined;
+			this.waitingForKeyframe.delete(frame.track);
 
-        if (frame.track !== this.currentVideoTrack) {
-            return false;
-        }
+			return true;
+		}
 
-        if (dropVideo && this.currentVideoTrack === 'main') {
-            this.pendingVideoTrack = 'sub';
-        }
+		if (frame.track !== this.currentVideoTrack) {
+			return false;
+		}
 
-        return this.pass(frame, dropVideo);
-    }
+		if (dropVideo && (this.currentVideoTrack === 'main')) {
+			this.pendingVideoTrack = 'sub';
+		}
 
-    private pass(
-        frame: Pick<IFrameHeader, 'track' | 'keyframe'>,
-        drop: boolean,
-    ): boolean {
-        if (drop) {
-            this.waitingForKeyframe.add(frame.track);
+		return this.pass(frame, dropVideo);
+	}
 
-            return false;
-        }
+	private pass(
+		frame: Pick<IFrameHeader, 'track' | 'keyframe'>,
+		drop: boolean,
+	): boolean {
+		if (drop) {
+			this.waitingForKeyframe.add(frame.track);
 
-        if (this.waitingForKeyframe.has(frame.track)) {
-            if (!frame.keyframe) {
-                return false;
-            }
+			return false;
+		}
 
-            this.waitingForKeyframe.delete(frame.track);
-        }
+		if (this.waitingForKeyframe.has(frame.track)) {
+			if (!frame.keyframe) {
+				return false;
+			}
 
-        return true;
-    }
+			this.waitingForKeyframe.delete(frame.track);
+		}
+
+		return true;
+	}
+
 }

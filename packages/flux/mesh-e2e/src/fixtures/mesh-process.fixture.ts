@@ -7,9 +7,9 @@ import { FluxMeshServer } from '@flux/mesh';
 const fluxMeshServer: FluxMeshServer = new FluxMeshServer(Number(process.env['FLUX_TEST_MESH_PORT']));
 
 fluxMeshServer.onReady(() => {
-    console.log('ready');
+	console.log('ready');
 });
 
 process.on('SIGTERM', () => {
-    void fluxMeshServer.stop().finally(() => process.exit(0));
+	void fluxMeshServer.stop().finally(() => process.exit(0));
 });

@@ -1,3 +1,3 @@
 export {
-    getPortalRedisConnection,
+	getPortalRedisConnection,
 } from './lib/redis-portal-connection';

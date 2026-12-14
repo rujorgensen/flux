@@ -8,44 +8,45 @@ import { NetworkAgentService } from '../../register/network-agent.service';
 
 export class LocalAgentManager {
 
-    constructor(
-        private readonly _clientMap: Map<TClientId, TConnectedClientSocket>,
-        private readonly _networkAgentService: NetworkAgentService,
-    ) {}
+	constructor(
+		private readonly _clientMap: Map<TClientId, TConnectedClientSocket>,
+		private readonly _networkAgentService: NetworkAgentService,
+	) {}
 
-    public async kickAgent(
-        clientId: TClientId,
-        onlyInNetworkId?: TNetworkId_S,
-    ): Promise<void> {
-        const client: TConnectedClientSocket | undefined = this._clientMap
-            .get(clientId);
+	public async kickAgent(
+		clientId: TClientId,
+		onlyInNetworkId?: TNetworkId_S,
+	): Promise<void> {
+		const client: TConnectedClientSocket | undefined = this._clientMap
+			.get(clientId);
 
-        if (client) {
-            // An Authority may kick only the Agents of its own network.
-            if (onlyInNetworkId && (client.data.networkId !== onlyInNetworkId)) {
-                PicoLogger.warn(`Refused a kick of '${clientId}' from an Authority of another network.`, 'agent-manager');
+		if (client) {
+			// An Authority may kick only the Agents of its own network.
+			if (onlyInNetworkId && (client.data.networkId !== onlyInNetworkId)) {
+				PicoLogger.warn(`Refused a kick of '${clientId}' from an Authority of another network.`, 'agent-manager');
 
-                return;
-            }
+				return;
+			}
 
-            // Let the client know. The close handler cleans up, here and in Redis,
-            // and tells the Authority once.
-            client.close(1002, 'Kicked by process');
+			// Let the client know. The close handler cleans up, here and in Redis,
+			// and tells the Authority once.
+			client.close(1002, 'Kicked by process');
 
-            return;
-        }
+			return;
+		}
 
-        // The socket is gone, and its close handler cleaned up. Only the Portal
-        // cleans up stale Redis state.
-        if (onlyInNetworkId) {
-            return;
-        }
+		// The socket is gone, and its close handler cleaned up. Only the Portal
+		// cleans up stale Redis state.
+		if (onlyInNetworkId) {
+			return;
+		}
 
-        PicoLogger.error(`We expected to find a client, but didn't. Cleaning up Redis.`, 'agent-manager');
+		PicoLogger.error(`We expected to find a client, but didn't. Cleaning up Redis.`, 'agent-manager');
 
-        await this._networkAgentService
-            .unregister(
-                clientId,
-            );
-    }
+		await this._networkAgentService
+			.unregister(
+				clientId,
+			);
+	}
+
 }

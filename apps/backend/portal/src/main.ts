@@ -30,23 +30,23 @@ const browserDistFolder = resolveBrowserDistFolder();
 
 // Resolve path to the frontend's browser output, which we will serve as static assets
 function resolveBrowserDistFolder(): string | undefined {
-    const serverRuntimeFolder = dirname(fileURLToPath(import.meta.url));
+	const serverRuntimeFolder = dirname(fileURLToPath(import.meta.url));
 
-    const candidates = [
-        resolve(serverRuntimeFolder, '..', '..', 'frontend', 'portal', 'browser'),
-        resolve(process.cwd(), 'dist', 'apps', 'frontend', 'portal', 'browser'),
-    ];
+	const candidates = [
+		resolve(serverRuntimeFolder, '..', '..', 'frontend', 'portal', 'browser'),
+		resolve(process.cwd(), 'dist', 'apps', 'frontend', 'portal', 'browser'),
+	];
 
-    return candidates.find((candidate) => existsSync(candidate));
+	return candidates.find((candidate) => existsSync(candidate));
 }
 
 // Resolve path to the frontend's browser output when it is available
 const browserIndexHTML = browserDistFolder ? resolve(browserDistFolder, 'index.html') : undefined;
 
 function isClientSideRoute(
-    path: string,
+	path: string,
 ): boolean {
-    return !path.startsWith('/api') && extname(path) === '';
+	return !path.startsWith('/api') && (extname(path) === '');
 }
 
 // ****************************************************************************
@@ -66,45 +66,44 @@ const meshRedisStatusService: RedisStatusService = new RedisStatusService(meshRe
 // * Start server
 // ****************************************************************************
 
-const fluxMeshServerPort: number = Bun.env['PORTAL_MESH_SERVER_PORT'] ?
-    Number.parseInt(Bun.env['PORTAL_MESH_SERVER_PORT'])
-    :
-    5_101;
+const fluxMeshServerPort: number = Bun.env['PORTAL_MESH_SERVER_PORT']
+	? Number.parseInt(Bun.env['PORTAL_MESH_SERVER_PORT'])
+	: 5_101;
 
 liveUpdates(
-    fluxMeshServerPort,
-    portalRedisStatusService,
-    meshRedisStatusService,
-    meshRedisConnection,
+	fluxMeshServerPort,
+	portalRedisStatusService,
+	meshRedisStatusService,
+	meshRedisConnection,
 );
 
 // ****************************************************************************
 // * Connection History Snapshot (cron job)
 // ****************************************************************************
 const connectionHistorySnapshotService = new ConnectionHistorySnapshotService(
-    networkRepository,
-    networkService,
-    getPortalPgRepository(),
+	networkRepository,
+	networkService,
+	getPortalPgRepository(),
 );
 
 // Schedule an hourly snapshot to keep the dashboard history up to date
 Bun.cron('@hourly', async () => {
-    await connectionHistorySnapshotService
-        .takeSnapshot()
-        .catch((error: unknown) => {
-            console.error('❌ Scheduled connection history snapshot failed:', error);
-        });
+	await connectionHistorySnapshotService
+		.takeSnapshot()
+		.catch((error: unknown) => {
+			console.error('❌ Scheduled connection history snapshot failed:', error);
+		});
 });
 
 // ****************************************************************************
 // * Broadcast limits (FLUX-29): at start, every hour, and after a network is created
 // ****************************************************************************
 Bun.cron('@hourly', async () => {
-    await broadcastLimitsService
-        .syncAll()
-        .catch((error: unknown) => {
-            console.error('❌ Scheduled Broadcast limits sync failed:', error);
-        });
+	await broadcastLimitsService
+		.syncAll()
+		.catch((error: unknown) => {
+			console.error('❌ Scheduled Broadcast limits sync failed:', error);
+		});
 });
 
 void broadcastLimitsService.syncAll().catch((error: unknown) => console.error('❌ Broadcast limits sync failed:', error));
@@ -113,19 +112,19 @@ void broadcastLimitsService.syncAll().catch((error: unknown) => console.error('�
 // * DragonFly Load History (cron job)
 // ****************************************************************************
 const dragonflyLoadHistoryService = new DragonflyLoadHistoryService(
-    new DragonflyLoadHistoryRepository(getPortalPgRepository()),
-    {
-        portal: portalRedisStatusService,
-        mesh: meshRedisStatusService,
-    },
+	new DragonflyLoadHistoryRepository(getPortalPgRepository()),
+	{
+		portal: portalRedisStatusService,
+		mesh: meshRedisStatusService,
+	},
 );
 
 Bun.cron('*/5 * * * *', async () => {
-    await dragonflyLoadHistoryService
-        .takeSnapshot()
-        .catch((error: unknown) => {
-            console.error('❌ Scheduled DragonFly load snapshot failed:', error);
-        });
+	await dragonflyLoadHistoryService
+		.takeSnapshot()
+		.catch((error: unknown) => {
+			console.error('❌ Scheduled DragonFly load snapshot failed:', error);
+		});
 });
 
 // * Host the frontend and static resources
@@ -141,98 +140,95 @@ Bun.cron('*/5 * * * *', async () => {
 
 // * Host the api
 export const app = new Elysia()
+	.use(
+		staticPlugin({
+			// Reset the default '/public' prefix
+			prefix: '/',
+			assets: browserDistFolder,
+			alwaysStatic: true,
+		}),
+	)
 
-    .use(
-        staticPlugin({
-            // Reset the default '/public' prefix
-            prefix: '/',
-            assets: browserDistFolder,
-            alwaysStatic: true,
-        }),
-    )
+	//  .use(rateLimiter)
+	//  .onRequest(({ rateLimiter, ip, set, error }) => {
+	//      if (rateLimiter.check(ip)) return error(420, 'Enhance your calm')
+	//  })
 
-    //  .use(rateLimiter)
-    //  .onRequest(({ rateLimiter, ip, set, error }) => {
-    //      if (rateLimiter.check(ip)) return error(420, 'Enhance your calm')
-    //  })
+	// .onBeforeHandle(() => {
+	//   console.log('onBeforeHandle')
+	// })
 
-    // .onBeforeHandle(() => {
-    //   console.log('onBeforeHandle')
-    // })
+	.use(cors(
+		Bun.env.NODE_ENV === 'production' ? undefined : {
+			origin: 'localhost:3001',
+			methods: [
+				'GET',
+				'POST',
+				'DELETE',
+			],
+		},
+	))
+	.use(swagger({
+		path: '/api/docs',
+	}))
 
-    .use(cors(Bun.env.NODE_ENV === 'production' ? undefined : {
-        origin: 'localhost:3001',
-        methods: [
-            'GET',
-            'POST',
-            'DELETE',
-        ],
-    }))
+	// User middleware (compute user and session and pass to routes)
+	.use(betterAuth)
+	.onRequest(({ request }) => {
+		const { method, url } = request;
+		const path = new URL(url).pathname;
 
-    .use(swagger({
-        path: '/api/docs',
-    }))
+		console.log(`Received request: [${method}] ${path}`);
+	})
+	.get('/api/ping', () => 'pong')
 
-    // User middleware (compute user and session and pass to routes)
-    .use(betterAuth)
+	/**
+	 * Mints the claim the browser presents when joining the internal mesh. The
+	 * admin flag is read from the session here so it cannot be set client-side.
+	 */
+	.get(
+		'/api/internal-mesh/claim',
+		({ user }): { claim: string; } => ({
+			claim: signInternalMeshClaim(user.isFluxAdmin === true),
+		}),
+		{
+			auth: true,
+		},
+	)
+	.use(networkAuthorityController)
+	.use(networkAgentController)
+	.use(networkBroadcastController)
+	.use(networkChannelController)
+	.use(networksController)
+	.use(networkTokenController)
+	.use(dragonflyController(dragonflyLoadHistoryService))
+	.get('/*', ({ path }) => {
+		console.log(`Handling frontend route: ${path}`);
+		if (!isClientSideRoute(path) || !browserIndexHTML) {
+			throw new NotFoundError();
+		}
 
-    .onRequest(({ request }) => {
-        const { method, url } = request;
-        const path = new URL(url).pathname;
+		return Bun.file(browserIndexHTML);
+	})
 
-        console.log(`Received request: [${method}] ${path}`);
-    })
+	// return new Response(null, {
+	//   status: 303,
+	//   headers: {
+	//     Location: '/',
+	//   }
+	// })
+	// .get('/profile', async ({ jwt, error, cookie: { auth } }) => {
+	//   const profile = await jwt.verify(auth?.value)
 
-    .get('/api/ping', () => 'pong')
+	//   if (!profile)
 
-    /**
-     * Mints the claim the browser presents when joining the internal mesh. The
-     * admin flag is read from the session here so it cannot be set client-side.
-     */
-    .get(
-        '/api/internal-mesh/claim',
-        ({ user }): { claim: string; } => ({
-            claim: signInternalMeshClaim(user.isFluxAdmin === true),
-        }),
-        {
-            auth: true,
-        })
+	//   return `Hello ${profile.name}`
+	// })
 
-    .use(networkAuthorityController)
-    .use(networkAgentController)
-    .use(networkBroadcastController)
-    .use(networkChannelController)
-    .use(networksController)
-    .use(networkTokenController)
-    .use(dragonflyController(dragonflyLoadHistoryService))
-    .get('/*', ({ path }) => {
-        console.log(`Handling frontend route: ${path}`);
-        if (!isClientSideRoute(path) || !browserIndexHTML) {
-            throw new NotFoundError();
-        }
-
-        return Bun.file(browserIndexHTML);
-    })
-
-    // return new Response(null, {
-    //   status: 303,
-    //   headers: {
-    //     Location: '/',
-    //   }
-    // })
-    // .get('/profile', async ({ jwt, error, cookie: { auth } }) => {
-    //   const profile = await jwt.verify(auth?.value)
-
-    //   if (!profile)
-
-    //   return `Hello ${profile.name}`
-    // })
-
-    .onStart(({ server }) => {
-        console.log(`🦊. Elysia API server v. ${version} is running at ${server?.hostname}:${server?.port}`);
-    })
-
-    .listen(Bun.env['PORT'] ?? 3_000)
-    ;
+	.onStart(({ server }) => {
+		console.log(`🦊. Elysia API server v. ${version} is running at ${server?.hostname}:${server?.port}`);
+	})
+	.listen(Bun.env['PORT'] ?? 3_000)
+	;
 
 export type TApp = typeof app;

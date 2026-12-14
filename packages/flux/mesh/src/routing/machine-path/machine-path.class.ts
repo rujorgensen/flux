@@ -20,267 +20,270 @@ const MAX_PENDING_BYTES: number = 16 * 1024 * 1024;
 export const DEFAULT_MACHINE_SOCKET_DIR: string = path.join(os.tmpdir(), `flux-mesh-${process.getuid?.() ?? 'user'}`);
 
 interface ILink {
-    socket?: Bun.Socket<undefined>;
-    connecting: boolean;
-    connectedAt: number;
-    failedAt: number;
-    pending: Buffer[];
-    pendingBytes: number;
+	socket?: Bun.Socket<undefined>;
+	connecting: boolean;
+	connectedAt: number;
+	failedAt: number;
+	pending: Buffer[];
+	pendingBytes: number;
 }
 
 export class MachinePath {
-    private readonly links: Map<TProcessAddress, ILink> = new Map();
-    private listener?: Bun.UnixSocketListener<FrameDecoder>;
 
-    /**
-     * @param socketDir - The directory that holds the sockets. An empty string turns the machine path off.
-     */
-    constructor(
-        private readonly socketDir: string,
-        private readonly processAddress: TProcessAddress,
-        private readonly onFrame: (frame: string) => void,
-    ) {
-        if (this.socketDir) {
-            this.listen(this.socketDir);
-        }
-    }
+	private readonly links: Map<TProcessAddress, ILink> = new Map();
+	private listener?: Bun.UnixSocketListener<FrameDecoder>;
 
-    public get enabled(): boolean {
-        return this.listener !== undefined;
-    }
+	/**
+	 * @param socketDir - The directory that holds the sockets. An empty string turns the machine path off.
+	 */
+	constructor(
+		private readonly socketDir: string,
+		private readonly processAddress: TProcessAddress,
+		private readonly onFrame: (frame: string) => void,
+	) {
+		if (this.socketDir) {
+			this.listen(this.socketDir);
+		}
+	}
 
-    /**
-     * Writes a frame to the peer. Returns `false` when no link is up; the caller
-     * must then use the Redis path. A missing link is opened in the background.
-     */
-    public send(
-        peer: TProcessAddress,
-        frame: string,
-    ): boolean {
-        if (!this.enabled) {
-            return false;
-        }
+	public get enabled(
+	): boolean {
+		return this.listener !== undefined;
+	}
 
-        const link: ILink = this.readLink(peer);
+	/**
+	 * Writes a frame to the peer. Returns `false` when no link is up; the caller
+	 * must then use the Redis path. A missing link is opened in the background.
+	 */
+	public send(
+		peer: TProcessAddress,
+		frame: string,
+	): boolean {
+		if (!this.enabled) {
+			return false;
+		}
 
-        if (!link.socket) {
-            this.connect(peer, link);
+		const link: ILink = this.readLink(peer);
 
-            return false;
-        }
+		if (!link.socket) {
+			this.connect(peer, link);
 
-        const bytes: Buffer = encodeFrame(frame);
+			return false;
+		}
 
-        if (link.pending.length > 0) {
-            return this.queue(peer, link, bytes);
-        }
+		const bytes: Buffer = encodeFrame(frame);
 
-        const written: number = link.socket.write(bytes);
+		if (link.pending.length > 0) {
+			return this.queue(peer, link, bytes);
+		}
 
-        if (written < 0) {
-            this.drop(peer, link);
+		const written: number = link.socket.write(bytes);
 
-            return false;
-        }
+		if (written < 0) {
+			this.drop(peer, link);
 
-        if (written < bytes.length) {
-            return this.queue(peer, link, bytes.subarray(written));
-        }
+			return false;
+		}
 
-        return true;
-    }
+		if (written < bytes.length) {
+			return this.queue(peer, link, bytes.subarray(written));
+		}
 
-    /**
-     * True when the link to the peer is up and older than the overlap window,
-     * so its frames no longer need a Redis copy.
-     */
-    public isSettled(
-        peer: TProcessAddress,
-    ): boolean {
-        const link: ILink | undefined = this.links.get(peer);
+		return true;
+	}
 
-        return (link?.socket !== undefined) && ((Date.now() - link.connectedAt) >= MACHINE_PATH_OVERLAP_MS);
-    }
+	/**
+	 * True when the link to the peer is up and older than the overlap window,
+	 * so its frames no longer need a Redis copy.
+	 */
+	public isSettled(
+		peer: TProcessAddress,
+	): boolean {
+		const link: ILink | undefined = this.links.get(peer);
 
-    public stop(
-    ): void {
-        for (const link of this.links.values()) {
-            link.socket?.end();
-        }
+		return (link?.socket !== undefined) && ((Date.now() - link.connectedAt) >= MACHINE_PATH_OVERLAP_MS);
+	}
 
-        this.links.clear();
+	public stop(
+	): void {
+		for (const link of this.links.values()) {
+			link.socket?.end();
+		}
 
-        if (this.listener) {
-            this.listener.stop(true);
-            this.listener = undefined;
-            fs.rmSync(this.socketPath(this.processAddress), { force: true });
-        }
-    }
+		this.links.clear();
 
-    // ****************************************************************************
-    // *** Internal Helpers
-    // ****************************************************************************
+		if (this.listener) {
+			this.listener.stop(true);
+			this.listener = undefined;
+			fs.rmSync(this.socketPath(this.processAddress), { force: true });
+		}
+	}
 
-    private listen(
-        socketDir: string,
-    ): void {
-        const socketPath: string = this.socketPath(this.processAddress);
+	// ****************************************************************************
+	// *** Internal Helpers
+	// ****************************************************************************
 
-        try {
-            // Frames on these sockets are trusted like the mesh itself (ADR-0004): keep the directory private.
-            fs.mkdirSync(socketDir, { recursive: true, mode: 0o700 });
+	private listen(
+		socketDir: string,
+	): void {
+		const socketPath: string = this.socketPath(this.processAddress);
 
-            if (socketDir === DEFAULT_MACHINE_SOCKET_DIR) {
-                // Anyone can create this path in the shared temp directory first. Refuse one we do not own alone.
-                const stat: fs.Stats = fs.lstatSync(socketDir);
+		try {
+			// Frames on these sockets are trusted like the mesh itself (ADR-0004): keep the directory private.
+			fs.mkdirSync(socketDir, { recursive: true, mode: 0o700 });
 
-                if (!stat.isDirectory() || (stat.uid !== process.getuid?.()) || ((stat.mode & 0o077) !== 0)) {
-                    throw new Error('the directory is not private to this user');
-                }
-            }
+			if (socketDir === DEFAULT_MACHINE_SOCKET_DIR) {
+				// Anyone can create this path in the shared temp directory first. Refuse one we do not own alone.
+				const stat: fs.Stats = fs.lstatSync(socketDir);
 
-            // A socket file left by a dead Process with the same address blocks the bind.
-            fs.rmSync(socketPath, { force: true });
+				if (!stat.isDirectory() || (stat.uid !== process.getuid?.()) || ((stat.mode & 0o077) !== 0)) {
+					throw new Error('the directory is not private to this user');
+				}
+			}
 
-            this.listener = Bun.listen<FrameDecoder>({
-                unix: socketPath,
-                socket: {
-                    open: (socket) => {
-                        socket.data = new FrameDecoder();
-                    },
-                    data: (socket, data: Buffer) => {
-                        for (const frame of socket.data.push(data)) {
-                            this.onFrame(frame);
-                        }
-                    },
-                    error: (_socket, error: Error) => {
-                        PicoLogger.warn(`Machine path inbound link error: ${error.message}`, 'machine-path');
-                    },
-                },
-            });
+			// A socket file left by a dead Process with the same address blocks the bind.
+			fs.rmSync(socketPath, { force: true });
 
-            PicoLogger.log(`🔌 Machine path listening on '${socketPath}'`, 'machine-path');
-        } catch (error) {
-            // The machine path is an upgrade, never a requirement: all same-Machine traffic rides Redis.
-            PicoLogger.warn(`Machine path disabled, cannot listen on '${socketPath}': ${error instanceof Error ? error.message : String(error)}`, 'machine-path');
-        }
-    }
+			this.listener = Bun.listen<FrameDecoder>({
+				unix: socketPath,
+				socket: {
+					open: (socket) => {
+						socket.data = new FrameDecoder();
+					},
+					data: (socket, data: Buffer) => {
+						for (const frame of socket.data.push(data)) {
+							this.onFrame(frame);
+						}
+					},
+					error: (_socket, error: Error) => {
+						PicoLogger.warn(`Machine path inbound link error: ${error.message}`, 'machine-path');
+					},
+				},
+			});
 
-    private connect(
-        peer: TProcessAddress,
-        link: ILink,
-    ): void {
-        if (link.connecting || ((Date.now() - link.failedAt) < RETRY_AFTER_FAILURE_MS)) {
-            return;
-        }
+			PicoLogger.log(`🔌 Machine path listening on '${socketPath}'`, 'machine-path');
+		} catch (error) {
+			// The machine path is an upgrade, never a requirement: all same-Machine traffic rides Redis.
+			PicoLogger.warn(`Machine path disabled, cannot listen on '${socketPath}': ${error instanceof Error ? error.message : String(error)}`, 'machine-path');
+		}
+	}
 
-        link.connecting = true;
+	private connect(
+		peer: TProcessAddress,
+		link: ILink,
+	): void {
+		if (link.connecting || ((Date.now() - link.failedAt) < RETRY_AFTER_FAILURE_MS)) {
+			return;
+		}
 
-        Bun.connect({
-            unix: this.socketPath(peer),
-            socket: {
-                data: () => undefined, // Outgoing links only send
-                drain: () => this.flush(peer, link),
-                close: () => this.drop(peer, link),
-                error: () => this.drop(peer, link),
-            },
-        })
-            .then((socket: Bun.Socket<undefined>) => {
-                link.connecting = false;
-                link.socket = socket;
-                link.connectedAt = Date.now();
-                PicoLogger.log(`🔌 Machine path link up to '${peer}'`, 'machine-path');
-            })
-            .catch(() => {
-                // A crashed peer stays in membership caches and is retried every
-                // RETRY_AFTER_FAILURE_MS; drop it on a process-registry event if that gets noisy.
-                link.connecting = false;
-                link.failedAt = Date.now();
-            });
-    }
+		link.connecting = true;
 
-    private queue(
-        peer: TProcessAddress,
-        link: ILink,
-        bytes: Buffer,
-    ): boolean {
-        if ((link.pendingBytes + bytes.length) > MAX_PENDING_BYTES) {
-            PicoLogger.warn(`Machine path link to '${peer}' is backed up, using Redis`, 'machine-path');
-            this.drop(peer, link);
+		Bun.connect({
+			unix: this.socketPath(peer),
+			socket: {
+				data: () => undefined, // Outgoing links only send
+				drain: () => this.flush(peer, link),
+				close: () => this.drop(peer, link),
+				error: () => this.drop(peer, link),
+			},
+		})
+			.then((socket: Bun.Socket<undefined>) => {
+				link.connecting = false;
+				link.socket = socket;
+				link.connectedAt = Date.now();
+				PicoLogger.log(`🔌 Machine path link up to '${peer}'`, 'machine-path');
+			})
+			.catch(() => {
+				// A crashed peer stays in membership caches and is retried every
+				// RETRY_AFTER_FAILURE_MS; drop it on a process-registry event if that gets noisy.
+				link.connecting = false;
+				link.failedAt = Date.now();
+			});
+	}
 
-            return false;
-        }
+	private queue(
+		peer: TProcessAddress,
+		link: ILink,
+		bytes: Buffer,
+	): boolean {
+		if ((link.pendingBytes + bytes.length) > MAX_PENDING_BYTES) {
+			PicoLogger.warn(`Machine path link to '${peer}' is backed up, using Redis`, 'machine-path');
+			this.drop(peer, link);
 
-        link.pending.push(bytes);
-        link.pendingBytes += bytes.length;
+			return false;
+		}
 
-        return true;
-    }
+		link.pending.push(bytes);
+		link.pendingBytes += bytes.length;
 
-    private flush(
-        peer: TProcessAddress,
-        link: ILink,
-    ): void {
-        while (link.socket && (link.pending.length > 0)) {
-            const bytes: Buffer = link.pending[0];
-            const written: number = link.socket.write(bytes);
+		return true;
+	}
 
-            if (written < 0) {
-                this.drop(peer, link);
+	private flush(
+		peer: TProcessAddress,
+		link: ILink,
+	): void {
+		while (link.socket && (link.pending.length > 0)) {
+			const bytes: Buffer = link.pending[0];
+			const written: number = link.socket.write(bytes);
 
-                return;
-            }
+			if (written < 0) {
+				this.drop(peer, link);
 
-            link.pendingBytes -= written;
+				return;
+			}
 
-            if (written < bytes.length) {
-                link.pending[0] = bytes.subarray(written);
+			link.pendingBytes -= written;
 
-                return;
-            }
+			if (written < bytes.length) {
+				link.pending[0] = bytes.subarray(written);
 
-            link.pending.shift();
-        }
-    }
+				return;
+			}
 
-    private drop(
-        peer: TProcessAddress,
-        link: ILink,
-    ): void {
-        // Frames still queued on a dead link are lost (at-most-once, ADR-0001).
-        if (link.socket) {
-            PicoLogger.log(`🔌 Machine path link down to '${peer}'`, 'machine-path');
-        }
+			link.pending.shift();
+		}
+	}
 
-        link.socket?.end();
-        link.socket = undefined;
-        link.failedAt = Date.now();
-        link.pending = [];
-        link.pendingBytes = 0;
-    }
+	private drop(
+		peer: TProcessAddress,
+		link: ILink,
+	): void {
+		// Frames still queued on a dead link are lost (at-most-once, ADR-0001).
+		if (link.socket) {
+			PicoLogger.log(`🔌 Machine path link down to '${peer}'`, 'machine-path');
+		}
 
-    private readLink(
-        peer: TProcessAddress,
-    ): ILink {
-        let link: ILink | undefined = this.links.get(peer);
+		link.socket?.end();
+		link.socket = undefined;
+		link.failedAt = Date.now();
+		link.pending = [];
+		link.pendingBytes = 0;
+	}
 
-        if (!link) {
-            link = {
-                connecting: false,
-                connectedAt: 0,
-                failedAt: 0,
-                pending: [],
-                pendingBytes: 0,
-            };
-            this.links.set(peer, link);
-        }
+	private readLink(
+		peer: TProcessAddress,
+	): ILink {
+		let link: ILink | undefined = this.links.get(peer);
 
-        return link;
-    }
+		if (!link) {
+			link = {
+				connecting: false,
+				connectedAt: 0,
+				failedAt: 0,
+				pending: [],
+				pendingBytes: 0,
+			};
+			this.links.set(peer, link);
+		}
 
-    private socketPath(
-        processAddress: TProcessAddress,
-    ): string {
-        return path.join(this.socketDir, `${processAddress.replaceAll('/', '-')}.sock`);
-    }
+		return link;
+	}
+
+	private socketPath(
+		processAddress: TProcessAddress,
+	): string {
+		return path.join(this.socketDir, `${processAddress.replaceAll('/', '-')}.sock`);
+	}
+
 }

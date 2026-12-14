@@ -16,40 +16,40 @@ const redisConnection_: RedisConnection = getMeshRedisConnection();
 
 // * Repositories
 export const networkRepository: NetworkRepository = new NetworkRepository(
-    getPortalPgRepository(),
+	getPortalPgRepository(),
 );
 
 // * Services
 const networkChannelRedisService: NetworkChannelService = new NetworkChannelService(
-    redisConnection_,
+	redisConnection_,
 );
 
 const networkAgentService: NetworkAgentRedisService = new NetworkAgentRedisService(
-    redisConnection_,
+	redisConnection_,
 );
 
 const networkAuthorityService: NetworkAuthorityRedisService = new NetworkAuthorityRedisService(
-    redisConnection_,
+	redisConnection_,
 );
 
 export const networkService: NetworkService = new NetworkService(
-    networkAgentService,
-    networkChannelRedisService,
-    networkAuthorityService,
+	networkAgentService,
+	networkChannelRedisService,
+	networkAuthorityService,
 );
 
 export const broadcastLimitsService: BroadcastLimitsService = new BroadcastLimitsService(
-    networkRepository,
-    new BroadcastUsageRedisService((await getMeshBunRedisConnection()).client),
+	networkRepository,
+	new BroadcastUsageRedisService((await getMeshBunRedisConnection()).client),
 );
 
 export const networkDecorator = new Elysia()
-    .decorate('serviceProviders', {
-        networkRepository,
-        broadcastLimitsService,
-        networkService,
-        networkTokenService: getNetworkTokenServiceInstance(),
-        networkAgentService,
-        networkAuthorityService,
-    })
-    ;
+	.decorate('serviceProviders', {
+		networkRepository,
+		broadcastLimitsService,
+		networkService,
+		networkTokenService: getNetworkTokenServiceInstance(),
+		networkAgentService,
+		networkAuthorityService,
+	})
+	;
