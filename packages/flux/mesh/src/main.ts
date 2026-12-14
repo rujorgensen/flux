@@ -19,11 +19,16 @@ import {
     UNSUBSCRIBE_NETWORK_CHANNEL_NAME,
     UNSUBSCRIBED_NETWORK_CHANNEL_NAME,
     AUTHORITY_DISCONNECT_AGENT,
+    AUTHORITY_AGENT_SUBSCRIBE,
+    AUTHORITY_ON_AGENT_CONNECTED,
+    AUTHORITY_ON_AGENT_DISCONNECTED,
+    AUTHORITY_REVOKE_CHANNEL,
+    CHANNEL_REVOKED,
     HEARTBEAT_PING,
     HEARTBEAT_PONG,
     TNetworkId_S,
     VALIDATION_ERROR_NO_NETWORK_AUTHORITY_SOCKET_PACKAGE,
-    isClientId,
+    isAddress,
     BROADCAST_CREATE,
     BROADCAST_DELETE,
     BROADCAST_JOIN,
@@ -91,6 +96,11 @@ PicoLogger.configure({
 });
 
 const clientMap: Map<TClientId, TConnectedClientSocket> = new Map();
+
+/** Where the Mesh tells an Authority about its network's Agents (#555). */
+const agentEventsChannel = (
+    networkId: TNetworkId_S,
+): TGlobalChannel => `~/networks/${networkId}/agent-events` as TGlobalChannel;
 const processId: TProcessId = readProcessId();
 const machineAddress: TMachineAddress = readMachineAddress();
 const processAddress: TProcessAddress = readProcessAddress();
@@ -217,6 +227,11 @@ export class FluxMeshServer {
         const globalRPCClient: GlobalRPCClient<
             'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess'
         > = new GlobalRPCClient(outgoingMessageRouter, processMessageRouter);
+
+        // An arrow: the socket handlers below are methods with their own `this`.
+        const publishAgentEvent = (networkId: TNetworkId_S, message: string): void => void this.globalChannelPubsub
+            .publish(agentEventsChannel(networkId), message)
+            .catch((error: unknown) => PicoLogger.error(`Could not publish an Agent event: ${String(error)}`, 'agent-events'));
 
         this.bunServer = Bun.serve({
             port,
@@ -377,6 +392,9 @@ export class FluxMeshServer {
                                     _ws.data.machineUID,
                                 );
 
+                            // The claim is what the Authority returned: it can map its session to this address (#555).
+                            publishAgentEvent(_ws.data.networkId, `${AUTHORITY_ON_AGENT_CONNECTED}:${JSON.stringify({ address: _ws.data.address, claim: _ws.data.claim })}`);
+
                             _ws.data.rtcClient = new WebRTCClient(
                                 processAddress,
                                 _ws.send.bind(_ws),
@@ -464,12 +482,55 @@ export class FluxMeshServer {
 
                             const agentAddress: TAddress = message_.substring(message_.indexOf(':') + 1) as TAddress;
 
-                            if (!isClientId(agentAddress)) {
-                                ws.send(`${ERROR}:Invalid agent ID`);
+                            if (!isAddress(agentAddress)) {
+                                ws.send(`${ERROR}:Invalid agent address`);
                                 return;
                             }
 
-                            this.agentManager.kick(agentAddress);
+                            // Only an Agent of the Authority's own network.
+                            this.agentManager.kick(agentAddress, ws.data.networkId);
+
+                            return;
+                        }
+
+                        case AUTHORITY_REVOKE_CHANNEL: {
+                            if (!ws.data.isAuthority) {
+                                ws.close(4000, 'Bad behavior');
+                                return;
+                            }
+
+                            // arc:{address}:{channelName}
+                            const rest: string = message_.substring(message_.indexOf(':') + 1);
+                            const agentAddress: TAddress = rest.substring(0, rest.indexOf(':')) as TAddress;
+                            const channelNameString: string = rest.substring(rest.indexOf(':') + 1);
+
+                            try {
+                                validateChannelNameOrThrow(channelNameString);
+                            } catch {
+                                ws.send(`${ERROR}:Invalid channel name`);
+                                return;
+                            }
+
+                            if (!isAddress(agentAddress)) {
+                                ws.send(`${ERROR}:Invalid agent address`);
+                                return;
+                            }
+
+                            this.agentManager.revokeChannel(agentAddress, ws.data.networkId, channelNameString as TChannelName);
+
+                            return;
+                        }
+
+                        case AUTHORITY_AGENT_SUBSCRIBE: {
+                            if (!ws.data.isAuthority) {
+                                ws.close(4000, 'Bad behavior');
+                                return;
+                            }
+
+                            const channel: TGlobalChannel = agentEventsChannel(ws.data.networkId);
+
+                            ws.subscribe(channel);
+                            void this.globalChannelPubsub.listen(channel);
 
                             return;
                         }
@@ -658,16 +719,7 @@ export class FluxMeshServer {
                             }
 
                             try {
-                                ws.unsubscribe(`networks/${ws.data.networkId}/channels/${channelName}`);
-                                await this.channelManager
-                                    .leaveNetworkChannel(
-                                        ws.data.networkId,
-                                        channelName,
-                                        ws.data.address,
-                                    );
-
-                                ws.data.channelNames.delete(channelName);
-                                this.channelDelivery.removeLocalMember(ws.data.networkId, channelName);
+                                await this.leaveChannel(ws, channelName);
                                 ws.send(`${UNSUBSCRIBED_NETWORK_CHANNEL_NAME}:${channelName}`);
                                 console.log(`🚪 Client left channel name '${channelName}'`);
 
@@ -798,11 +850,23 @@ export class FluxMeshServer {
             networkAgentRedisCache,
             this.redisConnection,
             this.channelManager,
+            (networkId: TNetworkId_S, address: TAddress): void => publishAgentEvent(networkId, `${AUTHORITY_ON_AGENT_DISCONNECTED}:${address}`),
         );
         this.agentManager = new AgentManager(
             this.redisConnection,
             clientMap,
             this.networkAgentService,
+            async (clientId: TClientId, networkId: TNetworkId_S, channelName: TChannelName): Promise<void> => {
+                const agent: TConnectedClientSocket | undefined = clientMap.get(clientId);
+
+                // Only an Agent of the Authority's network, and only a channel it joined.
+                if (!agent || agent.data.isAuthority || (agent.data.networkId !== networkId) || !agent.data.channelNames.has(channelName)) {
+                    return;
+                }
+
+                await this.leaveChannel(agent, channelName);
+                agent.send(`${CHANNEL_REVOKED}:${channelName}`);
+            },
         );
         this.authorityManager = new AuthorityManager(
             this.redisConnection,
@@ -853,6 +917,23 @@ export class FluxMeshServer {
                 }
             });
         }, 50));
+    }
+
+    /** The socket leaves the channel, here and in Redis. */
+    private async leaveChannel(
+        ws: TConnectedClientSocket,
+        channelName: TChannelName,
+    ): Promise<void> {
+        ws.unsubscribe(`networks/${ws.data.networkId}/channels/${channelName}`);
+        await this.channelManager
+            .leaveNetworkChannel(
+                ws.data.networkId,
+                channelName,
+                ws.data.address,
+            );
+
+        ws.data.channelNames.delete(channelName);
+        this.channelDelivery.removeLocalMember(ws.data.networkId, channelName);
     }
 
     public onReady(

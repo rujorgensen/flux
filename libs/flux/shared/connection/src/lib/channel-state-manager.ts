@@ -105,6 +105,19 @@ export class ChannelStateManager {
     }
 
     /**
+     * The Authority removed this Agent from the channel (#555): forget it, so a
+     * reconnect does not join it again, and tell the handle.
+     */
+    public revoke(
+        channelName: TChannelName,
+    ): void {
+        const joined = this.joinedChannels.get(channelName);
+
+        this.joinedChannels.delete(channelName);
+        joined?.channel.revoke();
+    }
+
+    /**
      * Leave a channel.
      */
     public async leaveChannel(

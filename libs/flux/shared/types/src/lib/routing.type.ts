@@ -1,4 +1,4 @@
-import type { TClientId } from './client-id.type';
+import { type TClientId, isClientId } from './client-id.type';
 
 export type TProcessId = number & { __brand: 'TProcessAddress'; };
 export type TMachineAddress = string & { __brand: 'TMachineAddress'; };
@@ -39,6 +39,23 @@ export const splitAddressOrThrow = (
         Number.parseInt(process, 10) as TProcessId,
         client as TClientId,
     ];
+};
+
+/**
+ * A full Agent address: `{machine}/{process}/{clientId}`.
+ */
+export const isAddress = (
+    address: unknown,
+): address is TAddress => {
+    if (typeof address !== 'string') {
+        return false;
+    }
+
+    try {
+        return isClientId(splitAddressOrThrow(address as TAddress)[2]);
+    } catch {
+        return false;
+    }
 };
 
 /**

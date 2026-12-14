@@ -23,6 +23,19 @@ export const AUTHORITY_ON_EMPTY_CHANNEL = 'aec';
 export const AUTHORITY_CHANNEL_SUBSCRIBE = 'acs';
 export const AUTHORITY_DISCONNECT_AGENT = 'ada';
 
+// * Agent sessions (#555). The Authority asks for the events once per socket:
+//   aas                              Authority → Mesh
+//   aac:{"address":…,"claim":…}      Mesh → Authority: an Agent of the network connected
+//   aad:{address}                    Mesh → Authority: an Agent of the network is gone
+// and removes one Agent from one channel:
+//   arc:{address}:{channelName}      Authority → Mesh
+//   nc-revoked:{channelName}         Mesh → that Agent
+export const AUTHORITY_AGENT_SUBSCRIBE = 'aas';
+export const AUTHORITY_ON_AGENT_CONNECTED = 'aac';
+export const AUTHORITY_ON_AGENT_DISCONNECTED = 'aad';
+export const AUTHORITY_REVOKE_CHANNEL = 'arc';
+export const CHANNEL_REVOKED = 'nc-revoked';
+
 // * Broadcast (ADR-0006)
 // Authority → Mesh: create and delete. Agent → Mesh: join and leave.
 export const BROADCAST_CREATE = 'b-create';
@@ -48,8 +61,10 @@ export const ERROR = 'e';
 // Allowed message types on the ws interface
 export type TFluxWebSocketClientMessage =
     | typeof AUTHORITY_CHANNEL_SUBSCRIBE
+    | typeof AUTHORITY_AGENT_SUBSCRIBE
     | typeof HEARTBEAT_PING
     | `${typeof AUTHORITY_DISCONNECT_AGENT}:${string}`
+    | `${typeof AUTHORITY_REVOKE_CHANNEL}:${string}:${TChannelName}`
     | `${typeof BROADCAST_CREATE | typeof BROADCAST_DELETE | typeof BROADCAST_JOIN | typeof BROADCAST_LEAVE}:${TBroadcastName}`
     | `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
     | `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`
