@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
-    type Observable,
-    map,
+	type Observable,
+	map,
 } from 'rxjs';
 import { UserService } from '$lib/app/_services/auth/user.service';
 import { NetworksService } from '../../_services/networks.service';
@@ -11,132 +11,137 @@ import { FormsModule } from '@angular/forms';
 import type { INetwork_S } from '@flux/shared/features/networks';
 
 interface UserSession {
-    id?: string;
-    name?: string;
-    email?: string;
-    image?: string;
+	id?: string;
+	name?: string;
+	email?: string;
+	image?: string;
 }
 
 export interface IOrgMember {
-    userId: string;
-    primaryRole: string;
+	userId: string;
+	primaryRole: string;
 }
 
 const ROLE_PRIORITY: Record<string, number> = { owner: 3, admin: 2, member: 1 };
 
 function getRolePriority(
-    role: string,
+	role: string,
 ): number {
-    return ROLE_PRIORITY[role] ?? 0;
+	return ROLE_PRIORITY[role] ?? 0;
 }
 
 // TODO: replace with real org name from backend once org entity is available
 export const ORG_NAME = 'Acme Labs';
 
 @Component({
-    selector: 'app-team-settings',
-    imports: [
-        FormsModule,
-        CommonModule,
-        UserNamePipe,
-    ],
-    templateUrl: './team-settings.component.html',
-    changeDetection: ChangeDetectionStrategy.OnPush,
+	selector: 'app-team-settings',
+	imports: [
+		FormsModule,
+		CommonModule,
+		UserNamePipe,
+	],
+	templateUrl: './team-settings.component.html',
+	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TeamSettingsPageComponent implements OnInit {
-    protected readonly ORG_NAME = ORG_NAME;
-    protected readonly userSession = signal<UserSession | null>(null);
-    private readonly networks$: Observable<INetwork_S[]>;
-    protected readonly orgMembers$: Observable<IOrgMember[]>;
 
-    /**
-     * Map of known userId → IUserInfo, seeded from the current session.
-     * Grows as more user data becomes available (e.g., from a future users API).
-     */
-    protected readonly userInfoMap = signal<Record<string, IUserInfo>>({});
+	protected readonly ORG_NAME = ORG_NAME;
+	protected readonly userSession = signal<UserSession | null>(null);
+	private readonly networks$: Observable<INetwork_S[]>;
+	protected readonly orgMembers$: Observable<IOrgMember[]>;
 
-    protected readonly showInviteModal = signal<boolean>(false);
-    protected readonly inviteEmail = signal<string>('');
-    protected readonly addByEmailInput = signal<string>('');
+	/**
+	 * Map of known userId → IUserInfo, seeded from the current session.
+	 * Grows as more user data becomes available (e.g., from a future users API).
+	 */
+	protected readonly userInfoMap = signal<Record<string, IUserInfo>>({});
 
-    constructor(
-        private readonly networksService: NetworksService,
-        private readonly _userService: UserService,
-    ) {
-        this.networks$ = this.networksService.networks$;
-        this.orgMembers$ = this.networks$.pipe(
-            map((networks) => {
-                const memberMap = new Map<string, IOrgMember>();
-                for (const network of networks) {
-                    for (const user of network.users) {
-                        if (!memberMap.has(user.userId)) {
-                            memberMap.set(user.userId, {
-                                userId: user.userId,
-                                primaryRole: user.role,
-                            });
-                        }
-                        const entry = memberMap.get(user.userId)!;
-                        if (getRolePriority(user.role) > getRolePriority(entry.primaryRole)) {
-                            entry.primaryRole = user.role;
-                        }
-                    }
-                }
-                return Array.from(memberMap.values());
-            }),
-        );
-    }
+	protected readonly showInviteModal = signal<boolean>(false);
+	protected readonly inviteEmail = signal<string>('');
+	protected readonly addByEmailInput = signal<string>('');
 
-    async ngOnInit(
-    ) {
-        const session = await this._userService.authClient.getSession();
-        if (session.data) {
-            const user = session.data.user as UserSession;
-            this.userSession.set(user);
-            if (user.id) {
-                this.userInfoMap.set({
-                    [user.id]: {
-                        id: user.id,
-                        name: user.name,
-                        email: user.email,
-                    },
-                });
-            }
-        }
-    }
+	constructor(
+		private readonly networksService: NetworksService,
+		private readonly _userService: UserService,
+	) {
+		this.networks$ = this.networksService.networks$;
+		this.orgMembers$ = this.networks$.pipe(
+			map((networks) => {
+				const memberMap = new Map<string, IOrgMember>();
+				for (const network of networks) {
+					for (const user of network.users) {
+						if (!memberMap.has(user.userId)) {
+							memberMap.set(user.userId, {
+								userId: user.userId,
+								primaryRole: user.role,
+							});
+						}
+						const entry = memberMap.get(user.userId)!;
+						if (getRolePriority(user.role) > getRolePriority(entry.primaryRole)) {
+							entry.primaryRole = user.role;
+						}
+					}
+				}
+				return Array.from(memberMap.values());
+			}),
+		);
+	}
 
-    protected isOrgAdmin(
-        members: IOrgMember[],
-    ): boolean {
-        const userId = this.userSession()?.id;
-        if (!userId) return false;
-        const me = members.find((m) => m.userId === userId);
-        return me?.primaryRole === 'owner' || me?.primaryRole === 'admin';
-    }
+	async ngOnInit(
+	) {
+		const session = await this._userService.authClient.getSession();
+		if (session.data) {
+			const user = session.data.user as UserSession;
+			this.userSession.set(user);
+			if (user.id) {
+				this.userInfoMap.set({
+					[user.id]: {
+						id: user.id,
+						name: user.name,
+						email: user.email,
+					},
+				});
+			}
+		}
+	}
 
-    protected getRoleBadgeClass(
-        role: string,
-    ): string {
-        switch (role) {
-            case 'owner': return 'badge badge-primary';
-            case 'admin': return 'badge badge-secondary';
-            default: return 'badge badge-ghost';
-        }
-    }
+	protected isOrgAdmin(
+		members: IOrgMember[],
+	): boolean {
+		const userId = this.userSession()?.id;
+		if (!userId) return false;
+		const me = members.find((m) => m.userId === userId);
+		return (me?.primaryRole === 'owner') || (me?.primaryRole === 'admin');
+	}
 
-    protected openInviteModal(
-    ): void {
-        this.inviteEmail.set('');
-        this.showInviteModal.set(true);
-    }
+	protected getRoleBadgeClass(
+		role: string,
+	): string {
+		switch (role) {
+			case 'owner':
+				return 'badge badge-primary';
+			case 'admin':
+				return 'badge badge-secondary';
+			default:
+				return 'badge badge-ghost';
+		}
+	}
 
-    protected closeInviteModal(
-    ): void {
-        this.showInviteModal.set(false);
-    }
+	protected openInviteModal(
+	): void {
+		this.inviteEmail.set('');
+		this.showInviteModal.set(true);
+	}
 
-    protected onInviteEmailChange(
-        value: string,
-    ): void {
-        this.inviteEmail.set(value);
-    }
+	protected closeInviteModal(
+	): void {
+		this.showInviteModal.set(false);
+	}
+
+	protected onInviteEmailChange(
+		value: string,
+	): void {
+		this.inviteEmail.set(value);
+	}
+
 }

@@ -32,15 +32,15 @@ import type { TTrack, TVideoTrack } from './frame';
 export type TTrackCodecs = Partial<Record<TTrack, string>>;
 
 export type TRelayMessage =
-    | { readonly type: 'tracks'; readonly tracks: TTrackCodecs; }
-    | { readonly type: 'video-track'; readonly track: TVideoTrack; }
-    | { readonly type: 'ticket'; readonly ticket: string; }
-    | { readonly type: 'rtc-offer' | 'rtc-answer'; readonly sdp: string; }
-    | { readonly type: 'rtc-unavailable' | 'rtc-closed'; }
-    | { readonly type: 'lan-offer'; readonly sdp: string; readonly track: TVideoTrack; readonly from?: string; }
-    | { readonly type: 'lan-answer'; readonly sdp: string; readonly to: string; }
-    | { readonly type: 'relay-pause'; readonly paused: boolean; }
-    | { readonly type: 'lan-stats'; readonly receivers: readonly { readonly address: string; readonly kbps: number; }[]; };
+	{ readonly type: 'tracks'; readonly tracks: TTrackCodecs; }
+	| { readonly type: 'video-track'; readonly track: TVideoTrack; }
+	| { readonly type: 'ticket'; readonly ticket: string; }
+	| { readonly type: 'rtc-offer' | 'rtc-answer'; readonly sdp: string; }
+	| { readonly type: 'rtc-unavailable' | 'rtc-closed'; }
+	| { readonly type: 'lan-offer'; readonly sdp: string; readonly track: TVideoTrack; readonly from?: string; }
+	| { readonly type: 'lan-answer'; readonly sdp: string; readonly to: string; }
+	| { readonly type: 'relay-pause'; readonly paused: boolean; }
+	| { readonly type: 'lan-stats'; readonly receivers: readonly { readonly address: string; readonly kbps: number; }[]; };
 
 // An offer with one data channel and a few dozen candidates is a few KiB.
 const MAX_SDP_LENGTH = 32 * 1024;
@@ -58,72 +58,74 @@ const isCodec = (value: unknown): value is string => (typeof value === 'string')
 
 /** Returns `undefined` for anything that is not a valid message: it comes from an untrusted client. */
 export const parseRelayMessage = (
-    text: string,
+	text: string,
 ): TRelayMessage | undefined => {
-    let message: unknown;
+	let message: unknown;
 
-    try {
-        message = JSON.parse(text);
-    } catch {
-        return undefined;
-    }
+	try {
+		message = JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 
-    if ((typeof message !== 'object') || (message === null)) {
-        return undefined;
-    }
+	if ((typeof message !== 'object') || (message === null)) {
+		return undefined;
+	}
 
-    const record: Record<string, unknown> = message as Record<string, unknown>;
+	const record: Record<string, unknown> = message as Record<string, unknown>;
 
-    if ((record['type'] === 'video-track') && ((record['track'] === 'main') || (record['track'] === 'sub'))) {
-        return { type: 'video-track', track: record['track'] };
-    }
+	if ((record['type'] === 'video-track') && ((record['track'] === 'main') || (record['track'] === 'sub'))) {
+		return { type: 'video-track', track: record['track'] };
+	}
 
-    // A JWT: base64url parts and dots.
-    if ((record['type'] === 'ticket') && (typeof record['ticket'] === 'string') && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(record['ticket']) && (record['ticket'].length <= 4_096)) {
-        return { type: 'ticket', ticket: record['ticket'] };
-    }
+	// A JWT: base64url parts and dots.
+	if ((record['type'] === 'ticket') && (typeof record['ticket'] === 'string') && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(record['ticket']) && (record['ticket'].length <= 4_096)) {
+		return { type: 'ticket', ticket: record['ticket'] };
+	}
 
-    if (((record['type'] === 'rtc-offer') || (record['type'] === 'rtc-answer')) && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH)) {
-        return { type: record['type'], sdp: record['sdp'] };
-    }
+	if (((record['type'] === 'rtc-offer') || (record['type'] === 'rtc-answer')) && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH)) {
+		return { type: record['type'], sdp: record['sdp'] };
+	}
 
-    if ((record['type'] === 'rtc-unavailable') || (record['type'] === 'rtc-closed')) {
-        return { type: record['type'] };
-    }
+	if ((record['type'] === 'rtc-unavailable') || (record['type'] === 'rtc-closed')) {
+		return { type: record['type'] };
+	}
 
-    if ((record['type'] === 'lan-offer') && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH)
-        && ((record['track'] === 'main') || (record['track'] === 'sub'))
-        && ((record['from'] === undefined) || isAddress(record['from']))) {
-        return { type: 'lan-offer', sdp: record['sdp'], track: record['track'], from: record['from'] };
-    }
+	if (
+		(record['type'] === 'lan-offer') && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH)
+		&& ((record['track'] === 'main') || (record['track'] === 'sub'))
+		&& ((record['from'] === undefined) || isAddress(record['from']))
+	) {
+		return { type: 'lan-offer', sdp: record['sdp'], track: record['track'], from: record['from'] };
+	}
 
-    if ((record['type'] === 'lan-answer') && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH) && isAddress(record['to'])) {
-        return { type: 'lan-answer', sdp: record['sdp'], to: record['to'] };
-    }
+	if ((record['type'] === 'lan-answer') && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH) && isAddress(record['to'])) {
+		return { type: 'lan-answer', sdp: record['sdp'], to: record['to'] };
+	}
 
-    if ((record['type'] === 'relay-pause') && (typeof record['paused'] === 'boolean')) {
-        return { type: 'relay-pause', paused: record['paused'] };
-    }
+	if ((record['type'] === 'relay-pause') && (typeof record['paused'] === 'boolean')) {
+		return { type: 'relay-pause', paused: record['paused'] };
+	}
 
-    if ((record['type'] === 'lan-stats') && Array.isArray(record['receivers']) && (record['receivers'].length <= MAX_LAN_RECEIVERS)) {
-        const receivers: unknown[] = record['receivers'];
+	if ((record['type'] === 'lan-stats') && Array.isArray(record['receivers']) && (record['receivers'].length <= MAX_LAN_RECEIVERS)) {
+		const receivers: unknown[] = record['receivers'];
 
-        if (receivers.every((r: unknown): boolean => (typeof r === 'object') && (r !== null) && isAddress((r as Record<string, unknown>)['address']) && Number.isFinite((r as Record<string, unknown>)['kbps']))) {
-            return { type: 'lan-stats', receivers: (receivers as { address: string; kbps: number; }[]).map((r) => ({ address: r.address, kbps: r.kbps })) };
-        }
+		if (receivers.every((r: unknown): boolean => (typeof r === 'object') && (r !== null) && isAddress((r as Record<string, unknown>)['address']) && Number.isFinite((r as Record<string, unknown>)['kbps']))) {
+			return { type: 'lan-stats', receivers: (receivers as { address: string; kbps: number; }[]).map((r) => ({ address: r.address, kbps: r.kbps })) };
+		}
 
-        return undefined;
-    }
+		return undefined;
+	}
 
-    if ((record['type'] === 'tracks') && (typeof record['tracks'] === 'object') && (record['tracks'] !== null)) {
-        const given: Record<string, unknown> = record['tracks'] as Record<string, unknown>;
+	if ((record['type'] === 'tracks') && (typeof record['tracks'] === 'object') && (record['tracks'] !== null)) {
+		const given: Record<string, unknown> = record['tracks'] as Record<string, unknown>;
 
-        if (Object.keys(given).some((key: string): boolean => !TRACKS.includes(key as TTrack) || !isCodec(given[key]))) {
-            return undefined;
-        }
+		if (Object.keys(given).some((key: string): boolean => !TRACKS.includes(key as TTrack) || !isCodec(given[key]))) {
+			return undefined;
+		}
 
-        return { type: 'tracks', tracks: given as TTrackCodecs };
-    }
+		return { type: 'tracks', tracks: given as TTrackCodecs };
+	}
 
-    return undefined;
+	return undefined;
 };

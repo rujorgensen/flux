@@ -3,67 +3,69 @@
  */
 
 import type {
-    FluxWebSocketConnection,
+	FluxWebSocketConnection,
 } from '@flux/shared/connection';
 import {
-    type TChannelName,
-    AUTHORITY_ON_CREATE_CHANNEL,
-    AUTHORITY_ON_EMPTY_CHANNEL,
+	type TChannelName,
+	AUTHORITY_ON_CREATE_CHANNEL,
+	AUTHORITY_ON_EMPTY_CHANNEL,
 } from '@flux/shared/types';
 import { EventEmitter } from '@flux/shared/utils';
 
 export class NetworkChannelEventEmitter<T extends {
-    createChannel: TChannelName,
-    emptyChannel: TChannelName,
+	createChannel: TChannelName;
+	emptyChannel: TChannelName;
 }> extends EventEmitter<T> {
-    private subscribedToCreates: boolean = false;
-    private subscribedToEmpties: boolean = false;
 
-    constructor(
-        private readonly _fluxWebSocketConnection: FluxWebSocketConnection,
-    ) {
-        super();
-    }
+	private subscribedToCreates: boolean = false;
+	private subscribedToEmpties: boolean = false;
 
-    /**
-     * Subscribes to channel creation and removal events on the network.
-     */
-    public override on<K extends keyof T>(
-        event: K,
-        listener: (payload: T[K]) => void,
-    ) {
-        if (!this.subscribedToCreates && !this.subscribedToEmpties) {
-            this._fluxWebSocketConnection.interceptPackageTypeMessages(
-                AUTHORITY_ON_CREATE_CHANNEL,
-                (
-                    message: string,
-                ): void => {
-                    this.emit('createChannel', message as TChannelName);
-                },
-            );
-            this._fluxWebSocketConnection.interceptPackageTypeMessages(
-                AUTHORITY_ON_EMPTY_CHANNEL,
-                (
-                    messsage: string,
-                ): void => {
-                    this.emit('emptyChannel', messsage as TChannelName);
-                },
-            );
-        }
+	constructor(
+		private readonly _fluxWebSocketConnection: FluxWebSocketConnection,
+	) {
+		super();
+	}
 
-        if (!this.subscribedToCreates && !this.subscribedToEmpties) {
-            this._fluxWebSocketConnection.subscribeToChannelChanges();
-        }
+	/**
+	 * Subscribes to channel creation and removal events on the network.
+	 */
+	public override on<K extends keyof T>(
+		event: K,
+		listener: (payload: T[K]) => void,
+	) {
+		if (!this.subscribedToCreates && !this.subscribedToEmpties) {
+			this._fluxWebSocketConnection.interceptPackageTypeMessages(
+				AUTHORITY_ON_CREATE_CHANNEL,
+				(
+					message: string,
+				): void => {
+					this.emit('createChannel', message as TChannelName);
+				},
+			);
+			this._fluxWebSocketConnection.interceptPackageTypeMessages(
+				AUTHORITY_ON_EMPTY_CHANNEL,
+				(
+					messsage: string,
+				): void => {
+					this.emit('emptyChannel', messsage as TChannelName);
+				},
+			);
+		}
 
-        if ((event === 'createChannel') && !this.subscribedToCreates) {
-            this.subscribedToCreates = true;
-        }
+		if (!this.subscribedToCreates && !this.subscribedToEmpties) {
+			this._fluxWebSocketConnection.subscribeToChannelChanges();
+		}
 
-        if ((event === 'emptyChannel') && !this.subscribedToEmpties) {
-            this.subscribedToEmpties = true;
-        }
+		if ((event === 'createChannel') && !this.subscribedToCreates) {
+			this.subscribedToCreates = true;
+		}
 
-        // Call the original on method
-        return super.on(event, listener);
-    }
+		if ((event === 'emptyChannel') && !this.subscribedToEmpties) {
+			this.subscribedToEmpties = true;
+		}
+
+		// Call the original on method
+		return super.on(event, listener);
+	}
+
 }

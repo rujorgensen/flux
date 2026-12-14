@@ -16,33 +16,33 @@ let warnedAboutFallback: boolean = false;
  */
 const readSecret = (
 ): string => {
-    const secret: string | undefined = process.env['FLUX_MESH_JWT_SECRET'];
+	const secret: string | undefined = process.env['FLUX_MESH_JWT_SECRET'];
 
-    if (secret) {
-        return secret;
-    }
+	if (secret) {
+		return secret;
+	}
 
-    if (!warnedAboutFallback) {
-        warnedAboutFallback = true;
-        PicoLogger.error('FLUX_MESH_JWT_SECRET is not set. Tickets use a public fallback secret, so anyone can sign one. Set it to a long random value, the same on every Mesh Process.', 'auth');
-    }
+	if (!warnedAboutFallback) {
+		warnedAboutFallback = true;
+		PicoLogger.error('FLUX_MESH_JWT_SECRET is not set. Tickets use a public fallback secret, so anyone can sign one. Set it to a long random value, the same on every Mesh Process.', 'auth');
+	}
 
-    return INSECURE_FALLBACK_SECRET;
+	return INSECURE_FALLBACK_SECRET;
 };
 
 export type TTokenPayload = {
-    networkId: TNetworkId_S;
-    claim?: string;
-    isAuthority?: boolean;
-    machineUID?: TFluxClientUID,
-    agentUID?: string;
+	networkId: TNetworkId_S;
+	claim?: string;
+	isAuthority?: boolean;
+	machineUID?: TFluxClientUID;
+	agentUID?: string;
 };
 
 export type TTokenPayloadJWT = string & { __brand: 'TokenPayloadJWT'; };
 
 /**
  * Generates JWT string from a token payload.
- * 
+ *
  * @param { TTokenPayload } payload - The token payload to sign
  * @param { StringValue | number } [expiresIn] - Token expiry as a jsonwebtoken
  *        timespan (e.g. '15m') or a number of seconds.
@@ -50,13 +50,13 @@ export type TTokenPayloadJWT = string & { __brand: 'TokenPayloadJWT'; };
  * @returns { string } The signed JWT string
  */
 export const generateToken = (
-    payload: TTokenPayload,
-    // The token only gates the WS upgrade; live sockets are not re-checked, so a
-    // short lifetime is safe. NB: a reconnect after expiry needs a freshly-minted
-    // token (client-side auto-renewal is not yet implemented).
-    expiresIn: StringValue | number = '15m',
+	payload: TTokenPayload,
+	// The token only gates the WS upgrade; live sockets are not re-checked, so a
+	// short lifetime is safe. NB: a reconnect after expiry needs a freshly-minted
+	// token (client-side auto-renewal is not yet implemented).
+	expiresIn: StringValue | number = '15m',
 ): string => {
-    return jwt.sign(payload, readSecret(), { expiresIn });
+	return jwt.sign(payload, readSecret(), { expiresIn });
 };
 
 /**
@@ -67,50 +67,49 @@ export const generateToken = (
  * payload and downstream channel logic keep receiving a string.
  */
 export const normalizeAuthorityClaimOrThrow = (
-    claim: unknown,
+	claim: unknown,
 ): string => {
-    if (typeof claim === 'string') {
-        return claim;
-    }
+	if (typeof claim === 'string') {
+		return claim;
+	}
 
-    if (!claim || (typeof claim !== 'object')) {
-        throw new Error('Network authority returned an invalid claim. Expected a string token or serializable object.');
-    }
+	if (!claim || (typeof claim !== 'object')) {
+		throw new Error('Network authority returned an invalid claim. Expected a string token or serializable object.');
+	}
 
-    try {
-        const normalizedClaim = JSON.stringify(claim);
-        if (!normalizedClaim) {
-            throw new Error('Network authority returned an invalid claim. Expected a string token or serializable object.');
-        }
-        return normalizedClaim;
-    } catch {
-        throw new Error('Network authority returned an invalid claim. The claim could not be serialized.');
-    }
-
+	try {
+		const normalizedClaim = JSON.stringify(claim);
+		if (!normalizedClaim) {
+			throw new Error('Network authority returned an invalid claim. Expected a string token or serializable object.');
+		}
+		return normalizedClaim;
+	} catch {
+		throw new Error('Network authority returned an invalid claim. The claim could not be serialized.');
+	}
 };
 
 /**
  * Verifies a JWT token and returns the payload or throws if invalid.
- * 
+ *
  * @param { unknown } token - The JWT token string to verify
- * 
+ *
  * @returns { TTokenPayload } The decoded token payload
  */
 export const verifyTokenOrThrow = (
-    token: unknown,
-    // callback?: VerifyCallback<JwtPayload | string>,
+	token: unknown,
+	// callback?: VerifyCallback<JwtPayload | string>,
 ): TTokenPayload => {
-    if (typeof token !== 'string') {
-        throw new Error('Token must be a string');
-    }
+	if (typeof token !== 'string') {
+		throw new Error('Token must be a string');
+	}
 
-    try {
-        const decoded = jwt.verify(token, readSecret());
+	try {
+		const decoded = jwt.verify(token, readSecret());
 
-        return decoded as TTokenPayload;
-    } catch (err) {
-        console.error('Invalid or expired token', (<any>err).message);
+		return decoded as TTokenPayload;
+	} catch (err) {
+		console.error('Invalid or expired token', (<any> err).message);
 
-        throw new Error('Invalid or expired token');
-    }
+		throw new Error('Invalid or expired token');
+	}
 };

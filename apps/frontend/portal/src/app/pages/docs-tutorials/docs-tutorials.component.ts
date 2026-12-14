@@ -1,29 +1,30 @@
 import {
-    ChangeDetectionStrategy,
-    Component,
-    signal,
+	ChangeDetectionStrategy,
+	Component,
+	signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { SyntaxHighlightPipe } from '$lib/app/_pipes/syntax-highlight.pipe';
 
 @Component({
-    selector: 'app-docs-tutorials',
-    imports: [
-        // * Modules
-        CommonModule,
-        RouterLink,
-        // * Pipes
-        SyntaxHighlightPipe,
-    ],
-    templateUrl: './docs-tutorials.component.html',
-    styleUrls: ['./docs-tutorials.component.css'],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+	selector: 'app-docs-tutorials',
+	imports: [
+		// * Modules
+		CommonModule,
+		RouterLink,
+		// * Pipes
+		SyntaxHighlightPipe,
+	],
+	templateUrl: './docs-tutorials.component.html',
+	styleUrls: ['./docs-tutorials.component.css'],
+	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DocsTutorialsPageComponent {
-    protected readonly copiedSnippet = signal<string | null>(null);
 
-    protected readonly chatMeshSnippet = `import { FluxMeshServer } from '@persistica/flux-mesh';
+	protected readonly copiedSnippet = signal<string | null>(null);
+
+	protected readonly chatMeshSnippet = `import { FluxMeshServer } from '@persistica/flux-mesh';
 
 const server = new FluxMeshServer();
 
@@ -31,7 +32,7 @@ server.onReady(() => {
     console.log('🚀 Chat mesh server is live');
 });`;
 
-    protected readonly chatAuthoritySnippet = `import { FluxAuthority } from '@persistica/flux-authority';
+	protected readonly chatAuthoritySnippet = `import { FluxAuthority } from '@persistica/flux-authority';
 import jwt from 'jsonwebtoken';
 
 const JWT_SECRET = process.env.JWT_SECRET!;
@@ -73,7 +74,7 @@ await authority.registerAuthority({
 
 console.log('✅ Chat authority ready');`;
 
-    protected readonly chatAgentSnippet = `import { FluxAgent } from '@persistica/flux-agent';
+	protected readonly chatAgentSnippet = `import { FluxAgent } from '@persistica/flux-agent';
 
 const NETWORK_ID = process.env.NETWORK_ID!;
 const NETWORK_CODE = process.env.NETWORK_CODE!;
@@ -103,7 +104,7 @@ generalChannel.publish({
     at: new Date().toISOString(),
 });`;
 
-    protected readonly cameraAuthoritySnippet = `import { FluxAuthority } from '@persistica/flux-authority';
+	protected readonly cameraAuthoritySnippet = `import { FluxAuthority } from '@persistica/flux-authority';
 
 const NETWORK_ID = process.env.NETWORK_ID!;
 const NETWORK_ACCESS_TOKEN = process.env.NETWORK_ACCESS_TOKEN!;
@@ -126,7 +127,7 @@ const connection = await authority.registerAuthority({
 // Creating a Broadcast that exists is not an error
 await connection.createBroadcast('barn-cam');`;
 
-    protected readonly cameraBridgeSnippet = `import { installPolyfill } from 'werift/polyfill';
+	protected readonly cameraBridgeSnippet = `import { installPolyfill } from 'werift/polyfill';
 import { FluxAgent } from '@persistica/flux-agent';
 import { startRtspBridge } from '@persistica/flux-rtsp';
 
@@ -144,7 +145,7 @@ startRtspBridge({
     sub: 'rtsp://user:pass@192.168.1.20:554/stream2',
 });`;
 
-    protected readonly cameraViewerSnippet = `import { FluxAgent } from '@persistica/flux-agent';
+	protected readonly cameraViewerSnippet = `import { FluxAgent } from '@persistica/flux-agent';
 
 const canvas = document.querySelector('canvas')!;
 const context = canvas.getContext('2d')!;
@@ -196,16 +197,17 @@ broadcast.on('state', (state) => console.log('The camera is', state));
 // 'lan' when this browser is on the camera's network
 broadcast.on('path', (path) => console.log('Video path:', path));`;
 
-    protected copyToClipboard(
-        snippetId: string,
-        text: string,
-    ): void {
-        void navigator
-            .clipboard
-            .writeText(text)
-            .then(() => {
-                this.copiedSnippet.set(snippetId);
-                setTimeout(() => this.copiedSnippet.set(null), 2000);
-            });
-    }
+	protected copyToClipboard(
+		snippetId: string,
+		text: string,
+	): void {
+		void navigator
+			.clipboard
+			.writeText(text)
+			.then(() => {
+				this.copiedSnippet.set(snippetId);
+				setTimeout(() => this.copiedSnippet.set(null), 2000);
+			});
+	}
+
 }

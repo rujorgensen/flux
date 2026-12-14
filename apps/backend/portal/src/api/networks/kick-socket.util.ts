@@ -12,15 +12,15 @@ import type { TAddress } from '@flux/shared/types';
  * @returns { Promise<void> }
  */
 export const kickSocket = async (
-    type: 'agent' | 'authority',
-    address: TAddress,
+	type: 'agent' | 'authority',
+	address: TAddress,
 ): Promise<void> => {
-    const connection = getMeshRedisConnection();
-    const manager = new GlobalClientManager(connection);
+	const connection = getMeshRedisConnection();
+	const manager = new GlobalClientManager(connection);
 
-    await manager
-        .kickClient(
-            type,
-            address,
-        );
+	await manager
+		.kickClient(
+			type,
+			address,
+		);
 };

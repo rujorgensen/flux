@@ -5,11 +5,11 @@ import { $ } from 'bun';
 const clearAndBuild = async (
 
 ) => {
-    // Clear dist folder
-    await $`rm -rf ./apps/flux/agent/src/demo/dist`;
+	// Clear dist folder
+	await $`rm -rf ./apps/flux/agent/src/demo/dist`;
 
-    // Rebuild
-    await build();
+	// Rebuild
+	await build();
 };
 
 // type TWebsocketData = {};
@@ -23,117 +23,119 @@ const clients: Set<ReadableStreamDirectController> = new Set();
  * Watch files for changes, and rebuild and reload server
  */
 const watcher = watch(
-    path.join(import.meta.dir, '..'),
-    {
-        recursive: true,
-    },
-    async (event, filename) => {
-        console.log(`Detected ${event} in ${filename}`);
+	path.join(import.meta.dir, '..'),
+	{
+		recursive: true,
+	},
+	async (event, filename) => {
+		console.log(`Detected ${event} in ${filename}`);
 
-        if (!filename?.includes('dist')) {
+		if (!filename?.includes('dist')) {
 
+			//
+			//    await $`persistica --configuration=./demo/schema/todo.persistica`;
 
-            // 
-            //    await $`persistica --configuration=./demo/schema/todo.persistica`;
+			await clearAndBuild();
 
-            await clearAndBuild();
+			console.log('Reloading server...');
 
-            console.log('Reloading server...');
+			//             // Restart server
+			server?.reload(serverConf);
 
-            //             // Restart server
-            server?.reload(serverConf);
-
-            // Send reload signal to clients
-            console.log(`Refreshing ${clients.size} clients...`);
-            // oxlint-disable-next-line typescript/await-thenable
-            for await (const client of clients) {
-                console.log('Emitting to client');
-                await client.write('data:reload\n\n');
-                await client.flush();
-            }
-        }
-    });
-
+			// Send reload signal to clients
+			console.log(`Refreshing ${clients.size} clients...`);
+			// oxlint-disable-next-line typescript/await-thenable
+			for await (const client of clients) {
+				console.log('Emitting to client');
+				await client.write('data:reload\n\n');
+				await client.flush();
+			}
+		}
+	},
+);
 
 process.on('SIGINT', () => {
-    // close watcher when Ctrl-C is pressed
-    console.log('Closing watcher...');
-    watcher.close();
+	// close watcher when Ctrl-C is pressed
+	console.log('Closing watcher...');
+	watcher.close();
 
-    process.exit(0);
+	process.exit(0);
 });
 
 const build = async () => {
-    console.log('🔨 Rebuilding...');
+	console.log('🔨 Rebuilding...');
 
-    await Bun.build({
-        entrypoints: [
-            './apps/demo/src/client-a/index.html',
-        ],
-        sourcemap: 'inline',
-        outdir: './apps/demo/src/dist/client-a',
-        minify: false,
-    });
+	await Bun.build({
+		entrypoints: [
+			'./apps/demo/src/client-a/index.html',
+		],
+		sourcemap: 'inline',
+		outdir: './apps/demo/src/dist/client-a',
+		minify: false,
+	});
 
-    console.log('🔨 Done building...');
+	console.log('🔨 Done building...');
 };
 
 const serverConf = {
-    port: 4_000,
-    idleTimeout: 0, // deactivate timeout
-    hostname: '0.0.0.0',
-    fetch: async (request: Request) => {
-        const url = new URL(request.url);
-        // Serve index.html for root
-        const pathname = url.pathname === '/' ? '/index.html' : url.pathname;
+	port: 4_000,
+	idleTimeout: 0, // deactivate timeout
+	hostname: '0.0.0.0',
+	fetch: async (request: Request) => {
+		const url = new URL(request.url);
+		// Serve index.html for root
+		const pathname = url.pathname === '/' ? '/index.html' : url.pathname;
 
-        try {
-            if (url.pathname === '/__bun_live_reload') {
-                const signal = request.signal;
+		try {
+			if (url.pathname === '/__bun_live_reload') {
+				const signal = request.signal;
 
-                return new Response(
-                    new ReadableStream({
-                        type: 'direct',
-                        pull: async (
-                            controller: ReadableStreamDirectController,
-                        ) => {
-                            clients.add(controller);
+				return new Response(
+					new ReadableStream({
+						type: 'direct',
+						pull: async (
+							controller: ReadableStreamDirectController,
+						) => {
+							clients.add(controller);
 
-                            while (!signal.aborted) {
-                                //   await controller.write(`data:reload\n\n`);
-                                //    await controller.flush();
-                                await Bun.sleep(500);
-                            }
+							while (!signal.aborted) {
+								//   await controller.write(`data:reload\n\n`);
+								//    await controller.flush();
+								await Bun.sleep(500);
+							}
 
-                            clients.delete(controller);
-                            controller.close();
-                        },
-                    }),
-                    { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
-                );
-            }
+							clients.delete(controller);
+							controller.close();
+						},
+					}),
+					{ status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+				);
+			}
 
-            const file = Bun.file(`./apps/demo/src/dist/client-a${pathname}`);
+			const file = Bun.file(`./apps/demo/src/dist/client-a${pathname}`);
 
-            if (pathname === '/index.html') {
-                const text = await file.text();
+			if (pathname === '/index.html') {
+				const text = await file.text();
 
-                const injectedHtml = text.replace('</head>', `<script>
+				const injectedHtml = text.replace(
+					'</head>',
+					`<script>
                    new EventSource('/__bun_live_reload').onmessage = (e) => {
                        if (e.data === 'reload') {
                            location.reload();
                        }
                    };
-                   </script></head>`);
-                // Inject the script tag
-                return new Response(injectedHtml, { status: 200, headers: { 'Content-Type': 'text/html' } });
-            }
+                   </script></head>`,
+				);
+				// Inject the script tag
+				return new Response(injectedHtml, { status: 200, headers: { 'Content-Type': 'text/html' } });
+			}
 
-            return new Response(file);
-        } catch {
-            return new Response('404 Not Found', { status: 404 });
-        }
-    },
+			return new Response(file);
+		} catch {
+			return new Response('404 Not Found', { status: 404 });
+		}
+	},
 };
 
 await clearAndBuild();

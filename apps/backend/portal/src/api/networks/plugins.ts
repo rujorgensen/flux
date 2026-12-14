@@ -4,36 +4,39 @@ import { auth } from '@backend/portal/auth';
 import { networkRepository } from '../../_decorators/network-service.decorator';
 
 export const networkIdValidatorPlugin = new Elysia()
-    .derive({
-        as: 'scoped'
-    }, ({ params: { networkId } }) => {
+	.derive({
+		as: 'scoped',
+	}, ({ params: { networkId } }) => {
+		if (!validateNetworkIdOrThrow(networkId)) {
+			throw new Error('Will not actually be thrown');
+		}
 
-        if (!validateNetworkIdOrThrow(networkId)) {
-            throw new Error('Will not actually be thrown');
-        }
-
-        return {
-            networkId,
-        };
-    })
-    ;
+		return {
+			networkId,
+		};
+	})
+	;
 
 class UnauthorizedHttpError extends Error {
-    status = 401;
 
-    constructor(
-    ) {
-        super('Unauthorized: a valid session is required');
-    }
+	status = 401;
+
+	constructor(
+	) {
+		super('Unauthorized: a valid session is required');
+	}
+
 }
 
 class NetworkMembershipHttpError extends Error {
-    status = 403;
 
-    constructor(
-    ) {
-        super('Forbidden: you are not a member of this network');
-    }
+	status = 403;
+
+	constructor(
+	) {
+		super('Forbidden: you are not a member of this network');
+	}
+
 }
 
 /**
@@ -45,40 +48,40 @@ class NetworkMembershipHttpError extends Error {
  * `/api/networks/:networkId/...` scope.
  */
 export const networkAccessPlugin = new Elysia({ name: 'network-access' })
-    .error({
-        UnauthorizedHttpError,
-        NetworkMembershipHttpError,
-    })
-    .onBeforeHandle({
-        as: 'scoped',
-    }, async ({ params, request: { headers } }) => {
+	.error({
+		UnauthorizedHttpError,
+		NetworkMembershipHttpError,
+	})
+	.onBeforeHandle({
+		as: 'scoped',
+	}, async ({ params, request: { headers } }) => {
 
-        // Routes without a ':networkId' parameter (for example network create
-        // and list) have no membership to check; at runtime Elysia passes
-        // `params: null` for them, even though the type says otherwise.
-        // oxlint-disable-next-line typescript/no-unnecessary-condition
-        const networkId: string | undefined = params?.['networkId'];
+		// Routes without a ':networkId' parameter (for example network create
+		// and list) have no membership to check; at runtime Elysia passes
+		// `params: null` for them, even though the type says otherwise.
+		// oxlint-disable-next-line typescript/no-unnecessary-condition
+		const networkId: string | undefined = params?.['networkId'];
 
-        if (!networkId) {
-            return;
-        }
+		if (!networkId) {
+			return;
+		}
 
-        const session = await auth.api.getSession({
-            headers,
-        });
+		const session = await auth.api.getSession({
+			headers,
+		});
 
-        if (!session) {
-            throw new UnauthorizedHttpError();
-        }
+		if (!session) {
+			throw new UnauthorizedHttpError();
+		}
 
-        const isMember: boolean = await networkRepository
-            .isUserMemberOfNetwork(
-                session.user.id,
-                networkId as TNetworkId_S,
-            );
+		const isMember: boolean = await networkRepository
+			.isUserMemberOfNetwork(
+				session.user.id,
+				networkId as TNetworkId_S,
+			);
 
-        if (!isMember) {
-            throw new NetworkMembershipHttpError();
-        }
-    })
-    ;
+		if (!isMember) {
+			throw new NetworkMembershipHttpError();
+		}
+	})
+	;

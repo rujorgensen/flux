@@ -5,4 +5,4 @@ import { type OperatorFunction, filter } from 'rxjs';
  */
 export const filterNil = <T>(
 ): OperatorFunction<T, NonNullable<T>> =>
-    filter((value: T): value is NonNullable<T> => value !== null && value !== undefined);
+	filter((value: T): value is NonNullable<T> => (value !== null) && (value !== undefined));

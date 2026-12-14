@@ -7,8 +7,8 @@ export const getFluxUrl = (
 ): string => localStorage.getItem(STORAGE_KEY) ?? DEFAULT_FLUX_URL;
 
 export const setFluxUrl = (
-    url: string,
+	url: string,
 ): void => {
-    new URL(url); // throws if invalid
-    localStorage.setItem(STORAGE_KEY, url);
+	new URL(url); // throws if invalid
+	localStorage.setItem(STORAGE_KEY, url);
 };

@@ -1,26 +1,26 @@
 {
-    "name": "@persistica/flux-demo",
-    "version": "0.0.1",
-    "description": "Persistica Flux Demo",
-    "type": "module",
-    "keywords": [],
-    "publishConfig": {
-        "access": "public"
-    },
-    "main": "./index.cjs",
-    "types": "./index.d.ts",
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/rujorgensen/flux.git"
-    },
-    "bugs": {
-        "url": "https://github.com/rujorgensen/flux/issues"
-    },
-    "homepage": "https://github.com/rujorgensen/flux#readme",
-    "dependencies": {
-        "alpinejs": "3.17.6"
-    },
-    "devDependencies": {
-        "@types/alpinejs": "catalog:"
-    }
+	"name": "@persistica/flux-demo",
+	"version": "0.0.1",
+	"description": "Persistica Flux Demo",
+	"type": "module",
+	"keywords": [],
+	"publishConfig": {
+		"access": "public"
+	},
+	"main": "./index.cjs",
+	"types": "./index.d.ts",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/rujorgensen/flux.git"
+	},
+	"bugs": {
+		"url": "https://github.com/rujorgensen/flux/issues"
+	},
+	"homepage": "https://github.com/rujorgensen/flux#readme",
+	"dependencies": {
+		"alpinejs": "3.17.6"
+	},
+	"devDependencies": {
+		"@types/alpinejs": "catalog:"
+	}
 }

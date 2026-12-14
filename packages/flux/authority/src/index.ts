@@ -1,7 +1,7 @@
 export {
-    FluxAuthority,
+	FluxAuthority,
 } from './lib/flux-authority.class';
 
 export {
-    FluxAuthorityNetworkConnection,
+	FluxAuthorityNetworkConnection,
 } from './lib/flux-authority-network.class';

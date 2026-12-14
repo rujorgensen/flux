@@ -1,6 +1,6 @@
 export type TNetworkAgentCountAt = {
-    count: number;
-    date: Date;
+	count: number;
+	date: Date;
 };
 
 // move!

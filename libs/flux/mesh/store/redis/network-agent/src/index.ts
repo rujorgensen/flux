@@ -1,6 +1,6 @@
 export {
-    NetworkAgentRedisService,
+	NetworkAgentRedisService,
 } from './lib/network-agent-redis.service';
 export type {
-    TNetworkAgent,
+	TNetworkAgent,
 } from './lib/network-agent-cache.type';

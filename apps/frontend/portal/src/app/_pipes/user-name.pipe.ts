@@ -1,9 +1,9 @@
 import { Pipe, type PipeTransform } from '@angular/core';
 
 export interface IUserInfo {
-    id: string;
-    name?: string;
-    email?: string;
+	id: string;
+	name?: string;
+	email?: string;
 }
 
 /**
@@ -15,17 +15,19 @@ export interface IUserInfo {
  * The component is responsible for building and passing in the userInfoMap.
  */
 @Pipe({
-    name: 'userName',
-    standalone: true,
-    pure: true,
+	name: 'userName',
+	standalone: true,
+	pure: true,
 })
 export class UserNamePipe implements PipeTransform {
-    transform(
-        userId: string,
-        users: Record<string, IUserInfo> = {},
-    ): string {
-        const user = users[userId];
-        // oxlint-disable-next-line typescript/no-unnecessary-condition
-        return user?.name ?? user?.email ?? userId;
-    }
+
+	transform(
+		userId: string,
+		users: Record<string, IUserInfo> = {},
+	): string {
+		const user = users[userId];
+		// oxlint-disable-next-line typescript/no-unnecessary-condition
+		return user?.name ?? user?.email ?? userId;
+	}
+
 }

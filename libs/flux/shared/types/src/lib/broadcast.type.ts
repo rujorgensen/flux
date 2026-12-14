@@ -14,9 +14,9 @@ export type TBroadcastState = 'live' | 'offline';
 
 /** The same rules as a Channel name: letters, numbers and dashes, at most 100. */
 export const isBroadcastName = (
-    name: string,
+	name: string,
 ): name is TBroadcastName => /^[A-Za-z0-9-]{1,100}$/.test(name);
 
 export const isBroadcastRole = (
-    role: unknown,
+	role: unknown,
 ): role is TBroadcastRole => (role === 'broadcaster') || (role === 'receiver');

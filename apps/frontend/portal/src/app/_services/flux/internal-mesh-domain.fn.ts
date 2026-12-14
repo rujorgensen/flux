@@ -12,9 +12,9 @@
  * the mesh under the Portal's own origin avoids CORS entirely.
  */
 interface IInternalMeshLocation {
-    origin: string;
-    protocol: string;
-    hostname: string;
+	origin: string;
+	protocol: string;
+	hostname: string;
 }
 
 const INTERNAL_MESH_SERVER_PORT: number = 5_101;
@@ -23,28 +23,28 @@ const INTERNAL_MESH_PATH: string = '/internal-mesh';
 const DEFAULT_INTERNAL_MESH_DOMAIN: string = `http://localhost:${INTERNAL_MESH_SERVER_PORT}`;
 
 function isLocalHostname(
-    hostname: string,
+	hostname: string,
 ): boolean {
-    return hostname === 'localhost'
-        || hostname === '127.0.0.1'
-        || hostname === '::1'
-        || hostname === '[::1]';
+	return (hostname === 'localhost')
+		|| (hostname === '127.0.0.1')
+		|| (hostname === '::1')
+		|| (hostname === '[::1]');
 }
 
 export function resolveInternalMeshDomain(
-    location: IInternalMeshLocation | undefined,
+	location: IInternalMeshLocation | undefined,
 ): string {
-    if (!location) {
-        return DEFAULT_INTERNAL_MESH_DOMAIN;
-    }
+	if (!location) {
+		return DEFAULT_INTERNAL_MESH_DOMAIN;
+	}
 
-    if (isLocalHostname(location.hostname)) {
-        const normalizedHostname: string = location.hostname === '::1'
-            ? '[::1]'
-            : location.hostname;
+	if (isLocalHostname(location.hostname)) {
+		const normalizedHostname: string = location.hostname === '::1'
+			? '[::1]'
+			: location.hostname;
 
-        return `${location.protocol}//${normalizedHostname}:${INTERNAL_MESH_SERVER_PORT}`;
-    }
+		return `${location.protocol}//${normalizedHostname}:${INTERNAL_MESH_SERVER_PORT}`;
+	}
 
-    return `${location.origin}${INTERNAL_MESH_PATH}`;
+	return `${location.origin}${INTERNAL_MESH_PATH}`;
 }

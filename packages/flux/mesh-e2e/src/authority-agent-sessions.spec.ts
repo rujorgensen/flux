@@ -5,22 +5,22 @@
  * request crosses Redis.
  */
 import {
-    FluxAuthority,
+	FluxAuthority,
 } from '@persistica/flux-authority';
 import {
-    FluxAgent,
+	FluxAgent,
 } from '@persistica/flux-agent';
 import {
-    describe,
-    it,
-    beforeAll,
-    afterAll,
-    expect,
+	describe,
+	it,
+	beforeAll,
+	afterAll,
+	expect,
 } from 'bun:test';
 import type { Subprocess } from 'bun';
 import {
-    generateRandomSafePort,
-    seedNetworkTokens,
+	generateRandomSafePort,
+	seedNetworkTokens,
 } from '@flux/mesh/test/setup/infrastructure';
 import { waitFor } from './reconnect-helpers';
 import { spawnMesh } from './fixtures/spawn-mesh';
@@ -32,105 +32,105 @@ const OTHER_NETWORK_ACCESS_TOKEN: string = 'authority-agent-sessions-other-netwo
 const CHANNEL_NAME: string = 'session-channel';
 
 describe('Authority control of Agent sessions (#555)', () => {
-    const ports: number[] = [generateRandomSafePort(), generateRandomSafePort()];
-    const meshes: Subprocess[] = [];
-    const authorities: FluxAuthority[] = [];
-    let fluxAgent: FluxAgent | undefined;
+	const ports: number[] = [generateRandomSafePort(), generateRandomSafePort()];
+	const meshes: Subprocess[] = [];
+	const authorities: FluxAuthority[] = [];
+	let fluxAgent: FluxAgent | undefined;
 
-    beforeAll(async () => {
-        const redisURL: string = globalThis['infrastructureRedisURL']!;
+	beforeAll(async () => {
+		const redisURL: string = globalThis['infrastructureRedisURL']!;
 
-        process.env.FLUX_MESH_REDIS_URL = redisURL;
-        await seedNetworkTokens(redisURL, NETWORK_ID, [NETWORK_ACCESS_TOKEN]);
-        await seedNetworkTokens(redisURL, OTHER_NETWORK_ID, [OTHER_NETWORK_ACCESS_TOKEN]);
+		process.env.FLUX_MESH_REDIS_URL = redisURL;
+		await seedNetworkTokens(redisURL, NETWORK_ID, [NETWORK_ACCESS_TOKEN]);
+		await seedNetworkTokens(redisURL, OTHER_NETWORK_ID, [OTHER_NETWORK_ACCESS_TOKEN]);
 
-        for (const port of ports) {
-            meshes.push(await spawnMesh(port, undefined));
-        }
-    }, 20_000);
+		for (const port of ports) {
+			meshes.push(await spawnMesh(port, undefined));
+		}
+	}, 20_000);
 
-    afterAll(async () => {
-        fluxAgent?.disconnect();
+	afterAll(async () => {
+		fluxAgent?.disconnect();
 
-        for (const authority of authorities) {
-            authority.disconnect();
-        }
+		for (const authority of authorities) {
+			authority.disconnect();
+		}
 
-        for (const mesh of meshes) {
-            mesh.kill('SIGTERM');
-            await mesh.exited;
-        }
-    });
+		for (const mesh of meshes) {
+			mesh.kill('SIGTERM');
+			await mesh.exited;
+		}
+	});
 
-    it('reports, revokes and disconnects only Agents of its own network', async () => {
-        const connected: Array<{ address: string; claim: string | undefined; }> = [];
-        const disconnected: string[] = [];
-        const emptied: string[] = [];
-        let revoked: number = 0;
+	it('reports, revokes and disconnects only Agents of its own network', async () => {
+		const connected: Array<{ address: string; claim: string | undefined; }> = [];
+		const disconnected: string[] = [];
+		const emptied: string[] = [];
+		let revoked: number = 0;
 
-        // The Authority is on Process A.
-        const fluxAuthority: FluxAuthority = new FluxAuthority(NETWORK_ID, { domain: `http://localhost:${ports[0]}` });
-        authorities.push(fluxAuthority);
-        const authorityConnection = await fluxAuthority.registerAuthority({
-            networkAccessToken: NETWORK_ACCESS_TOKEN,
-            authorizeAgentConnection: (): Promise<string> => Promise.resolve('session-42'),
-            authorizeChannelAccess: (): Promise<boolean> => Promise.resolve(true),
-        });
+		// The Authority is on Process A.
+		const fluxAuthority: FluxAuthority = new FluxAuthority(NETWORK_ID, { domain: `http://localhost:${ports[0]}` });
+		authorities.push(fluxAuthority);
+		const authorityConnection = await fluxAuthority.registerAuthority({
+			networkAccessToken: NETWORK_ACCESS_TOKEN,
+			authorizeAgentConnection: (): Promise<string> => Promise.resolve('session-42'),
+			authorizeChannelAccess: (): Promise<boolean> => Promise.resolve(true),
+		});
 
-        authorityConnection.onAgentConnected((agent) => connected.push(agent));
-        authorityConnection.onAgentDisconnected((address: string) => disconnected.push(address));
-        authorityConnection.networkChannelEventEmitter.on('emptyChannel', (channelName: string) => emptied.push(channelName));
+		authorityConnection.onAgentConnected((agent) => connected.push(agent));
+		authorityConnection.onAgentDisconnected((address: string) => disconnected.push(address));
+		authorityConnection.networkChannelEventEmitter.on('emptyChannel', (channelName: string) => emptied.push(channelName));
 
-        // An Authority of another network, also on Process A.
-        const otherAuthority: FluxAuthority = new FluxAuthority(OTHER_NETWORK_ID, { domain: `http://localhost:${ports[0]}` });
-        authorities.push(otherAuthority);
-        const otherConnection = await otherAuthority.registerAuthority({
-            networkAccessToken: OTHER_NETWORK_ACCESS_TOKEN,
-            authorizeAgentConnection: (): Promise<string> => Promise.resolve('other'),
-            authorizeChannelAccess: (): Promise<boolean> => Promise.resolve(true),
-        });
-        const otherConnected: string[] = [];
+		// An Authority of another network, also on Process A.
+		const otherAuthority: FluxAuthority = new FluxAuthority(OTHER_NETWORK_ID, { domain: `http://localhost:${ports[0]}` });
+		authorities.push(otherAuthority);
+		const otherConnection = await otherAuthority.registerAuthority({
+			networkAccessToken: OTHER_NETWORK_ACCESS_TOKEN,
+			authorizeAgentConnection: (): Promise<string> => Promise.resolve('other'),
+			authorizeChannelAccess: (): Promise<boolean> => Promise.resolve(true),
+		});
+		const otherConnected: string[] = [];
 
-        otherConnection.onAgentConnected((agent) => otherConnected.push(agent.address));
-        // Let Process A subscribe to the events in Redis.
-        await Bun.sleep(200);
+		otherConnection.onAgentConnected((agent) => otherConnected.push(agent.address));
+		// Let Process A subscribe to the events in Redis.
+		await Bun.sleep(200);
 
-        // The Agent is on Process B.
-        fluxAgent = new FluxAgent(NETWORK_ID, { domain: `http://localhost:${ports[1]}` });
-        const agentConnection = await fluxAgent.connect('code-to-access-network', 'session-agent');
+		// The Agent is on Process B.
+		fluxAgent = new FluxAgent(NETWORK_ID, { domain: `http://localhost:${ports[1]}` });
+		const agentConnection = await fluxAgent.connect('code-to-access-network', 'session-agent');
 
-        await waitFor(() => connected.length === 1, 2_000, 'the Agent connected event');
-        expect(connected[0]?.claim).toBe('session-42');
-        const address = connected[0]!.address as Parameters<typeof authorityConnection.disconnectAgent>[0];
+		await waitFor(() => connected.length === 1, 2_000, 'the Agent connected event');
+		expect(connected[0]?.claim).toBe('session-42');
+		const address = connected[0]!.address as Parameters<typeof authorityConnection.disconnectAgent>[0];
 
-        const channel = await agentConnection.joinChannel(CHANNEL_NAME);
-        const received: string[] = [];
+		const channel = await agentConnection.joinChannel(CHANNEL_NAME);
+		const received: string[] = [];
 
-        channel.onRevoked(() => revoked++);
-        channel.onPublish((message: string) => received.push(message));
+		channel.onRevoked(() => revoked++);
+		channel.onPublish((message: string) => received.push(message));
 
-        // The other network's Authority: refused without an error.
-        otherConnection.removeAgentFromChannel(address, CHANNEL_NAME);
-        otherConnection.disconnectAgent(address);
-        await Bun.sleep(500);
-        expect(revoked).toBe(0);
-        expect(disconnected).toEqual([]);
-        expect(otherConnected).toEqual([]);
+		// The other network's Authority: refused without an error.
+		otherConnection.removeAgentFromChannel(address, CHANNEL_NAME);
+		otherConnection.disconnectAgent(address);
+		await Bun.sleep(500);
+		expect(revoked).toBe(0);
+		expect(disconnected).toEqual([]);
+		expect(otherConnected).toEqual([]);
 
-        // Remove the Agent from the channel: it stays connected.
-        authorityConnection.removeAgentFromChannel(address, CHANNEL_NAME);
-        await waitFor(() => revoked === 1, 2_000, 'the revoked event');
-        await waitFor(() => emptied.includes(CHANNEL_NAME), 2_000, 'the emptyChannel event');
+		// Remove the Agent from the channel: it stays connected.
+		authorityConnection.removeAgentFromChannel(address, CHANNEL_NAME);
+		await waitFor(() => revoked === 1, 2_000, 'the revoked event');
+		await waitFor(() => emptied.includes(CHANNEL_NAME), 2_000, 'the emptyChannel event');
 
-        // The Authority publishes; the revoked Agent gets nothing.
-        authorityConnection.getChannel(CHANNEL_NAME).publish('after-revoke');
-        await Bun.sleep(300);
-        expect(received).toEqual([]);
-        expect(disconnected).toEqual([]);
+		// The Authority publishes; the revoked Agent gets nothing.
+		authorityConnection.getChannel(CHANNEL_NAME).publish('after-revoke');
+		await Bun.sleep(300);
+		expect(received).toEqual([]);
+		expect(disconnected).toEqual([]);
 
-        // Disconnect the Agent.
-        authorityConnection.disconnectAgent(address);
-        await waitFor(() => disconnected.length === 1, 2_000, 'the Agent disconnected event');
-        expect(disconnected).toEqual([address]);
-    }, 20_000);
+		// Disconnect the Agent.
+		authorityConnection.disconnectAgent(address);
+		await waitFor(() => disconnected.length === 1, 2_000, 'the Agent disconnected event');
+		expect(disconnected).toEqual([address]);
+	}, 20_000);
 });

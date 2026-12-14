@@ -1,102 +1,129 @@
 @if (broadcasts$ | async; as data) {
-    <section class="stats stats-vertical sm:stats-horizontal shadow mb-6" aria-label="Broadcast usage this month">
-        <div class="stat">
-            <div class="stat-title">Relay egress, {{ data.usage.month }}</div>
-            <div class="stat-value text-2xl">{{ bytes(data.usage.egressBytes) }}</div>
-        </div>
-        <div class="stat">
-            <div class="stat-title">Receiver-minutes</div>
-            <div class="stat-value text-2xl">{{ data.usage.receiverSeconds / 60 | number:'1.0-0' }}</div>
-        </div>
-        <div class="stat">
-            <div class="stat-title">Keyframe cache</div>
-            <div class="stat-value text-2xl">{{ data.usage.cacheByteSeconds / 3600000000 | number:'1.0-2' }} MB·h</div>
-        </div>
-    </section>
+	<section
+		class="stats stats-vertical sm:stats-horizontal shadow mb-6"
+		aria-label="Broadcast usage this month"
+	>
+		<div class="stat">
+			<div class="stat-title">Relay egress, {{ data.usage.month }}</div>
+			<div class="stat-value text-2xl">{{ bytes(data.usage.egressBytes) }}</div>
+		</div>
+		<div class="stat">
+			<div class="stat-title">Receiver-minutes</div>
+			<div class="stat-value text-2xl">{{ (data.usage.receiverSeconds / 60) | number: '1.0-0' }}</div>
+		</div>
+		<div class="stat">
+			<div class="stat-title">Keyframe cache</div>
+			<div class="stat-value text-2xl">{{ (data.usage.cacheByteSeconds / 3600000000) | number: '1.0-2' }} MB·h</div>
+		</div>
+	</section>
 
-    <p class="text-sm mb-6" aria-label="Broadcast limits">
-        Limits of this network:
-        {{ data.limits.liveBroadcasts ?? 'no limit' }} live Broadcasts,
-        {{ data.limits.receiversPerBroadcast ?? 'no limit' }} receivers per Broadcast,
-        main Track up to {{ data.limits.ingestKbps === undefined ? 'no limit' : (data.limits.ingestKbps | number) + ' kbit/s' }},
-        {{ data.limits.transferBytesPerMonth === undefined ? 'no limit' : bytes(data.limits.transferBytesPerMonth) }} Relay egress per month.
-    </p>
+	<p
+		class="text-sm mb-6"
+		aria-label="Broadcast limits"
+	>
+		Limits of this network:
+		{{ data.limits.liveBroadcasts ?? 'no limit' }} live Broadcasts,
+		{{ data.limits.receiversPerBroadcast ?? 'no limit' }} receivers per Broadcast, main Track up to {{ data.limits.ingestKbps === undefined ? 'no limit' : (data.limits.ingestKbps | number) + ' kbit/s' }},
+		{{ data.limits.transferBytesPerMonth === undefined ? 'no limit' : bytes(data.limits.transferBytesPerMonth) }} Relay egress per month.
+	</p>
 
-    @for (broadcast of data.broadcasts; track broadcast.name) {
-        <article class="card bg-base-100 shadow mb-6" [attr.aria-labelledby]="'broadcast-' + broadcast.name">
-            <div class="card-body gap-4">
-                <h2 class="card-title" [id]="'broadcast-' + broadcast.name">
-                    {{ broadcast.name }}
-                    @if (broadcast.broadcaster) {
-                        <span class="badge badge-success">Live</span>
-                    } @else {
-                        <span class="badge badge-ghost">Offline</span>
-                    }
-                    <span class="badge badge-outline">{{ broadcast.receivers }} {{ broadcast.receivers === 1 ? 'receiver' : 'receivers' }}</span>
-                </h2>
-                <p class="text-sm text-base-content/70">
-                    Relay egress this month: {{ bytes(data.usage.egressBytesByBroadcast[broadcast.name] ?? 0) }}
-                </p>
+	@for (broadcast of data.broadcasts; track broadcast.name) {
+		<article
+			class="card bg-base-100 shadow mb-6"
+			[attr.aria-labelledby]="'broadcast-' + broadcast.name"
+		>
+			<div class="card-body gap-4">
+				<h2
+					class="card-title"
+					[id]="'broadcast-' + broadcast.name"
+				>
+					{{ broadcast.name }}
+					@if (broadcast.broadcaster) {
+						<span class="badge badge-success">Live</span>
+					} @else {
+						<span class="badge badge-ghost">Offline</span>
+					}
+					<span class="badge badge-outline">{{ broadcast.receivers }} {{ broadcast.receivers === 1 ? 'receiver' : 'receivers' }}</span>
+				</h2>
+				<p class="text-sm text-base-content/70">
+					Relay egress this month: {{ bytes(data.usage.egressBytesByBroadcast[broadcast.name] ?? 0) }}
+				</p>
 
-                @if (broadcast.stats; as stats) {
-                    @if (stats.broadcaster; as sender) {
-                        <div>
-                            <h3 class="font-semibold">Sender <span class="font-mono text-sm">{{ sender.address }}</span> <span class="badge badge-sm">{{ sender.path }}</span></h3>
-                            @if (sender.mainDropped) {
-                                <p class="text-sm text-warning-content bg-warning rounded px-2 py-1 my-2" role="status">The main Track is over the ingest limit. The Relay drops it, and receivers get the sub Track.</p>
-                            }
-                            <table class="table table-sm">
-                                <thead>
-                                    <tr><th>Track</th><th>Codec</th><th>Bitrate</th><th>Frame rate</th></tr>
-                                </thead>
-                                <tbody>
-                                    @for (track of trackNames; track track) {
-                                        @if (sender.tracks[track]; as t) {
-                                            <tr>
-                                                <td>{{ track }}</td>
-                                                <td class="font-mono">{{ t.codec ?? '–' }}</td>
-                                                <td>{{ t.kbps | number }} kbit/s</td>
-                                                <td>{{ t.fps | number:'1.0-1' }} fps</td>
-                                            </tr>
-                                        }
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
+				@if (broadcast.stats; as stats) {
+					@if (stats.broadcaster; as sender) {
+						<div>
+							<h3 class="font-semibold">Sender <span class="font-mono text-sm">{{ sender.address }}</span> <span class="badge badge-sm">{{ sender.path }}</span></h3>
+							@if (sender.mainDropped) {
+								<p
+									class="text-sm text-warning-content bg-warning rounded px-2 py-1 my-2"
+									role="status"
+								>
+									The main Track is over the ingest limit. The Relay drops it, and receivers get the sub Track.
+								</p>
+							}
+							<table class="table table-sm">
+								<thead>
+									<tr>
+										<th>Track</th>
+										<th>Codec</th>
+										<th>Bitrate</th>
+										<th>Frame rate</th>
+									</tr>
+								</thead>
+								<tbody>
+									@for (track of trackNames; track track) {
+										@if (sender.tracks[track]; as t) {
+											<tr>
+												<td>{{ track }}</td>
+												<td class="font-mono">{{ t.codec ?? '–' }}</td>
+												<td>{{ t.kbps | number }} kbit/s</td>
+												<td>{{ t.fps | number: '1.0-1' }} fps</td>
+											</tr>
+										}
+									}
+								</tbody>
+							</table>
+						</div>
+					}
 
-                    <div>
-                        <h3 class="font-semibold">Receivers</h3>
-                        @if (stats.receivers.length > 0) {
-                            <table class="table table-sm">
-                                <thead>
-                                    <tr><th>Address</th><th>Path</th><th>Track</th><th>Bitrate</th><th>Dropped frames</th></tr>
-                                </thead>
-                                <tbody>
-                                    @for (receiver of stats.receivers; track receiver.address) {
-                                        <tr>
-                                            <td class="font-mono">{{ receiver.address }}</td>
-                                            <td>{{ receiver.path }}</td>
-                                            <td>{{ receiver.track }}</td>
-                                            <td>{{ receiver.kbps | number }} kbit/s</td>
-                                            <td>{{ receiver.dropped }}</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        } @else {
-                            <p class="text-sm text-base-content/70">No receiver is on the Relay.</p>
-                        }
-                    </div>
-                    <p class="text-xs text-base-content/60">Measured over the 5 s before {{ stats.at | date:'HH:mm:ss' }}. Updates every 5 s.</p>
-                } @else {
-                    <p class="text-sm text-base-content/70">No Member is on the Relay now.</p>
-                }
-            </div>
-        </article>
-    } @empty {
-        <p>This network has no Broadcasts. An Authority creates them with <code>createBroadcast</code>.</p>
-    }
+					<div>
+						<h3 class="font-semibold">Receivers</h3>
+						@if (stats.receivers.length > 0) {
+							<table class="table table-sm">
+								<thead>
+									<tr>
+										<th>Address</th>
+										<th>Path</th>
+										<th>Track</th>
+										<th>Bitrate</th>
+										<th>Dropped frames</th>
+									</tr>
+								</thead>
+								<tbody>
+									@for (receiver of stats.receivers; track receiver.address) {
+										<tr>
+											<td class="font-mono">{{ receiver.address }}</td>
+											<td>{{ receiver.path }}</td>
+											<td>{{ receiver.track }}</td>
+											<td>{{ receiver.kbps | number }} kbit/s</td>
+											<td>{{ receiver.dropped }}</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						} @else {
+							<p class="text-sm text-base-content/70">No receiver is on the Relay.</p>
+						}
+					</div>
+					<p class="text-xs text-base-content/60">Measured over the 5 s before {{ stats.at | date: 'HH:mm:ss' }}. Updates every 5 s.</p>
+				} @else {
+					<p class="text-sm text-base-content/70">No Member is on the Relay now.</p>
+				}
+			</div>
+		</article>
+	} @empty {
+		<p>This network has no Broadcasts. An Authority creates them with <code>createBroadcast</code>.</p>
+	}
 } @else {
-    <p aria-live="polite">Loading Broadcasts…</p>
+	<p aria-live="polite">Loading Broadcasts…</p>
 }

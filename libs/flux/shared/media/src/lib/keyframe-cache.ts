@@ -1,8 +1,8 @@
 import type { IFrame, TTrack } from './frame';
 
 interface ITrackCache {
-    readonly frames: IFrame[];
-    bytes: number;
+	readonly frames: IFrame[];
+	bytes: number;
 }
 
 /**
@@ -13,54 +13,58 @@ interface ITrackCache {
  * that goes over it is dropped until its next Keyframe.
  */
 export class KeyframeCache {
-    private readonly tracks: Map<TTrack, ITrackCache> = new Map();
 
-    constructor(
-        private readonly maxBytesPerTrack: number,
-    ) {}
+	private readonly tracks: Map<TTrack, ITrackCache> = new Map();
 
-    add(
-        frame: IFrame,
-    ): void {
-        const cache: ITrackCache | undefined = frame.keyframe
-            ? { frames: [], bytes: 0 }
-            : this.tracks.get(frame.track);
+	constructor(
+		private readonly maxBytesPerTrack: number,
+	) {}
 
-        // A delta Frame without its Keyframe cannot be decoded: do not keep it.
-        if (cache === undefined) {
-            return;
-        }
+	add(
+		frame: IFrame,
+	): void {
+		const cache: ITrackCache | undefined = frame.keyframe
+			? { frames: [], bytes: 0 }
+			: this.tracks.get(frame.track);
 
-        cache.bytes += frame.bytes.byteLength;
-        if (cache.bytes > this.maxBytesPerTrack) {
-            this.tracks.delete(frame.track);
+		// A delta Frame without its Keyframe cannot be decoded: do not keep it.
+		if (cache === undefined) {
+			return;
+		}
 
-            return;
-        }
+		cache.bytes += frame.bytes.byteLength;
+		if (cache.bytes > this.maxBytesPerTrack) {
+			this.tracks.delete(frame.track);
 
-        cache.frames.push(frame);
-        this.tracks.set(frame.track, cache);
-    }
+			return;
+		}
 
-    frames(
-        track: TTrack,
-    ): readonly IFrame[] {
-        return this.tracks.get(track)?.frames ?? [];
-    }
+		cache.frames.push(frame);
+		this.tracks.set(frame.track, cache);
+	}
 
-    /** The bytes held, over all Tracks. */
-    get bytes(): number {
-        let bytes: number = 0;
+	frames(
+		track: TTrack,
+	): readonly IFrame[] {
+		return this.tracks.get(track)?.frames ?? [];
+	}
 
-        for (const cache of this.tracks.values()) {
-            bytes += cache.bytes;
-        }
+	/** The bytes held, over all Tracks. */
+	get bytes(
+	): number {
+		let bytes: number = 0;
 
-        return bytes;
-    }
+		for (const cache of this.tracks.values()) {
+			bytes += cache.bytes;
+		}
 
-    /** Call when the Broadcaster goes offline. */
-    clear(): void {
-        this.tracks.clear();
-    }
+		return bytes;
+	}
+
+	/** Call when the Broadcaster goes offline. */
+	clear(
+	): void {
+		this.tracks.clear();
+	}
+
 }

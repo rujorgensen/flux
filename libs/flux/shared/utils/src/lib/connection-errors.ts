@@ -22,25 +22,29 @@ export class RetryableError extends Error {}
  * recover on its own.
  */
 export class ConnectionError extends RetryableError {
-    constructor(
-        message: string,
-        public readonly statusCode?: number,
-    ) {
-        super(message);
-        this.name = 'ConnectionError';
-    }
+
+	constructor(
+		message: string,
+		public readonly statusCode?: number,
+	) {
+		super(message);
+		this.name = 'ConnectionError';
+	}
+
 }
 
 /**
  * Credentials were rejected. Permanent by design — never retried.
  */
 export class AuthenticationError extends Error {
-    constructor(
-        message: string,
-    ) {
-        super(message);
-        this.name = 'AuthenticationError';
-    }
+
+	constructor(
+		message: string,
+	) {
+		super(message);
+		this.name = 'AuthenticationError';
+	}
+
 }
 
 /**
@@ -48,19 +52,21 @@ export class AuthenticationError extends Error {
  * Portal instead of the Mesh. Permanent by design.
  */
 export class EndpointNotFoundError extends Error {
-    constructor(
-        message: string,
-    ) {
-        super(message);
-        this.name = 'EndpointNotFoundError';
-    }
+
+	constructor(
+		message: string,
+	) {
+		super(message);
+		this.name = 'EndpointNotFoundError';
+	}
+
 }
 
 /**
  * True when the mesh might answer a later attempt.
  */
 export const isRetryableConnectionError = (
-    error: unknown,
+	error: unknown,
 ): boolean => error instanceof RetryableError;
 
 /**
@@ -68,7 +74,7 @@ export const isRetryableConnectionError = (
  * 5xx is the mesh being unwell; 429 is it asking us to slow down, not to stop.
  */
 export const isRetryableAuthStatus = (
-    status: number,
+	status: number,
 ): boolean => (status >= 500) || (status === 429);
 
 /**
@@ -86,9 +92,9 @@ export const AUTH_FETCH_TIMEOUT_MS: number = 60_000;
  * nothing about whether a later one would succeed.
  */
 export const asConnectionError = (
-    error: unknown,
-    origin: string,
+	error: unknown,
+	origin: string,
 ): ConnectionError =>
-    new ConnectionError(
-        `Failed to reach mesh server at ${origin}: ${error instanceof Error ? error.message : 'Unknown connection error'}`,
-    );
+	new ConnectionError(
+		`Failed to reach mesh server at ${origin}: ${error instanceof Error ? error.message : 'Unknown connection error'}`,
+	);

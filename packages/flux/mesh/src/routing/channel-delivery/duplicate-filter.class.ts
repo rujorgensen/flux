@@ -8,69 +8,71 @@ const WINDOW: number = 64;
 const IDLE_EXPIRY_MS: number = 60_000;
 
 interface ISenderWindow {
-    highest: number;
-    seen: Set<number>;
-    touchedAt: number;
+	highest: number;
+	seen: Set<number>;
+	touchedAt: number;
 }
 
 export class DuplicateFilter {
-    private readonly senders: Map<string, ISenderWindow> = new Map();
 
-    /**
-     * Returns true the first time a `(sender, sequence)` pair arrives.
-     */
-    public accept(
-        senderClientId: string,
-        sequence: number,
-        now: number = Date.now(),
-    ): boolean {
-        const window: ISenderWindow | undefined = this.senders.get(senderClientId);
+	private readonly senders: Map<string, ISenderWindow> = new Map();
 
-        if (!window) {
-            this.senders.set(senderClientId, {
-                highest: sequence,
-                seen: new Set([sequence]),
-                touchedAt: now,
-            });
+	/**
+	 * Returns true the first time a `(sender, sequence)` pair arrives.
+	 */
+	public accept(
+		senderClientId: string,
+		sequence: number,
+		now: number = Date.now(),
+	): boolean {
+		const window: ISenderWindow | undefined = this.senders.get(senderClientId);
 
-            return true;
-        }
+		if (!window) {
+			this.senders.set(senderClientId, {
+				highest: sequence,
+				seen: new Set([sequence]),
+				touchedAt: now,
+			});
 
-        window.touchedAt = now;
+			return true;
+		}
 
-        if (sequence > window.highest) {
-            window.highest = sequence;
-            window.seen.add(sequence);
+		window.touchedAt = now;
 
-            for (const seen of window.seen) {
-                if (seen <= (window.highest - WINDOW)) {
-                    window.seen.delete(seen);
-                }
-            }
+		if (sequence > window.highest) {
+			window.highest = sequence;
+			window.seen.add(sequence);
 
-            return true;
-        }
+			for (const seen of window.seen) {
+				if (seen <= (window.highest - WINDOW)) {
+					window.seen.delete(seen);
+				}
+			}
 
-        // Older than the window: its copy on the other path was delivered long ago.
-        if ((sequence <= (window.highest - WINDOW)) || window.seen.has(sequence)) {
-            return false;
-        }
+			return true;
+		}
 
-        window.seen.add(sequence);
+		// Older than the window: its copy on the other path was delivered long ago.
+		if ((sequence <= (window.highest - WINDOW)) || window.seen.has(sequence)) {
+			return false;
+		}
 
-        return true;
-    }
+		window.seen.add(sequence);
 
-    /**
-     * Forgets senders that sent nothing for a while (they left or disconnected).
-     */
-    public sweep(
-        now: number = Date.now(),
-    ): void {
-        for (const [senderClientId, window] of this.senders) {
-            if ((now - window.touchedAt) > IDLE_EXPIRY_MS) {
-                this.senders.delete(senderClientId);
-            }
-        }
-    }
+		return true;
+	}
+
+	/**
+	 * Forgets senders that sent nothing for a while (they left or disconnected).
+	 */
+	public sweep(
+		now: number = Date.now(),
+	): void {
+		for (const [senderClientId, window] of this.senders) {
+			if ((now - window.touchedAt) > IDLE_EXPIRY_MS) {
+				this.senders.delete(senderClientId);
+			}
+		}
+	}
+
 }

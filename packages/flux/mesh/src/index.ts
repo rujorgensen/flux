@@ -1,16 +1,16 @@
 export {
-    FluxMeshServer,
+	FluxMeshServer,
 } from './main';
 
 export {
-    type RedisConnection,
-    getMeshRedisConnection,
+	type RedisConnection,
+	getMeshRedisConnection,
 } from './routing/redis/redis-connection.class';
 
 export {
-    GlobalClientManager,
+	GlobalClientManager,
 } from './_managers/global/global-client.manager';
 export {
-    type IBroadcastSummary,
-    BroadcastRepository,
+	type IBroadcastSummary,
+	BroadcastRepository,
 } from './business-logic/broadcasts/broadcast.repository';

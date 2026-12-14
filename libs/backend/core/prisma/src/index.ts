@@ -1,3 +1,3 @@
 export {
-    getPortalPgRepository,
+	getPortalPgRepository,
 } from './lib/prisma';
