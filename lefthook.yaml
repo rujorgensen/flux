@@ -1,13 +1,55 @@
 pre-commit:
   jobs:
+    - name: Format HTML templates
+        # Formats staged templates and stages edits.
+      glob: "*.html"
+      run: bun tools/fmt-html.ts {staged_files}
+      stage_fixed: true
+
+    - name: Format TypeScript
+        # Formats staged TS and JS files and stages edits.
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs}"
+      run: bun tools/fmt-ts.ts {staged_files}
+      stage_fixed: true
+
+    - name: Format JSON
+       # Formats staged JSON files and stages edits.
+      glob: "*.{json,jsonc}"
+      run: bun tools/fmt-json.ts {staged_files}
+      stage_fixed: true
+
     - name: Run oxlint
         # --quiet: Suppresses all output except for errors.
         # --no-error-on-unmatched-pattern: Prevents errors when no files match the specified (eg. if only .json files are staged)
       run: bunx --bun oxlint --quiet --no-error-on-unmatched-pattern {staged_files}
 
+    - name: Format styles
+        # Formats staged SCSS and CSS and stages edits; runs before stylelint, which fixes rules, not layout.
+        # --ignore-path: oxfmt also reads .prettierignore by default, and that file ignores everything.
+      glob: "*.{scss,css,sass}"
+      run: bunx oxfmt --ignore-path=.gitignore --write {staged_files}
+      stage_fixed: true
+
+    - name: Run stylelint
+      glob: "*.{scss,css}"
+      run: bunx stylelint --fix {staged_files}
+      stage_fixed: true
+
 pre-push:
   parallel: true
   jobs:
+    - name: Check HTML formatting
+      glob: "*.html"
+      run: bun tools/fmt-html.ts --check {push_files}
+
+    - name: Check TypeScript formatting
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs}"
+      run: bun tools/fmt-ts.ts --check {push_files}
+
+    - name: Check JSON formatting
+      glob: "*.{json,jsonc}"
+      run: bun tools/fmt-json.ts --check {push_files}
+
     - name: Run affected tests
         # Tests only projects affected by what we're pushing, diffing against
         # origin/main. Pre-push runs less often than pre-commit, so the full
