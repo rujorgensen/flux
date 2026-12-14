@@ -15,6 +15,7 @@ the Mesh, with protocol — not the Portal.
 ## SDK
 
 - [Flux Agent](./docs/sdk/flux-agent.md): join a Network, join Channels, publish/subscribe, join Broadcasts and send or receive media Frames; options, connection states, error handling, and troubleshooting.
+- [Flux RTSP](./docs/sdk/flux-rtsp.md): publish an IP camera as a Broadcast; ffmpeg copies its H.264 or H.265 video and AAC audio into the main, sub and audio Tracks without a re-encode.
 - [Flux Lite](./docs/sdk/flux-lite.md): a small Agent for microcontrollers (Espruino on ESP32); the transport interface, reconnect behaviour, and what it does not support (encryption, WebRTC, RPC).
 - [Flux Authority](./docs/sdk/flux-authority.md): authorize Agents, Channels and Broadcasts; holds the Network Access Token; must be online before Agents connect.
 - [Flux Mesh](./docs/sdk/flux-mesh.md): run a self-hosted mesh server and Media Relay (one compose file, Relay at `/relay/` on the mesh domain), or use the hosted mesh.
