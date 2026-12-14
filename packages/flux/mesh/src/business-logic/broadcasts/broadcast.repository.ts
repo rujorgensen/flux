@@ -69,6 +69,14 @@ const processMembersKey = (processAddress: TProcessAddress): string => `~/machin
 const processOf = (address: TAddress): TProcessAddress => address.slice(0, address.lastIndexOf('/')) as TProcessAddress;
 const processMember = (member: IProcessMember): string => `${member.networkId}|${member.name}|${member.address}|${member.role}`;
 
+export interface IBroadcastSummary {
+    readonly name: TBroadcastName;
+    readonly createdAt: string | undefined;
+    /** The address of the Broadcaster, or undefined while offline. */
+    readonly broadcaster: TAddress | undefined;
+    readonly receivers: number;
+}
+
 export class BroadcastRepository {
 
     constructor(
@@ -180,6 +188,24 @@ export class BroadcastRepository {
                 ? [{ networkId: networkId as TNetworkId_S, name: name as TBroadcastName, address: address as TAddress, role }]
                 : [];
         });
+    }
+
+    /** Every Broadcast of the Network, sorted by name. */
+    public async readAll(
+        networkId: TNetworkId_S,
+    ): Promise<IBroadcastSummary[]> {
+        const names: string[] = (await this._redisConnection.hash.smembers(namesKey(networkId))).sort();
+
+        return Promise.all(names.map(async (name: string): Promise<IBroadcastSummary> => {
+            const [createdAt, broadcaster] = await this._redisConnection.hash.hmget(broadcastKey(networkId, name as TBroadcastName), ['createdAt', 'broadcaster']);
+
+            return {
+                name: name as TBroadcastName,
+                createdAt: createdAt ?? undefined,
+                broadcaster: (broadcaster ?? undefined) as TAddress | undefined,
+                receivers: await this._redisConnection.hash.scard(receiversKey(networkId, name as TBroadcastName)),
+            };
+        }));
     }
 
     public async removeReceiver(

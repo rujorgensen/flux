@@ -12,9 +12,14 @@
  */
 import { type RTCDataChannel, RTCPeerConnection } from 'werift';
 import {
+    type IBroadcastStats,
     type IFrame,
+    type ITrackStats,
     type TCongestion,
+    type TMediaPathName,
     type TRelayMessage,
+    type TTrack,
+    type TTrackCodecs,
     type TVideoTrack,
     FrameChunker,
     FrameReassembler,
@@ -32,6 +37,10 @@ export interface IMediaRelayOptions {
     readonly secret: string;
     /** Without it, the Relay answers every offer with `rtc-unavailable`. */
     readonly webrtc?: IMediaRelayWebRtcOptions;
+    /** Gets what the Relay measured on each Broadcast, every `statsIntervalMs` (FLUX-29). */
+    readonly onStats?: (stats: IBroadcastStats[]) => void;
+    /** Default 5 s. */
+    readonly statsIntervalMs?: number;
 }
 
 export interface IMediaRelayWebRtcOptions {
@@ -63,6 +72,9 @@ interface IReceiver {
     // The video Track the Receiver asked for. The gate may move it to sub when it is slow.
     wanted: TVideoTrack;
     lastCongestedAt: number;
+    // Since the last stats.
+    sentBytes: number;
+    dropped: number;
 }
 
 interface IRelayBroadcast {
@@ -74,6 +86,9 @@ interface IRelayBroadcast {
     broadcasterIssuedAt: number;
     // The last `tracks` message, for Receivers that join later.
     tracks?: string;
+    // Since the last stats.
+    egressBytes: number;
+    readonly ingress: Map<TTrack, { bytes: number; frames: number; }>;
 }
 
 // A 4K keyframe is about 1 MB.
@@ -97,6 +112,7 @@ const RTC_SEND_BUFFER_BYTES: number = 4 * 1024 * 1024;
 const EXPIRY_CHECK_MS: number = 5_000;
 // A Receiver moved to sub goes back to main after this long without congestion.
 const UPGRADE_AFTER_MS: number = 10_000;
+const STATS_INTERVAL_MS: number = 5_000;
 
 const congestionOf = (
     bufferedBytes: number,
@@ -115,6 +131,7 @@ export class MediaRelay {
     private readonly usedTickets: Map<string, number> = new Map();
     private readonly server: Bun.Server<IRelaySession>;
     private readonly expiryTimer: ReturnType<typeof setInterval>;
+    private readonly statsTimer: ReturnType<typeof setInterval> | undefined;
 
     constructor(
         private readonly _options: IMediaRelayOptions,
@@ -135,6 +152,13 @@ export class MediaRelay {
 
         this.expiryTimer = setInterval(() => this.closeExpired(), EXPIRY_CHECK_MS);
 
+        const onStats: ((stats: IBroadcastStats[]) => void) | undefined = this._options.onStats;
+        if (onStats) {
+            const intervalMs: number = this._options.statsIntervalMs ?? STATS_INTERVAL_MS;
+
+            this.statsTimer = setInterval(() => onStats(this.takeStats(intervalMs)), intervalMs);
+        }
+
         PicoLogger.log(`Media Relay on port ${this.server.port}`, 'relay');
     }
 
@@ -144,6 +168,7 @@ export class MediaRelay {
 
     public stop(): Promise<void> {
         clearInterval(this.expiryTimer);
+        clearInterval(this.statsTimer);
 
         return this.server.stop(true);
     }
@@ -210,7 +235,7 @@ export class MediaRelay {
             return;
         }
 
-        const receiver: IReceiver = { gate: new ReceiverGate('main'), wanted: 'main', lastCongestedAt: 0 };
+        const receiver: IReceiver = { gate: new ReceiverGate('main'), wanted: 'main', lastCongestedAt: 0, sentBytes: 0, dropped: 0 };
         broadcast.receivers.set(ws, receiver);
 
         if (broadcast.tracks) {
@@ -220,7 +245,7 @@ export class MediaRelay {
         // The Frames since the last keyframe, so the picture shows at once.
         for (const frame of [...broadcast.cache.frames(receiver.gate.videoTrack), ...broadcast.cache.frames('audio')]) {
             if (receiver.gate.admit(frame, this.bufferedOf(ws) > CATCH_UP_BYTES ? 'saturated' : 'clear')) {
-                this.sendFrame(ws, frame.bytes);
+                this.sendFrame(ws, broadcast, receiver, frame.bytes);
             }
         }
     }
@@ -264,6 +289,12 @@ export class MediaRelay {
 
             return;
         }
+
+        const ingress: { bytes: number; frames: number; } = broadcast.ingress.get(frame.track) ?? { bytes: 0, frames: 0 };
+
+        ingress.bytes += bytes.byteLength;
+        ingress.frames++;
+        broadcast.ingress.set(frame.track, ingress);
 
         broadcast.cache.add(frame);
         this.fanOut(broadcast, frame);
@@ -348,16 +379,26 @@ export class MediaRelay {
                 receiver.gate.requestVideoTrack('main');
             }
 
+            // A Frame of a Track the Receiver does not get is not a drop.
+            const itsTrack: boolean = (frame.track === 'audio') || (frame.track === receiver.gate.videoTrack);
+
             if (receiver.gate.admit(frame, congestion)) {
-                this.sendFrame(ws, frame.bytes);
+                this.sendFrame(ws, broadcast, receiver, frame.bytes);
+            } else if (itsTrack) {
+                receiver.dropped++;
             }
         }
     }
 
     private sendFrame(
         ws: TRelaySocket,
+        broadcast: IRelayBroadcast,
+        receiver: IReceiver,
         bytes: Uint8Array,
     ): void {
+        broadcast.egressBytes += bytes.byteLength;
+        receiver.sentBytes += bytes.byteLength;
+
         const rtc: IRelayRtc | undefined = ws.data.rtc;
 
         if (!rtc?.channel) {
@@ -481,7 +522,7 @@ export class MediaRelay {
         let broadcast: IRelayBroadcast | undefined = this.broadcasts.get(key);
 
         if (!broadcast) {
-            broadcast = { cache: new KeyframeCache(MAX_CACHE_BYTES_PER_TRACK), receivers: new Map(), broadcasterIssuedAt: 0 };
+            broadcast = { cache: new KeyframeCache(MAX_CACHE_BYTES_PER_TRACK), receivers: new Map(), broadcasterIssuedAt: 0, egressBytes: 0, ingress: new Map() };
             this.broadcasts.set(key, broadcast);
         }
 
@@ -492,6 +533,55 @@ export class MediaRelay {
         ws: TRelaySocket,
     ): string {
         return `${ws.data.networkId}/${ws.data.broadcast}`;
+    }
+
+    /** What each Broadcast did since the last call, and resets the counters. */
+    private takeStats(
+        intervalMs: number,
+    ): IBroadcastStats[] {
+        const seconds: number = intervalMs / 1_000;
+        const kbps = (bytes: number): number => Math.round(bytes * 8 / seconds / 1_000);
+        const pathOf = (ws: TRelaySocket): TMediaPathName => ws.data.rtc?.channel ? 'webrtc' : 'websocket';
+        const at: string = new Date().toISOString();
+
+        return [...this.broadcasts.values()].map((broadcast: IRelayBroadcast): IBroadcastStats => {
+            const anyMember: TRelaySocket = (broadcast.broadcaster ?? broadcast.receivers.keys().next().value)!;
+            const tracks: Partial<Record<TTrack, ITrackStats>> = {};
+            const announced: TRelayMessage | undefined = broadcast.tracks ? parseRelayMessage(broadcast.tracks) : undefined;
+            const codecs: TTrackCodecs = announced?.type === 'tracks' ? announced.tracks : {};
+
+            for (const [track, ingress] of broadcast.ingress) {
+                tracks[track] = { codec: codecs[track], kbps: kbps(ingress.bytes), fps: Math.round(ingress.frames / seconds * 10) / 10 };
+            }
+
+            const stats: IBroadcastStats = {
+                networkId: anyMember.data.networkId,
+                broadcast: anyMember.data.broadcast,
+                at,
+                broadcaster: broadcast.broadcaster
+                    ? { address: broadcast.broadcaster.data.address, path: pathOf(broadcast.broadcaster), tracks }
+                    : undefined,
+                receivers: [...broadcast.receivers].map(([ws, receiver]: [TRelaySocket, IReceiver]) => ({
+                    address: ws.data.address,
+                    path: pathOf(ws),
+                    track: receiver.gate.videoTrack,
+                    kbps: kbps(receiver.sentBytes),
+                    dropped: receiver.dropped,
+                })),
+                egressBytes: broadcast.egressBytes,
+                receiverSeconds: broadcast.receivers.size * seconds,
+                cacheByteSeconds: broadcast.cache.bytes * seconds,
+            };
+
+            broadcast.egressBytes = 0;
+            broadcast.ingress.clear();
+            for (const receiver of broadcast.receivers.values()) {
+                receiver.sentBytes = 0;
+                receiver.dropped = 0;
+            }
+
+            return stats;
+        });
     }
 
     /** A new Broadcaster, or none: its Frames do not follow the last ones. */

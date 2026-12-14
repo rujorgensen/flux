@@ -10,3 +10,7 @@ export {
 export {
     GlobalClientManager,
 } from './_managers/global/global-client.manager';
+export {
+    type IBroadcastSummary,
+    BroadcastRepository,
+} from './business-logic/broadcasts/broadcast.repository';

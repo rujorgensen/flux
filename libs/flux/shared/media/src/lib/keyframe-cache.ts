@@ -48,6 +48,17 @@ export class KeyframeCache {
         return this.tracks.get(track)?.frames ?? [];
     }
 
+    /** The bytes held, over all Tracks. */
+    get bytes(): number {
+        let bytes: number = 0;
+
+        for (const cache of this.tracks.values()) {
+            bytes += cache.bytes;
+        }
+
+        return bytes;
+    }
+
     /** Call when the Broadcaster goes offline. */
     clear(): void {
         this.tracks.clear();

@@ -109,6 +109,14 @@ export class NetworkRepository {
     /**
      * Returns all network IDs stored in the database.
      */
+    /** True when the user belongs to the network. */
+    public async isMember(
+        userId: string,
+        networkId: string,
+    ): Promise<boolean> {
+        return (await this._prismaClient.userNetwork.count({ where: { userId, networkId } })) > 0;
+    }
+
     public async readAllNetworkIds(
     ): Promise<TNetworkId_S[]> {
         const networks = await this._prismaClient.network.findMany({
