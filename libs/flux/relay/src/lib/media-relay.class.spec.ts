@@ -304,6 +304,20 @@ describe('MediaRelay', () => {
         }, 15_000);
     });
 
+    describe('WebRTC', () => {
+        it('answers an offer with rtc-unavailable when it has no WebRTC, and keeps the socket', async () => {
+            const name: TBroadcastName = nextName();
+            const receiver: IClient = await connect(ticketFor(name, 'receiver'));
+
+            receiver.ws.send(JSON.stringify({ type: 'rtc-offer', sdp: 'v=0' }));
+            await settle();
+
+            expect(receiver.texts).toEqual([{ type: 'rtc-unavailable' }]);
+            expect(receiver.ws.readyState).toBe(WebSocket.OPEN);
+            receiver.ws.close();
+        });
+    });
+
     describe('a Receiver', () => {
         it('cannot publish: the Relay closes it', async () => {
             const name: TBroadcastName = nextName();

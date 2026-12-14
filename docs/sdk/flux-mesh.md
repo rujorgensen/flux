@@ -26,6 +26,12 @@ mesh.onReady(() => console.log('🚀 Mesh server running! Ready to receive conne
   also set `FLUX_MEDIA_RELAY_URL` to the Relay's public WebSocket URL, e.g. `wss://relay.example.com`.
   Without these, Broadcasts work but no Frames flow. A Relay restart drops the media sockets;
   the SDK reconnects with a new ticket. Run one Relay per deployment for now.
+- Optional, WebRTC on the Relay: set both `FLUX_MEDIA_RELAY_UDP_PORTS` (a range, e.g. `50000-50100`)
+  and `FLUX_MEDIA_RELAY_PUBLIC_IP` (the address clients reach the Relay at), and publish that UDP
+  range 1:1 on the host. Then Agents that have `RTCPeerConnection` move their Frames to a data channel
+  over UDP. The signaling goes over the Agent's WebSocket to the Relay, so it needs no STUN or TURN
+  server. Without these variables the Relay answers every offer with "no WebRTC", and Frames stay on
+  the WebSocket. Setting only one of them stops the Relay at start.
 - Mesh Processes on one Machine send to each other over Unix sockets instead of Redis. By default,
   the sockets are in `flux-mesh-{uid}` in the temp directory, so Processes of the same user find each
   other. Containers do not share that directory: set `FLUX_MACHINE_SOCKET_DIR` to a shared volume.

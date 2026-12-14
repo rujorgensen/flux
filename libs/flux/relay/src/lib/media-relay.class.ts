@@ -4,14 +4,20 @@
  * Messages of CPU or bandwidth. Flux is transport only: Frames pass through
  * unchanged, and the Relay reads only their clear-text header.
  *
- * This is the WebSocket transport. The Mesh decides who may connect and with
- * which role, and says so in a signed, single-use ticket.
+ * Every Member first opens a WebSocket. The Mesh decides who may connect and
+ * with which role, and says so in a signed, single-use ticket. The socket
+ * then carries the WebRTC signaling: when the Relay has WebRTC, the Frames
+ * move to a data channel over UDP, and back to the socket when the channel
+ * closes. Everything else stays on the socket.
  */
+import { type RTCDataChannel, RTCPeerConnection } from 'werift';
 import {
     type IFrame,
     type TCongestion,
     type TRelayMessage,
     type TVideoTrack,
+    FrameChunker,
+    FrameReassembler,
     KeyframeCache,
     ReceiverGate,
     decodeFrame,
@@ -24,12 +30,29 @@ export interface IMediaRelayOptions {
     readonly port: number;
     /** Shared with the Mesh, which signs the tickets. */
     readonly secret: string;
+    /** Without it, the Relay answers every offer with `rtc-unavailable`. */
+    readonly webrtc?: IMediaRelayWebRtcOptions;
+}
+
+export interface IMediaRelayWebRtcOptions {
+    /** The UDP ports for ICE, open on the host. */
+    readonly portRange: readonly [number, number];
+    /** The address Members reach the Relay at, given as an ICE host candidate. */
+    readonly publicAddress: string;
+}
+
+interface IRelayRtc {
+    readonly pc: RTCPeerConnection;
+    readonly chunker: FrameChunker;
+    // Set while the data channel is open: the Frames go there.
+    channel?: RTCDataChannel;
 }
 
 // The ticket of the socket. A renewal moves `issuedAt` and `expiresAt`.
 interface IRelaySession extends Omit<IVerifiedRelayTicket, 'issuedAt' | 'expiresAt'> {
     issuedAt: number;
     expiresAt: number;
+    rtc?: IRelayRtc;
 }
 
 type TRelaySocket = Bun.ServerWebSocket<IRelaySession>;
@@ -67,6 +90,10 @@ const CATCH_UP_BYTES: number = 32 * 1024 * 1024;
 // Above the worst case (the burst plus one Frame), so Bun never drops a send
 // that the gate has admitted.
 const BACKPRESSURE_LIMIT_BYTES: number = CATCH_UP_BYTES + (2 * MAX_FRAME_BYTES);
+// A TCP socket hides a keyframe burst in the kernel's send buffer (4 MiB on
+// Linux), so the WebSocket's buffered amount stays low. A data channel holds
+// the same burst in werift: count only what is above this as congestion.
+const RTC_SEND_BUFFER_BYTES: number = 4 * 1024 * 1024;
 const EXPIRY_CHECK_MS: number = 5_000;
 // A Receiver moved to sub goes back to main after this long without congestion.
 const UPGRADE_AFTER_MS: number = 10_000;
@@ -192,8 +219,8 @@ export class MediaRelay {
 
         // The Frames since the last keyframe, so the picture shows at once.
         for (const frame of [...broadcast.cache.frames(receiver.gate.videoTrack), ...broadcast.cache.frames('audio')]) {
-            if (receiver.gate.admit(frame, ws.getBufferedAmount() > CATCH_UP_BYTES ? 'saturated' : 'clear')) {
-                ws.send(frame.bytes);
+            if (receiver.gate.admit(frame, this.bufferedOf(ws) > CATCH_UP_BYTES ? 'saturated' : 'clear')) {
+                this.sendFrame(ws, frame.bytes);
             }
         }
     }
@@ -214,6 +241,15 @@ export class MediaRelay {
             return;
         }
 
+        this.onFrameBytes(ws, broadcast, new Uint8Array(message.buffer, message.byteOffset, message.byteLength));
+    }
+
+    /** A Frame from the socket or from the data channel. */
+    private onFrameBytes(
+        ws: TRelaySocket,
+        broadcast: IRelayBroadcast,
+        bytes: Uint8Array,
+    ): void {
         if ((ws.data.role !== 'broadcaster') || (broadcast.broadcaster !== ws)) {
             ws.close(4003, 'Only the Broadcaster can send Frames');
 
@@ -222,7 +258,7 @@ export class MediaRelay {
 
         let frame: IFrame;
         try {
-            frame = decodeFrame(new Uint8Array(message.buffer, message.byteOffset, message.byteLength));
+            frame = decodeFrame(bytes);
         } catch (error) {
             PicoLogger.warn(`Dropped a malformed Frame on '${ws.data.broadcast}': ${error instanceof Error ? error.message : 'unknown'}`, 'relay');
 
@@ -254,6 +290,12 @@ export class MediaRelay {
             return;
         }
 
+        if (message?.type === 'rtc-offer') {
+            void this.answerOffer(ws, broadcast, message.sdp);
+
+            return;
+        }
+
         const receiver: IReceiver | undefined = broadcast.receivers.get(ws);
 
         if ((message?.type === 'video-track') && receiver) {
@@ -265,6 +307,8 @@ export class MediaRelay {
     private onClose(
         ws: TRelaySocket,
     ): void {
+        this.closeRtc(ws);
+
         const key: string = this.keyOf(ws);
         const broadcast: IRelayBroadcast | undefined = this.broadcasts.get(key);
 
@@ -296,7 +340,7 @@ export class MediaRelay {
         const now: number = Date.now();
 
         for (const [ws, receiver] of broadcast.receivers) {
-            const congestion: TCongestion = congestionOf(ws.getBufferedAmount());
+            const congestion: TCongestion = congestionOf(this.bufferedOf(ws));
 
             if (congestion !== 'clear') {
                 receiver.lastCongestedAt = now;
@@ -305,9 +349,129 @@ export class MediaRelay {
             }
 
             if (receiver.gate.admit(frame, congestion)) {
-                ws.send(frame.bytes);
+                this.sendFrame(ws, frame.bytes);
             }
         }
+    }
+
+    private sendFrame(
+        ws: TRelaySocket,
+        bytes: Uint8Array,
+    ): void {
+        const rtc: IRelayRtc | undefined = ws.data.rtc;
+
+        if (!rtc?.channel) {
+            ws.send(bytes);
+
+            return;
+        }
+
+        for (const chunk of rtc.chunker.chunk(bytes)) {
+            rtc.channel.send(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+        }
+    }
+
+    private bufferedOf(
+        ws: TRelaySocket,
+    ): number {
+        const channel: RTCDataChannel | undefined = ws.data.rtc?.channel;
+
+        return channel ? Math.max(0, channel.bufferedAmount - RTC_SEND_BUFFER_BYTES) : ws.getBufferedAmount();
+    }
+
+    // ****************************************************************************
+    // *** WebRTC
+    // ****************************************************************************
+
+    /** Non-trickle: the offer and the answer hold all ICE candidates. */
+    private async answerOffer(
+        ws: TRelaySocket,
+        broadcast: IRelayBroadcast,
+        sdp: string,
+    ): Promise<void> {
+        const webrtc: IMediaRelayWebRtcOptions | undefined = this._options.webrtc;
+
+        if (!webrtc) {
+            ws.send(JSON.stringify({ type: 'rtc-unavailable' }));
+
+            return;
+        }
+
+        // A new offer replaces the last connection of the socket.
+        this.closeRtc(ws);
+
+        const rtc: IRelayRtc = {
+            pc: new RTCPeerConnection({
+                icePortRange: [webrtc.portRange[0], webrtc.portRange[1]],
+                iceAdditionalHostAddresses: [webrtc.publicAddress],
+                // The Member's checks reach the public address: no STUN needed.
+                iceUseDefaultStunServer: false,
+            }),
+            chunker: new FrameChunker(),
+        };
+        ws.data.rtc = rtc;
+
+        rtc.pc.onDataChannel.subscribe((channel: RTCDataChannel) => {
+            const reassembler: FrameReassembler = new FrameReassembler();
+            const useChannel = (state: string): void => {
+                if (ws.data.rtc !== rtc) {
+                    return;
+                }
+
+                if (state === 'open') {
+                    rtc.channel = channel;
+                } else if (state === 'closed') {
+                    this.closeRtc(ws, rtc);
+                }
+            };
+
+            useChannel(channel.readyState);
+            channel.stateChanged.subscribe(useChannel);
+            channel.onMessage.subscribe((data: string | Buffer) => {
+                if ((ws.data.rtc !== rtc) || (typeof data === 'string')) {
+                    return;
+                }
+
+                const bytes: Uint8Array | undefined = reassembler.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+
+                if (bytes) {
+                    this.onFrameBytes(ws, broadcast, bytes);
+                }
+            });
+        });
+
+        rtc.pc.connectionStateChange.subscribe((state: string) => {
+            if ((state === 'failed') || (state === 'closed')) {
+                this.closeRtc(ws, rtc);
+            }
+        });
+
+        try {
+            await rtc.pc.setRemoteDescription({ type: 'offer', sdp });
+            await rtc.pc.setLocalDescription(await rtc.pc.createAnswer());
+        } catch (error) {
+            PicoLogger.warn(`Could not answer a WebRTC offer on '${ws.data.broadcast}': ${error instanceof Error ? error.message : 'unknown'}`, 'relay');
+            this.closeRtc(ws, rtc);
+
+            return;
+        }
+
+        if ((ws.data.rtc === rtc) && rtc.pc.localDescription) {
+            ws.send(JSON.stringify({ type: 'rtc-answer', sdp: rtc.pc.localDescription.sdp }));
+        }
+    }
+
+    /** The Frames go back to the socket. With `rtc`, only if it is still the current one. */
+    private closeRtc(
+        ws: TRelaySocket,
+        rtc: IRelayRtc | undefined = ws.data.rtc,
+    ): void {
+        if (!rtc || (ws.data.rtc !== rtc)) {
+            return;
+        }
+
+        ws.data.rtc = undefined;
+        void rtc.pc.close().catch(() => undefined);
     }
 
     private broadcastOf(

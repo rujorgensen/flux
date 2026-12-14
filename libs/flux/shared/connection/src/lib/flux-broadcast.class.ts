@@ -1,6 +1,10 @@
 /**
  * A joined Broadcast (ADR-0006). The Mesh gives the role and the live /
- * offline state; the Frames go through the Media Relay, over a WebSocket.
+ * offline state; the Frames go through the Media Relay. The WebSocket to the
+ * Relay opens first, so Frames flow at once. Where `RTCPeerConnection`
+ * exists, the handle then offers WebRTC over that socket and moves the Frames
+ * to a data channel. When the channel fails,
+ * the Frames go back to the socket and WebRTC is tried again later.
  */
 import type {
     TBroadcastName,
@@ -12,6 +16,8 @@ import {
     type TTrack,
     type TTrackCodecs,
     type TVideoTrack,
+    FrameChunker,
+    FrameReassembler,
     decodeFrame,
     encodeFrame,
     parseRelayMessage,
@@ -29,8 +35,8 @@ export interface IMediaFrame {
     readonly data: Uint8Array;
 }
 
-/** How the Frames travel. FLUX-26 adds `webrtc`, FLUX-28 adds `lan`. */
-export type TMediaPath = 'websocket';
+/** How the Frames travel. FLUX-28 adds `lan`. */
+export type TMediaPath = 'webrtc' | 'websocket';
 
 /** Where to connect for Frames: from the Mesh, with each join. */
 export interface IRelayAccess {
@@ -59,6 +65,19 @@ const MAX_RECONNECT_DELAY_MS: number = 30_000;
 // A Relay ticket lives 5 minutes: renew it well before, so a failed renewal
 // can be tried again.
 const RENEW_TICKET_EVERY_MS: number = 120_000;
+// Without a STUN server, gathering takes milliseconds: this is a safety net.
+const RTC_GATHER_TIMEOUT_MS: number = 3_000;
+// From the offer to an open data channel.
+const RTC_CONNECT_TIMEOUT_MS: number = 10_000;
+const MIN_RTC_RETRY_DELAY_MS: number = 5_000;
+const MAX_RTC_RETRY_DELAY_MS: number = 60_000;
+
+interface IRtcPath {
+    readonly pc: RTCPeerConnection;
+    readonly chunker: FrameChunker;
+    // Set while the data channel is open: the Frames go there.
+    channel?: RTCDataChannel;
+}
 
 export class FluxBroadcast extends EventEmitter<{
     // The Broadcaster went live or offline.
@@ -73,7 +92,7 @@ export class FluxBroadcast extends EventEmitter<{
     frame: IMediaFrame;
     // Receiver: the Broadcaster announced the codec of each Track.
     tracks: TTrackCodecs;
-    // The path to the Relay opened (`websocket`) or closed (`undefined`).
+    // The path to the Relay changed (`webrtc`, `websocket`) or closed (`undefined`).
     path: TMediaPath | undefined;
 }> {
 
@@ -87,6 +106,9 @@ export class FluxBroadcast extends EventEmitter<{
     private reconnectDelayMs: number = MIN_RECONNECT_DELAY_MS;
     private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     private renewTimer: ReturnType<typeof setInterval> | undefined;
+    private rtc: IRtcPath | undefined;
+    private rtcTimer: ReturnType<typeof setTimeout> | undefined;
+    private rtcRetryDelayMs: number = MIN_RTC_RETRY_DELAY_MS;
     // Encryption and decryption are async: chain them so Frames keep their order.
     private sendChain: Promise<void> = Promise.resolve();
     private receiveChain: Promise<void> = Promise.resolve();
@@ -152,8 +174,13 @@ export class FluxBroadcast extends EventEmitter<{
         this.sendChain = this.sendChain
             .then(async (): Promise<void> => {
                 const payload: Uint8Array = cipher ? await cipher.encrypt(frame, frame.data) : frame.data;
+                const channel: RTCDataChannel | undefined = this.rtc?.channel;
 
-                if (this.relaySocket?.readyState === WebSocket.OPEN) {
+                if (channel && this.rtc) {
+                    for (const chunk of this.rtc.chunker.chunk(encodeFrame(frame, payload))) {
+                        channel.send(chunk);
+                    }
+                } else if (this.relaySocket?.readyState === WebSocket.OPEN) {
                     this.relaySocket.send(encodeFrame(frame, payload));
                 }
             })
@@ -211,6 +238,7 @@ export class FluxBroadcast extends EventEmitter<{
         this.closed = true;
         clearTimeout(this.reconnectTimer);
         clearInterval(this.renewTimer);
+        this.closeRtc();
         this.relaySocket?.close();
     }
 
@@ -240,6 +268,8 @@ export class FluxBroadcast extends EventEmitter<{
             } else if (this.wantedVideoTrack !== 'main') {
                 ws.send(JSON.stringify({ type: 'video-track', track: this.wantedVideoTrack }));
             }
+
+            void this.startRtc(ws);
         });
 
         ws.addEventListener('message', (event: MessageEvent) => this.onRelayMessage(event.data as string | ArrayBuffer));
@@ -251,6 +281,8 @@ export class FluxBroadcast extends EventEmitter<{
 
             this.relaySocket = undefined;
             clearInterval(this.renewTimer);
+            // WebRTC is signaled on this socket, and lives as long as it.
+            this.closeRtc();
             this.setPath(undefined);
 
             if (this.closed) {
@@ -319,14 +351,27 @@ export class FluxBroadcast extends EventEmitter<{
             if (message?.type === 'tracks') {
                 this._tracks = message.tracks;
                 this.emit('tracks', message.tracks);
+            } else if ((message?.type === 'rtc-answer') && this.rtc) {
+                const rtc: IRtcPath = this.rtc;
+
+                rtc.pc.setRemoteDescription({ type: 'answer', sdp: message.sdp }).catch(() => this.dropRtc(rtc));
+            } else if (message?.type === 'rtc-unavailable') {
+                // Not on this socket: the next one asks again.
+                this.closeRtc();
             }
 
             return;
         }
 
+        this.onFrameBytes(new Uint8Array(data));
+    }
+
+    private onFrameBytes(
+        bytes: Uint8Array,
+    ): void {
         let frame: IFrame;
         try {
-            frame = decodeFrame(new Uint8Array(data));
+            frame = decodeFrame(bytes);
         } catch {
             return;
         }
@@ -340,6 +385,113 @@ export class FluxBroadcast extends EventEmitter<{
                 this.emit('frame', { track: frame.track, keyframe: frame.keyframe, timestamp: frame.timestamp, data: data_ });
             })
             .catch(() => PicoLogger.error(`Could not decrypt a Frame on '${this.name}': is the secretKey the same as the Broadcaster's?`, 'broadcast'));
+    }
+
+    // ****************************************************************************
+    // *** WebRTC path
+    // ****************************************************************************
+
+    /** Offers a data channel to the Relay over `ws`, with all ICE candidates (no trickle). */
+    private async startRtc(
+        ws: WebSocket,
+    ): Promise<void> {
+        // In Bun, a polyfill such as werift's provides it.
+        if (this.closed || (this.relaySocket !== ws) || (typeof globalThis.RTCPeerConnection !== 'function')) {
+            return;
+        }
+
+        this.closeRtc();
+
+        const pc: RTCPeerConnection = new RTCPeerConnection();
+        // Reliable and ordered, as the WebSocket: the Relay drops Frames for a
+        // slow Receiver. Partial reliability (maxRetransmits) lost Frames
+        // between Chrome and werift even on localhost.
+        const channel: RTCDataChannel = pc.createDataChannel('frames');
+        const reassembler: FrameReassembler = new FrameReassembler();
+        const rtc: IRtcPath = { pc, chunker: new FrameChunker() };
+
+        this.rtc = rtc;
+        channel.binaryType = 'arraybuffer';
+
+        channel.addEventListener('open', () => {
+            if (this.rtc !== rtc) {
+                return;
+            }
+
+            clearTimeout(this.rtcTimer);
+            this.rtcRetryDelayMs = MIN_RTC_RETRY_DELAY_MS;
+            rtc.channel = channel;
+            this.setPath('webrtc');
+        });
+        channel.addEventListener('close', () => this.dropRtc(rtc));
+        channel.addEventListener('message', (event: MessageEvent) => {
+            const bytes: Uint8Array | undefined = ((this.rtc === rtc) && (event.data instanceof ArrayBuffer)) ? reassembler.push(new Uint8Array(event.data)) : undefined;
+
+            if (bytes) {
+                this.onFrameBytes(bytes);
+            }
+        });
+        pc.addEventListener('connectionstatechange', () => {
+            if ((pc.connectionState === 'failed') || (pc.connectionState === 'closed')) {
+                this.dropRtc(rtc);
+            }
+        });
+
+        this.rtcTimer = setTimeout(() => this.dropRtc(rtc), RTC_CONNECT_TIMEOUT_MS);
+
+        try {
+            await pc.setLocalDescription(await pc.createOffer());
+            await new Promise<void>((resolve: () => void) => {
+                const check = (): void => {
+                    if (pc.iceGatheringState === 'complete') {
+                        resolve();
+                    }
+                };
+
+                pc.addEventListener('icegatheringstatechange', check);
+                setTimeout(resolve, RTC_GATHER_TIMEOUT_MS);
+                check();
+            });
+        } catch {
+            this.dropRtc(rtc);
+
+            return;
+        }
+
+        if ((this.rtc === rtc) && (ws.readyState === WebSocket.OPEN) && pc.localDescription) {
+            ws.send(JSON.stringify({ type: 'rtc-offer', sdp: pc.localDescription.sdp }));
+        }
+    }
+
+    /** The data channel failed: back to the socket, and try WebRTC again later. */
+    private dropRtc(
+        rtc: IRtcPath,
+    ): void {
+        if (this.rtc !== rtc) {
+            return;
+        }
+
+        this.closeRtc();
+
+        const ws: WebSocket | undefined = this.relaySocket;
+
+        if (!ws) {
+            return;
+        }
+
+        this.setPath('websocket');
+
+        const delayMs: number = this.rtcRetryDelayMs;
+        this.rtcRetryDelayMs = Math.min(delayMs * 2, MAX_RTC_RETRY_DELAY_MS);
+        this.rtcTimer = setTimeout(() => void this.startRtc(ws), delayMs);
+    }
+
+    private closeRtc(): void {
+        const rtc: IRtcPath | undefined = this.rtc;
+
+        this.rtc = undefined;
+        clearTimeout(this.rtcTimer);
+        rtc?.pc.close();
     }
 
     private sendTracks(): void {

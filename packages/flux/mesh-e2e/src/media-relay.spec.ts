@@ -1,7 +1,8 @@
 /**
- * The Media Relay over WebSockets (ADR-0006, FLUX-25): the Mesh gives each
- * Member a single-use ticket for the Relay, and Frames flow from the
- * Broadcaster to the Receivers through it.
+ * The Media Relay (ADR-0006): the Mesh gives each Member a single-use ticket
+ * for the Relay, and Frames flow from the Broadcaster to the Receivers through
+ * it. Over WebSockets (FLUX-25), and over WebRTC data channels where the
+ * Agent has `RTCPeerConnection` (FLUX-26).
  */
 import {
     FluxAuthority,
@@ -22,7 +23,8 @@ import {
     expect,
 } from 'bun:test';
 import type { Subprocess } from 'bun';
-import { MediaRelay } from '@flux/relay';
+import { installPolyfill } from 'werift/polyfill';
+import { type IMediaRelayOptions, MediaRelay } from '@flux/relay';
 import {
     generateRandomSafePort,
     seedNetworkTokens,
@@ -40,13 +42,21 @@ const frame = (
     timestamp: number,
 ): IMediaFrame => ({ track, keyframe, timestamp, data: new Uint8Array([timestamp % 256, 7, 7, 7]) });
 
-describe('Media Relay over WebSockets', () => {
+describe('Media Relay', () => {
     const meshPort: number = generateRandomSafePort();
     // The port the system gives the first Relay; a restart takes it again.
     let relayPort: number;
     const agents: FluxAgent[] = [];
     let mesh: Subprocess;
     let relay: MediaRelay;
+    // WebRTC is on, but the Agents use it only in the WebRTC tests, where
+    // `RTCPeerConnection` exists.
+    const udpPort: number = 40_000 + Math.floor(Math.random() * 20_000);
+    const relayOptions = (port: number): IMediaRelayOptions => ({
+        port,
+        secret: RELAY_SECRET,
+        webrtc: { portRange: [udpPort, udpPort + 50], publicAddress: '127.0.0.1' },
+    });
     let fluxAuthority: FluxAuthority;
     let authority: FluxAuthorityNetworkConnection;
     let nameCounter: number = 0;
@@ -76,7 +86,7 @@ describe('Media Relay over WebSockets', () => {
         const received: IMediaFrame[] = [];
         receiver.on('frame', (received_: IMediaFrame) => received.push(received_));
 
-        await waitFor(() => (sender.path === 'websocket') && (receiver.path === 'websocket'), 3_000, 'both paths to the Relay');
+        await waitFor(() => !!sender.path && !!receiver.path, 3_000, 'both paths to the Relay');
 
         return { sender, receiver, received };
     };
@@ -87,7 +97,7 @@ describe('Media Relay over WebSockets', () => {
         process.env.FLUX_MESH_REDIS_URL = redisURL;
         await seedNetworkTokens(redisURL, NETWORK_ID, [NETWORK_ACCESS_TOKEN]);
 
-        relay = new MediaRelay({ port: 0, secret: RELAY_SECRET });
+        relay = new MediaRelay(relayOptions(0));
         relayPort = relay.port;
         process.env['FLUX_MEDIA_RELAY_URL'] = `ws://localhost:${relayPort}`;
         process.env['FLUX_MEDIA_RELAY_SECRET'] = RELAY_SECRET;
@@ -171,7 +181,7 @@ describe('Media Relay over WebSockets', () => {
 
         await relay.stop();
         await waitFor(() => (sender.path === undefined) && (receiver.path === undefined), 3_000, 'both paths to close');
-        relay = new MediaRelay({ port: relayPort, secret: RELAY_SECRET });
+        relay = new MediaRelay(relayOptions(relayPort));
 
         await waitFor(() => (sender.path === 'websocket') && (receiver.path === 'websocket'), 5_000, 'both paths again');
         sender.sendFrame(frame('main', true, 9));
@@ -184,7 +194,7 @@ describe('Media Relay over WebSockets', () => {
     ): Promise<void> => {
         await relay.stop();
         await whileDown();
-        relay = new MediaRelay({ port: relayPort, secret: RELAY_SECRET });
+        relay = new MediaRelay(relayOptions(relayPort));
     };
 
     it('drops a Receiver that the Authority refuses when it connects to the Relay again', async () => {
@@ -235,4 +245,45 @@ describe('Media Relay over WebSockets', () => {
         await Bun.sleep(1_500);
         expect(receiver.path).toBeUndefined();
     }, 15_000);
+
+    describe('over WebRTC', () => {
+        let uninstall: () => void;
+
+        beforeAll(() => {
+            // What a Bun Agent does to get WebRTC. No STUN: the Relay is on localhost.
+            uninstall = installPolyfill({ mediaRegister: [], peerConnectionConfig: { iceUseDefaultStunServer: false } });
+        });
+
+        afterAll(() => uninstall());
+
+        it('moves the Frames to a data channel, and splits a large keyframe into chunks', async () => {
+            const { sender, receiver, received } = await setupBroadcast(undefined);
+            await waitFor(() => (sender.path === 'webrtc') && (receiver.path === 'webrtc'), 5_000, 'both paths on WebRTC');
+
+            const keyframe: IMediaFrame = { track: 'main', keyframe: true, timestamp: 1, data: new Uint8Array(1_000_000).map((_, i: number) => i % 251) };
+            const sent: IMediaFrame[] = [keyframe, frame('audio', true, 2), frame('main', false, 3)];
+            for (const sent_ of sent) {
+                sender.sendFrame(sent_);
+            }
+
+            await waitFor(() => received.length === 3, 5_000, 'three Frames at the Receiver');
+            expect(received).toEqual(sent);
+        }, 20_000);
+
+        it('falls back to the WebSocket when the data channel fails, and moves back to WebRTC later', async () => {
+            const { sender, receiver, received } = await setupBroadcast(undefined);
+            await waitFor(() => (sender.path === 'webrtc') && (receiver.path === 'webrtc'), 5_000, 'both paths on WebRTC');
+
+            // As a lost network path would.
+            (receiver as unknown as { rtc: { pc: RTCPeerConnection; }; }).rtc.pc.close();
+            await waitFor(() => receiver.path === 'websocket', 3_000, 'the Receiver back on the WebSocket');
+
+            sender.sendFrame(frame('main', true, 11));
+            await waitFor(() => received.some((received_) => received_.timestamp === 11), 3_000, 'a Frame over the WebSocket');
+
+            await waitFor(() => receiver.path === 'webrtc', 10_000, 'the Receiver on WebRTC again');
+            sender.sendFrame(frame('main', false, 12));
+            await waitFor(() => received.some((received_) => received_.timestamp === 12), 3_000, 'a Frame over WebRTC again');
+        }, 30_000);
+    });
 });

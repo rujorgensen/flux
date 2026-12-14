@@ -22,13 +22,20 @@ chat is in scope as N Broadcasts, one per participant.
   The payload is optionally end-to-end encrypted with the Agent's `secretKey`, as Messages are. The
   Relay needs only the header.
 - **Media Relay.** A separate service fans the frames out, so video cannot starve Messages of CPU or
-  bandwidth. It can run on another machine. The Mesh keeps auth, Broadcast state and WebRTC signaling,
-  and tells the SDK which Relay to use. The developer configures only `domain`.
+  bandwidth. It can run on another machine. The Mesh keeps auth and Broadcast state, and tells the
+  SDK which Relay to use. The WebRTC signaling with the Relay goes over the Member's Relay WebSocket,
+  which the Mesh's ticket already authorizes (FLUX-26). The Mesh keeps the signaling for LAN-direct. The developer configures only `domain`.
 - **Transport-agnostic.** Frame format, drop rules, track switching and the keyframe cache live in one
-  shared library. Transports are adapters: WebRTC data channels (unordered, no retransmits) first,
-  WebSocket as fallback, WebTransport later.
-- **Fallback.** The SDK tries WebRTC. After about 3 s without a connection it uses WebSocket, and it
-  retries WebRTC in the background. The current path (`lan`, `webrtc`, `websocket`) is visible to the
+  shared library. Transports are adapters: WebRTC data channels and WebSocket now, WebTransport later.
+  The data channel is reliable and ordered, as the WebSocket is: the Relay's drop rules, not the
+  transport, keep the latency low. Unordered without retransmits loses almost every large keyframe
+  (one lost packet of about 870 loses it), and late keyframes are useless to a decoder. Partial
+  reliability (`maxRetransmits`) lost Frames between Chrome and werift even on localhost. Frames larger
+  than one data channel message (64 KiB in werift) travel in chunks.
+- **Fallback.** The SDK opens the WebSocket first, so Frames flow at once, then offers WebRTC over it
+  and moves the Frames to the data channel when it opens. When the channel fails, the Frames go back
+  to the WebSocket and the SDK tries WebRTC again with backoff. Control messages (tickets, codecs,
+  track requests) stay on the WebSocket. The current path (`lan`, `webrtc`, `websocket`) is visible to the
   developer and in the Portal.
 - **Slow receivers.** The Relay skips frames up to the next keyframe, then moves the receiver to the
   sub stream at a keyframe. It drops video before audio. A receiver with a poor connection is not
@@ -66,7 +73,9 @@ chat is in scope as N Broadcasts, one per participant.
 
 ## Consequences
 
-- v1 needs server-side WebRTC in Bun (Relay and `flux-rtsp`) and the open ADR-0003 work: multi-peer,
-  ICE candidate exchange, sender identity.
-- The Relay host must expose UDP ports. The Coolify proxy is built for HTTP and WebSocket.
+- Server-side WebRTC in Bun is werift: the Relay uses it directly, Bun Agents through its
+  `RTCPeerConnection` polyfill. LAN-direct still needs the open ADR-0003 work for Agent-to-Agent
+  peering: multi-peer, ICE candidate exchange, sender identity.
+- The Relay host must expose UDP ports for WebRTC (`FLUX_MEDIA_RELAY_UDP_PORTS`,
+  `FLUX_MEDIA_RELAY_PUBLIC_IP`). Without them, the Relay stays on WebSocket. The Coolify proxy is built for HTTP and WebSocket.
 - Video through the Relay is visible to the operator only as headers when `secretKey` is set.
