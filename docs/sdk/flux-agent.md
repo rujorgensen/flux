@@ -36,7 +36,7 @@ fire-and-forget / at-most-once.
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `domain` | `string` | `https://mesh.persistica.io` | Mesh URL incl. protocol. Override only for self-hosted Flux. Point at the **Mesh**, not the Portal. |
-| `secretKey` | `string` | – | Optional client-side payload encryption key. Not known to Flux. |
+| `secretKey` | `string` | – | Optional end-to-end encryption key, never sent to Flux. Channel Message and Broadcast Frame payloads are encrypted with AES-256-GCM, so the Mesh cannot read them. Agents with the same `secretKey` read each other's Messages, and still read plain ones. An Agent without it, or with another key, drops encrypted Messages and logs an error. flux-lite devices cannot decrypt. |
 | `retries` | `number` | `10000` | Times to retry a failed message send. |
 
 The wait budget for `connect()` while no Authority is present is fixed by the SDK (not configurable)

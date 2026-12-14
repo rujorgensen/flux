@@ -125,7 +125,8 @@ An HTTP/1.0 POST and a minimal WebSocket client, over Espruino's `net` and `tls`
 ## Not supported
 
 - **Payload encryption** (`secretKey` in `@persistica/flux-agent`). Flux uses AES-256-GCM with PBKDF2, and
-  Espruino has no GCM. A device sees and sends plain payloads.
+  Espruino has no GCM. A device sees and sends plain payloads. A Message from an Agent with a
+  `secretKey` reaches the device as an unreadable `e:…` string.
 - **WebRTC** (Agent-to-Agent peering, `onDirectPublish`).
 - **RPC** requests from the mesh. flux-lite ignores them.
 

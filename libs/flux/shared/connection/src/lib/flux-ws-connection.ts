@@ -40,6 +40,7 @@ import { FluxNetworkChannel } from './flux-network-channel.class';
 import { PicoLogger } from '@utils/pico-logger';
 import { RECONNECTION_DELAY_ON_KICK_MS } from '../../../ws/src/lib/ws-client';
 import { ChannelStateManager } from './channel-state-manager';
+import { MessageCipher, SEALED_PREFIX } from './message-cipher';
 import { BroadcastStateManager } from './broadcast-state-manager';
 import type { FluxBroadcast } from './flux-broadcast.class';
 
@@ -114,6 +115,11 @@ export class FluxWebSocketConnection {
 
     private readonly channelStateManager: ChannelStateManager = new ChannelStateManager();
     private readonly broadcastStateManager: BroadcastStateManager;
+    // With a `secretKey`, Channel Message payloads are encrypted end to end.
+    private readonly messageCipher: MessageCipher | undefined;
+    // Encryption and decryption are async: chain them so Messages keep their order.
+    private sendChain: Promise<void> = Promise.resolve();
+    private receiveChain: Promise<void> = Promise.resolve();
 
     // Whether the authority-side channel-change subscription was requested. The
     // mesh ties it to the socket, so a re-signed-on connection has to ask again.
@@ -154,6 +160,7 @@ export class FluxWebSocketConnection {
             },
             this.options.secretKey,
         );
+        this.messageCipher = this.options.secretKey ? new MessageCipher(this.options.secretKey) : undefined;
 
         this.socket = this.createSocket(this.token);
 
@@ -422,16 +429,33 @@ export class FluxWebSocketConnection {
         message: string | T,
     ): void {
 
-        if (this.webSocketClient) {
-            // Every payload is tagged so the receiver can decode unambiguously:
-            //   's:' → raw string, 'o:' → JSON. Tagging strings too avoids the
-            //   collision where a string literally starting with 'o:' would be
-            //   mistaken for JSON on the receiving end.
-            const messageString: string = typeof message === 'string'
-                ? `s:${message}`
-                : `o:${JSON.stringify(message)}`;
+        // Every payload is tagged so the receiver can decode unambiguously:
+        //   's:' → raw string, 'o:' → JSON. Tagging strings too avoids the
+        //   collision where a string literally starting with 'o:' would be
+        //   mistaken for JSON on the receiving end. With a `secretKey`, the
+        //   tagged payload is sealed as 'e:…'.
+        const messageString: string = typeof message === 'string'
+            ? `s:${message}`
+            : `o:${JSON.stringify(message)}`;
+        const cipher: MessageCipher | undefined = this.messageCipher;
 
-            this.webSocketClient.send(`${NETWORK_CHANNEL_PUBLISH}:${channelName}:${messageString}`);
+        if (!cipher) {
+            this.sendPublish(channelName, messageString);
+
+            return;
+        }
+
+        this.sendChain = this.sendChain
+            .then(async (): Promise<void> => this.sendPublish(channelName, await cipher.seal(channelName, messageString)))
+            .catch((error: unknown) => console.error(`Could not encrypt a message for channel "${channelName}": ${String(error)}`));
+    }
+
+    private sendPublish(
+        channelName: TChannelName,
+        payload: string,
+    ): void {
+        if (this.webSocketClient) {
+            this.webSocketClient.send(`${NETWORK_CHANNEL_PUBLISH}:${channelName}:${payload}`);
         } else {
             console.warn(`Cannot publish to channel "${channelName}": the connection is down. Message dropped.`);
         }
@@ -677,29 +701,8 @@ export class FluxWebSocketConnection {
 
                 if (validateChannelNameOrThrow(channelName)) {
 
-                    const topicCallbacks: Set<TMessageCallback> | undefined = this.channelCallbacks.get(channelName);
-                    if (topicCallbacks) {
-                        const raw: string = message_.slice(thirdColon + 1);
-
-                        // Decode the payload tag written by `publish`:
-                        //   'o:' → JSON, 's:' → raw string. Untagged payloads are
-                        //   treated as legacy raw strings.
-                        let data: string;
-                        if (raw.startsWith('o:')) {
-                            try {
-                                data = JSON.parse(raw.substring(2));
-                            } catch {
-                                data = raw.substring(2);
-                            }
-                        } else if (raw.startsWith('s:')) {
-                            data = raw.substring(2);
-                        } else {
-                            data = raw;
-                        }
-
-                        for (const cb of topicCallbacks) {
-                            cb(data);
-                        }
+                    if (this.channelCallbacks.has(channelName)) {
+                        this.receivePublish(channelName, message_.slice(thirdColon + 1));
                     }
                 }
 
@@ -761,6 +764,59 @@ export class FluxWebSocketConnection {
 
                 PicoLogger.log(`🔌 Unhandled type: "${message_}"`, 'ws-client');
                 return;
+        }
+    }
+
+    /** A sealed payload is opened first; with a cipher, all payloads keep their order. */
+    private receivePublish(
+        channelName: TChannelName,
+        raw: string,
+    ): void {
+        const cipher: MessageCipher | undefined = this.messageCipher;
+
+        if (!raw.startsWith(SEALED_PREFIX)) {
+            if (cipher) {
+                this.receiveChain = this.receiveChain.then(() => this.deliverPublish(channelName, raw));
+            } else {
+                this.deliverPublish(channelName, raw);
+            }
+
+            return;
+        }
+
+        if (!cipher) {
+            console.error(`Dropped an encrypted message on channel "${channelName}": this Agent has no secretKey.`);
+
+            return;
+        }
+
+        this.receiveChain = this.receiveChain
+            .then(async (): Promise<void> => this.deliverPublish(channelName, await cipher.open(channelName, raw)))
+            .catch(() => console.error(`Could not decrypt a message on channel "${channelName}": is the secretKey the same as the sender's?`));
+    }
+
+    private deliverPublish(
+        channelName: TChannelName,
+        raw: string,
+    ): void {
+        // Decode the payload tag written by `publish`:
+        //   'o:' → JSON, 's:' → raw string. Untagged payloads are
+        //   treated as legacy raw strings.
+        let data: string;
+        if (raw.startsWith('o:')) {
+            try {
+                data = JSON.parse(raw.substring(2));
+            } catch {
+                data = raw.substring(2);
+            }
+        } else if (raw.startsWith('s:')) {
+            data = raw.substring(2);
+        } else {
+            data = raw;
+        }
+
+        for (const cb of this.channelCallbacks.get(channelName) ?? []) {
+            cb(data);
         }
     }
 }
