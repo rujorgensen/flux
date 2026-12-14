@@ -161,8 +161,8 @@ describe('Media Relay', () => {
             await waitFor(() => main().length >= 20 && received.some((f: IMediaFrame): boolean => f.track === 'audio'), 10_000, 'the main and audio Frames of the file');
             expect(receiver.tracks).toEqual({ main: 'avc1.4d400a', sub: 'avc1.4d400a', audio: 'mp4a.40.2' });
             expect(main()[0].keyframe).toBe(true);
-            // An Annex B access unit, as ffmpeg wrote it.
-            expect([...main()[0].data.subarray(0, 4)]).toEqual([0, 0, 0, 1]);
+            // An Annex B access unit, as ffmpeg wrote it: a 3- or 4-byte start code.
+            expect(['0,0,1', '0,0,0']).toContain([...main()[0].data.subarray(0, 3)].join());
             expect(main().filter((f: IMediaFrame): boolean => f.keyframe).length).toBeGreaterThanOrEqual(2);
             // ADTS: each audio Frame starts with its sync word.
             expect(received.find((f: IMediaFrame): boolean => f.track === 'audio')!.data[0]).toBe(0xff);

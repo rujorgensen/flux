@@ -41,6 +41,11 @@ jobs:
             test_target: bun-test
             tag_prefix: flux-lite-v
             watch_paths: packages/flux/lite
+          - project_name: persistica-flux-rtsp
+            package_dir: packages/flux/rtsp
+            test_target: bun-test
+            tag_prefix: flux-rtsp-v
+            watch_paths: packages/flux/rtsp
 
     steps:
       - name: Checkout repository
