@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { type TTrack, decodeFrame, encodeFrame } from '@flux/shared/media';
 import type { TBroadcastName, TBroadcastRole } from '@flux/shared/types';
 import * as jwt from 'jsonwebtoken';
-import { MediaRelay } from './media-relay.class';
+import { type IRelayLoad, MediaRelay } from './media-relay.class';
 import { signRelayTicket } from './relay-ticket';
 
 const SECRET: string = 'relay-spec-secret';
@@ -28,8 +28,9 @@ const ticketFor = (
 
 async function connect(
 	ticket: string,
+	port: number = relay.port,
 ): Promise<IClient> {
-	const ws: WebSocket = new WebSocket(`ws://localhost:${relay.port}/?ticket=${ticket}`);
+	const ws: WebSocket = new WebSocket(`ws://localhost:${port}/?ticket=${ticket}`);
 	ws.binaryType = 'arraybuffer';
 	const client: IClient = {
 		ws,
@@ -342,5 +343,48 @@ describe('MediaRelay', () => {
 
 			expect(other.texts).toEqual([]);
 		});
+	});
+
+	describe('the Relay load', () => {
+		it('measures what the Relay did since the last call, and /health?verbose=1 returns it', async () => {
+			// A Relay of its own, so no other test leaves a socket on it.
+			const loadRelay: MediaRelay = new MediaRelay({ port: 0, secret: SECRET });
+
+			try {
+				// Reset the counters before the measurement.
+				loadRelay.takeLoad(1_000);
+
+				const name: TBroadcastName = nextName();
+				const receiver: IClient = await connect(ticketFor(name, 'receiver'), loadRelay.port);
+				const broadcaster: IClient = await connect(ticketFor(name, 'broadcaster'), loadRelay.port);
+				// 250 kbit over a 1 s window, so the rounded numbers are exact.
+				const payload: Uint8Array = new Uint8Array(31_250);
+				const bytes: Uint8Array<ArrayBuffer> = encodeFrame({ track: 'main', keyframe: true, timestamp: 1 }, payload);
+
+				broadcaster.ws.send(bytes);
+				await settle();
+
+				const load: IRelayLoad = loadRelay.takeLoad(1_000);
+
+				expect(load.broadcasts).toBe(1);
+				expect(load.sockets).toBe(2);
+				expect(load.receivers).toBe(1);
+				expect(load.ingestKbps).toBe(Math.round(bytes.byteLength * 8 / 1_000));
+				expect(load.egressKbps).toBe(Math.round(bytes.byteLength * 8 / 1_000));
+				expect(load.cacheBytes).toBe(bytes.byteLength);
+				expect(load.rssBytes).toBeGreaterThan(0);
+				expect(load.cpuPercent).toBeGreaterThanOrEqual(0);
+
+				const answered: unknown = await (await fetch(`http://localhost:${loadRelay.port}/health?verbose=1`)).json();
+
+				expect(answered).toEqual(load);
+				expect(await (await fetch(`http://localhost:${loadRelay.port}/health`)).text()).toBe('ok');
+
+				receiver.ws.close();
+				broadcaster.ws.close();
+			} finally {
+				await loadRelay.stop();
+			}
+		}, 15_000);
 	});
 });

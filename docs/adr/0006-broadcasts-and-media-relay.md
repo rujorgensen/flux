@@ -70,6 +70,16 @@ chat is in scope as N Broadcasts, one per participant.
   allows scripts only their declared keys), so two Broadcasts that go live at the same moment can pass
   the limit by one.
 
+## Relay load
+
+- The Relay measures its own process every stats interval (FLUX-45): CPU percent, resident memory
+  (RSS), total egress and ingest kbit/s, the count of sockets, Broadcasts and Receivers, and the
+  keyframe cache bytes. It logs one line per interval, and `GET /health?verbose=1` returns the last
+  measurement as JSON. Plain `GET /health` keeps answering `ok` with 200: the Docker health check
+  and the deploy check use it. The numbers are process-wide only: no Network ID or Member address
+  is on the public endpoint, so an operator can read the load of `mesh.persistica.io/relay/...`
+  in production.
+
 ## Considered options
 
 - **Peer-to-peer fan-out from the sender**: rejected. Each viewer costs one full upload, and farm

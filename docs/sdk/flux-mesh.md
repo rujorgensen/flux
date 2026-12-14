@@ -43,6 +43,11 @@ mesh.onReady(() => console.log('🚀 Mesh server running! Ready to receive conne
   over UDP. The signaling goes over the Agent's WebSocket to the Relay, so it needs no STUN or TURN
   server. Without these variables the Relay answers every offer with "no WebRTC", and Frames stay on
   the WebSocket. Setting only one of them stops the Relay at start.
+- The Relay's own load (FLUX-45): every 5 s it measures its process — CPU percent, resident
+  memory, total egress and ingest kbit/s, the count of sockets, Broadcasts and Receivers, and the
+  keyframe cache bytes — logs one line, and `GET /health?verbose=1` on the Relay returns the last
+  measurement as JSON. Plain `GET /health` still answers `ok` (the Docker health check and the
+  deploy check use it). The answer has no Network ID or Member address in it.
 - Mesh Processes on one Machine send to each other over Unix sockets instead of Redis. By default,
   the sockets are in `flux-mesh-{uid}` in the temp directory, so Processes of the same user find each
   other. Containers do not share that directory: set `FLUX_MACHINE_SOCKET_DIR` to a shared volume.

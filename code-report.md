@@ -1,11 +1,12 @@
-## Fallow: 174 issues found
+## Fallow: 131 issues found
 
-### Unused files (39)
+### Unused files (37)
 
 - `apps/backend/mesh/build.js`
 - `apps/backend/portal/build.js`
 - `apps/backend/portal/src/repository/user.repository.ts`
 - `apps/backend/portal/src/utils/proxy.fn.ts`
+- `apps/backend/relay/build.js`
 - `apps/demo/src/auth-settings.ts`
 - `apps/demo/src/client-a/main-a.ts`
 - `apps/demo/src/client-a/main-activity.ts`
@@ -35,232 +36,168 @@
 - `packages/flux/authority/src/lib/utils/obscuring/encyprt.utils.ts`
 - `packages/flux/authority/src/lib/utils/obscuring/shared.utils.ts`
 - `packages/flux/mesh/build.js`
-- `packages/flux/mesh/src/_managers/authority.manager.ts`
-- `packages/flux/mesh/src/_managers/local/local-authority.manager.ts`
 - `packages/flux/mesh/src/routing/incomming-message-router.class.ts`
 - `packages/flux/mesh/src/routing/redis/network-agent.redis.ts`
 - `prisma/flux/seed.ts`
-- `prisma/prisma.config.ts`
 
-### Unused exports (20)
+### Unused exports (6)
 
+- `apps/backend/portal/src/_services/dragonfly-load-history.service.ts`
+  - :8 `DRAGONFLY_LOAD_RETENTION_MS`
 - `apps/backend/portal/src/api/networks/networks.controller.ts`
-  - :13 `apiRoutes`
-- `apps/demo/src/auth-settings.ts`
-  - :3 `DEFAULT_AUTHORITY_PASSWORD`
-  - :4 `DEFAULT_NETWORK_ACCESS_TOKEN`
-  - :6 `DEFAULT_AUTHORITY_OBJECT`
-  - :18 `getAuthorityKey`
-  - :21 `setAuthorityKey`
-  - :27 `getAuthorityObject`
-  - :42 `setAuthorityObject`
-- `apps/demo/src/definitions.ts`
-  - :1 `DEMO_CHANNEL_PASSWORD`
-- `apps/demo/src/flux-url.ts`
-  - :1 `DEFAULT_FLUX_URL`
-  - :5 `getFluxUrl`
-  - :9 `setFluxUrl`
-- `apps/demo/src/network-id.ts`
-  - :3 `DEFAULT_NETWORK_ID`
-  - :7 `getNetworkId`
-  - :10 `setNetworkId`
+  - :14 `apiRoutes`
 - `libs/backend/features/network/src/index.ts`
   - :6 `NetworkTokenService` (re-export)
+- `libs/flux/relay/src/lib/relay-ticket.ts`
+  - :36 `RELAY_TICKET_TTL_SECONDS`
+- `libs/flux/shared/media/src/lib/frame.ts`
+  - :34 `FRAME_FORMAT_VERSION`
 - `libs/flux/shared/types/src/lib/client-id.type.ts`
-  - :5 `NANOID_ALPHABET`
-- `packages/flux/authority/src/lib/low-level-com/web-rtc/ice-connection.ts`
-  - :23 `ICEConnection`
-- `packages/flux/authority/src/lib/utils/obscuring/shared.utils.ts`
-  - :12 `deriveKey`
-- `packages/flux/mesh/src/_managers/local/local-authority.manager.ts`
-  - :9 `LocalAuthorityManager`
+  - :4 `NANOID_ALPHABET`
 
-### Unused type exports (1)
+### Unused type exports (3)
 
+- `apps/frontend/portal/src/app/pages/dragonfly-info/dragonfly-load.fn.ts`
+  - :5 `ICpuSample`
+- `libs/flux/relay/src/lib/relay-ticket.ts`
+  - :17 `IRelayTicket`
 - `packages/flux/mesh/src/auth/auth.ts`
-  - :16 `TTokenPayloadJWT`
+  - :41 `TTokenPayloadJWT`
 
-### Unused dependencies (19)
+### Unused dependencies (14)
 
-- `@elysiajs/cors` (apps/backend/mesh/package.json; imported in apps/backend/portal)
-- `@elysiajs/swagger` (apps/backend/mesh/package.json; imported in apps/backend/portal)
-- `@prisma/adapter-pg` (apps/backend/mesh/package.json)
-- `elysia` (apps/backend/mesh/package.json; imported in apps/backend/portal)
-- `jsonwebtoken` (apps/backend/mesh/package.json; imported in apps/backend/portal)
-- `nanoid` (apps/backend/mesh/package.json; imported in apps/backend/portal)
-- `@prisma/adapter-pg` (apps/backend/portal/package.json)
-- `better-auth` (apps/backend/portal/package.json; imported in apps/frontend/portal)
-- `@angular/animations` (apps/frontend/portal/package.json)
-- `@angular/platform-server` (apps/frontend/portal/package.json)
-- `@prisma/adapter-pg` (apps/frontend/portal/package.json)
-- `daisyui` (apps/frontend/portal/package.json)
-- `open-props` (apps/frontend/portal/package.json)
-- `rollup-plugin-visualizer` (apps/frontend/portal/package.json)
-- `tailwind-merge` (apps/frontend/portal/package.json)
-- `tailwind-variants` (apps/frontend/portal/package.json)
-- `tw-animate-css` (apps/frontend/portal/package.json)
-- `zod` (apps/frontend/portal/package.json)
-- `clsx`
+- `@elysiajs/cors` (`apps/backend/mesh/package.json`; imported in `apps/backend/portal`)
+- `@elysiajs/swagger` (`apps/backend/mesh/package.json`; imported in `apps/backend/portal`)
+- `@prisma/adapter-pg` (`apps/backend/mesh/package.json`)
+- `elysia` (`apps/backend/mesh/package.json`; imported in `apps/backend/portal`)
+- `jsonwebtoken` (`apps/backend/mesh/package.json`; imported in `apps/backend/portal`)
+- `nanoid` (`apps/backend/mesh/package.json`; imported in `apps/backend/portal`)
+- `werift` (`apps/backend/mesh/package.json`)
+- `@prisma/adapter-pg` (`apps/backend/portal/package.json`)
+- `better-auth` (`apps/backend/portal/package.json`; imported in `apps/frontend/portal`)
+- `@prisma/adapter-pg` (`apps/frontend/portal/package.json`)
+- `daisyui` (`apps/frontend/portal/package.json`)
+- `@angular/forms`
+- `@angular/router`
+- `chart.js`
 
-### Unused devDependencies (11)
+### Unused devDependencies (6)
 
-- `@tailwindcss/vite` (apps/frontend/portal/package.json)
-- `@angular-devkit/core`
-- `@angular-devkit/schematics`
+- `@tailwindcss/vite` (`apps/frontend/portal/package.json`)
 - `@angular/language-service`
 - `@nx/plugin`
-- `@nx/vitest`
-- `@schematics/angular`
-- `@swc-node/register`
-- `@swc/helpers`
+- `dprint`
 - `open-cli`
 - `vite-tsconfig-paths`
 
-### Unused class members (48)
+### Unused class members (53)
 
 - `apps/backend/portal/src/_services/redis-status.service.ts`
   - :72 `RedisStatusService.offAlert`
 - `apps/backend/portal/src/api/networks/tokens/create-network-token.fn.ts`
-  - :26 `MaximumTokensReachedError.status`
+  - :27 `MaximumTokensReachedError.status`
 - `apps/backend/portal/src/repository/network.repository.ts`
   - :37 `NetworkRepository.createNetwork`
-  - :124 `NetworkRepository.readUserNetworks`
-  - :221 `NetworkRepository.deleteNetwork`
+  - :164 `NetworkRepository.readUserNetworks`
+  - :261 `NetworkRepository.deleteNetwork`
 - `libs/backend/features/network/src/lib/tokens/network-token.repository.ts`
   - :175 `NetworkTokenRepository.updateNetworkTokens`
 - `libs/backend/features/network/src/lib/tokens/network-token.service.ts`
   - :42 `NetworkTokenService.createToken`
-  - :106 `NetworkTokenService.countByNetworkId`
-  - :118 `NetworkTokenService.findById`
-  - :135 `NetworkTokenService.rotateOutAllExcept`
-  - :159 `NetworkTokenService.deleteNetworkToken`
+  - :105 `NetworkTokenService.countByNetworkId`
+  - :117 `NetworkTokenService.findById`
+  - :134 `NetworkTokenService.rotateOutAllExcept`
+  - :158 `NetworkTokenService.deleteNetworkToken`
 - `libs/core/redis/bun-wrapper/src/lib/bun-redis-client-wrapper.ts`
-  - :49 `BunRedisClient.clone`
+  - :50 `BunRedisClient.clone`
 - `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.service.ts`
   - :133 `NetworkAgentRedisService.readAgentByClientId`
-  - :197 `NetworkAgentRedisService.onAgentThroughput`
-  - :212 `NetworkAgentRedisService.onAgentCreated`
-  - :225 `NetworkAgentRedisService.onAgentDeleted`
+  - :209 `NetworkAgentRedisService.onAgentThroughput`
+  - :224 `NetworkAgentRedisService.onAgentCreated`
+  - :237 `NetworkAgentRedisService.onAgentDeleted`
 - `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts`
-  - :184 `NetworkAuthorityRedisService.onAuthorityCreated`
-  - :197 `NetworkAuthorityRedisService.onAuthorityDeleted`
+  - :183 `NetworkAuthorityRedisService.onAuthorityCreated`
+  - :196 `NetworkAuthorityRedisService.onAuthorityDeleted`
 - `libs/flux/mesh/store/redis/network-channel/src/lib/network-channel.redis.service.ts`
-  - :101 `NetworkChannelService.readNetworkChannelNames`
-  - :303 `NetworkChannelService.onChannelCreate`
-  - :316 `NetworkChannelService.onChannelUsage`
-  - :343 `NetworkChannelService.onChannelStateChange`
-  - :356 `NetworkChannelService.onChannelDelete`
+  - :100 `NetworkChannelService.readNetworkChannelNames`
+  - :304 `NetworkChannelService.onChannelCreate`
+  - :317 `NetworkChannelService.onChannelUsage`
+  - :344 `NetworkChannelService.onChannelStateChange`
+  - :357 `NetworkChannelService.onChannelDelete`
 - `libs/flux/shared/connection/src/lib/agent/flux-agent-network.class.ts`
-  - :92 `FluxAgentNetworkConnection.connectToAgent`
+  - :106 `FluxAgentNetworkConnection.connectToAgent`
+- `libs/flux/shared/connection/src/lib/flux-broadcast.class.ts`
+  - :267 `FluxBroadcast.requestVideoTrack`
+- `libs/flux/shared/connection/src/lib/flux-network-channel.class.ts`
+  - :42 `FluxNetworkChannel.onRevoked`
+  - :49 `FluxNetworkChannel.revoke`
+- `libs/flux/shared/connection/src/lib/flux-ws-connection.ts`
+  - :410 `FluxWebSocketConnection.leaveBroadcast`
 - `libs/flux/shared/utils/src/lib/eventemitter.ts`
-  - :22 `EventEmitter.off`
+  - :23 `EventEmitter.off`
 - `libs/flux/shared/utils/src/lib/state-manager.util.ts`
-  - :42 `StateManager.detachNetworkStateListener`
-  - :60 `StateManager.detachWebRTCStateListener`
-  - :79 `StateManager.detachDirectMessageListener`
-- `libs/flux/shared/ws/src/lib/rpc/rpc-server.class.ts`
-  - :30 `RPCServer.handleMessage`
+  - :43 `StateManager.detachNetworkStateListener`
+  - :61 `StateManager.detachWebRTCStateListener`
+  - :80 `StateManager.detachDirectMessageListener`
 - `packages/flux/agent/src/lib/flux-agent.class.ts`
-  - :172 `FluxAgent.onWebRTConnectionState`
-  - :181 `FluxAgent.onDirectPublish`
-  - :186 `FluxAgent.onNetworkState`
-  - :193 `FluxAgent.onMessage`
+  - :213 `FluxAgent.onWebRTConnectionState`
+  - :222 `FluxAgent.onDirectPublish`
+  - :234 `FluxAgent.onMessage`
 - `packages/flux/agent/src/lib/flux-remote-client.class.ts`
   - :16 `FluxRemoteClient.callProcedure`
-  - :27 `FluxRemoteClient.send`
+  - :26 `FluxRemoteClient.send`
 - `packages/flux/authority/src/lib/connector/flux-client-data.class.ts`
-  - :23 `FluxClientData.onMessage`
+  - :24 `FluxClientData.onMessage`
 - `packages/flux/authority/src/lib/flux-authority-network.class.ts`
-  - :35 `FluxAuthorityNetworkConnection.disconnectAgent`
-- `packages/flux/authority/src/lib/flux-authority.class.ts`
-  - :140 `FluxAuthority.disconnect`
-  - :149 `FluxAuthority.onNetworkState`
+  - :46 `FluxAuthorityNetworkConnection.onAgentConnected`
+  - :57 `FluxAuthorityNetworkConnection.onAgentDisconnected`
+  - :69 `FluxAuthorityNetworkConnection.removeAgentFromChannel`
+  - :82 `FluxAuthorityNetworkConnection.disconnectAgent`
 - `packages/flux/mesh/src/_classes/web-rtc-client-interface.class.ts`
-  - :33 `WebRTCClient.createOffer`
-  - :45 `WebRTCClient.acceptOfferAndCreateAnswer`
-  - :59 `WebRTCClient.acceptAnswer`
-  - :72 `WebRTCClient.answerWasAccepted`
-  - :89 `GlobalWebRTCClient.createOffer`
-  - :115 `GlobalWebRTCClient.acceptAnswer`
+  - :34 `WebRTCClient.createOffer`
+  - :47 `WebRTCClient.acceptOfferAndCreateAnswer`
+  - :61 `WebRTCClient.acceptAnswer`
+  - :74 `WebRTCClient.answerWasAccepted`
+  - :93 `GlobalWebRTCClient.createOffer`
+  - :120 `GlobalWebRTCClient.acceptAnswer`
+- `packages/flux/mesh/src/_managers/authority.manager.ts`
+  - :42 `AuthorityManager.kick`
+- `packages/flux/mesh/src/business-logic/channels/channel-manager.class.ts`
+  - :148 `NetworkChannelManager.readNetworkChannelMemberAddresses`
 - `packages/flux/mesh/src/register/network-agent.service.ts`
-  - :32 `NetworkAgentService.registerAgent`
-  - :97 `NetworkAgentService.resolveClientAddressByUid`
+  - :37 `NetworkAgentService.registerAgent`
+  - :117 `NetworkAgentService.resolveClientAddressByUid`
 - `packages/flux/mesh/src/routing/redis/redis-connection.class.ts`
-  - :410 `RedisConnection.unsubscribe`
+  - :439 `RedisConnection.unsubscribe`
 
-### Unresolved imports (5)
+### Unresolved imports (4)
 
 - `apps/demo/index.html`
   - :1 `/src/main.ts`
-  - :1 `/src/styles.css`
 - `apps/frontend/portal/src/styles.scss`
   - :1 `./tailwindcss`
-  - :3 `daisyui`
-  - :9 `'https:                                                                                                                          
+  - :2 `https:                                                                                                                         \n\n@plugin`
+  - :4 `daisyui`
 
-                           
-:root {
-                                                                                   
-                          
-                                                                  
-                                                                                   
+### Unlisted dependencies (4)
 
-                                                  
-    *,
-    *::before,
-    *::after {
-        box-sizing: border-box;
-    }
-
-                                                                                                                                     
-                      
-                     
-        
-
-                                      
-    @media (prefers-reduced-motion: no-preference`
-
-### Unlisted dependencies (6)
-
-- `@prisma-types/flux`
 - `@prisma/adapter-pg`
 - `better-auth`
 - `elysia`
 - `ms`
-- `nanoid`
 
-### Circular dependencies (22)
+### Unlisted binaries (1)
 
-- `libs/backend/features/network/src/index.ts` → `libs/backend/features/network/src/lib/network-token-cache.class.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_routes/auth/network-authority.post.route.ts` → `libs/backend/features/network/src/index.ts`
+- `caddy` used in `package.json:36`
+
+### Circular dependencies (2)
+
 - `libs/backend/features/network/src/index.ts` → `libs/backend/features/network/src/lib/tokens/network-token.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_routes/auth/network-authority.post.route.ts` → `libs/backend/features/network/src/index.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/index.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.service.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/_managers/global/global-client.manager.ts` → `libs/flux/mesh/store/redis/network-agent/src/index.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/index.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.service.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/register/network-agent-redis-cache.class.ts` → `libs/flux/mesh/store/redis/network-agent/src/index.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/index.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/_managers/global/global-client.manager.ts` → `libs/flux/mesh/store/redis/network-agent/src/index.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/index.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_managers/agent.manager.ts` → `packages/flux/mesh/src/_managers/global/global-client.manager.ts` → `libs/flux/mesh/store/redis/network-agent/src/index.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/index.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/register/network-agent-redis-cache.class.ts` → `libs/flux/mesh/store/redis/network-agent/src/index.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/index.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/register/network-agent.service.ts` → `packages/flux/mesh/src/register/network-agent-redis-cache.class.ts` → `libs/flux/mesh/store/redis/network-agent/src/index.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_managers/agent.manager.ts` → `packages/flux/mesh/src/_managers/local/local-agent.manager.ts` → `packages/flux/mesh/src/register/network-agent.service.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_managers/agent.manager.ts` → `packages/flux/mesh/src/register/network-agent.service.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_ws-handlers/ws-socket-close.ts` → `packages/flux/mesh/src/register/network-agent.service.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/business-logic/processes/process.class.ts` → `packages/flux/mesh/src/register/network-agent.service.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts`
-- `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/register/network-agent.service.ts` → `libs/flux/mesh/store/redis/network-agent/src/lib/network-agent-redis.repository.ts`
-- `libs/flux/mesh/store/redis/network-authority/src/index.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority.redis.sorted-set.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/_managers/global/global-client.manager.ts` → `libs/flux/mesh/store/redis/network-authority/src/index.ts`
-- `libs/flux/mesh/store/redis/network-authority/src/index.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority.redis.sorted-set.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/register/network-authority-cache.class.ts` → `libs/flux/mesh/store/redis/network-authority/src/index.ts`
-- `libs/flux/mesh/store/redis/network-authority/src/index.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/_managers/global/global-client.manager.ts` → `libs/flux/mesh/store/redis/network-authority/src/index.ts`
-- `libs/flux/mesh/store/redis/network-authority/src/index.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_managers/agent.manager.ts` → `packages/flux/mesh/src/_managers/global/global-client.manager.ts` → `libs/flux/mesh/store/redis/network-authority/src/index.ts`
-- `libs/flux/mesh/store/redis/network-authority/src/index.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/_ws-handlers/ws-socket-close.ts` → `packages/flux/mesh/src/register/network-authority-cache.class.ts` → `libs/flux/mesh/store/redis/network-authority/src/index.ts`
-- `libs/flux/mesh/store/redis/network-authority/src/index.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/business-logic/processes/process.class.ts` → `packages/flux/mesh/src/register/network-authority-cache.class.ts` → `libs/flux/mesh/store/redis/network-authority/src/index.ts`
-- `libs/flux/mesh/store/redis/network-authority/src/index.ts` → `libs/flux/mesh/store/redis/network-authority/src/lib/network-authority-redis.service.ts` → `packages/flux/mesh/src/index.ts` → `packages/flux/mesh/src/main.ts` → `packages/flux/mesh/src/register/network-authority-cache.class.ts` → `libs/flux/mesh/store/redis/network-authority/src/index.ts`
-- `libs/flux/shared/connection/src/lib/channel-state-manager.ts` → `libs/flux/shared/connection/src/lib/flux-ws-connection.ts` → `libs/flux/shared/connection/src/lib/channel-state-manager.ts`
 - `libs/flux/shared/ws/src/index.ts` → `libs/flux/shared/ws/src/lib/ws-client.ts` → `libs/flux/shared/ws/src/index.ts`
 
 ### Unused component inputs (1)
 
-- `apps/frontend/portal/src/app/pages/dashboard-home/dashboard-home.component.spec.ts`:66 `networkId` is declared but referenced nowhere in this component (remove it or use it)
+- `apps/frontend/portal/src/app/pages/dashboard-home/dashboard-home.component.spec.ts`:69 `networkId` is declared but referenced nowhere in this component (remove it or use it)
 
-### Unused catalog entries (2)
-
-- `bits-ui` (`default`) `package.json`:132
-- `webpack-bundle-analyzer` (`default`) `package.json`:146
-
+_16 findings in unused files are hidden; use `--show-cascade` to list them._
 
