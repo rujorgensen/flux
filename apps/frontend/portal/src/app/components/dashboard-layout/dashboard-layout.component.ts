@@ -28,9 +28,6 @@ import { InstanceService } from '../../_services/instance.service';
 import { NetworkSelectorComponent } from '../network-selector/network-selector.component';
 import { version } from '../../../../package.json';
 import { toast } from 'ngx-sonner';
-import type {
-    INetwork_S,
-} from '@flux/shared/features/networks';
 
 interface UserSession {
     id?: string;
@@ -70,8 +67,6 @@ export class DashboardLayoutComponent implements OnInit {
     // Modal state
     protected readonly showCreateModal = signal<boolean>(false);
     protected readonly newNetworkAlias = signal<string>('');
-    protected readonly pendingDeleteNetwork = signal<INetwork_S | null>(null);
-    protected readonly deleteConfirmText = signal<string>('');
 
     protected readonly selectedNetwork$;
 
@@ -84,14 +79,6 @@ export class DashboardLayoutComponent implements OnInit {
     protected readonly isSettingsOpen: ReturnType<typeof computed<boolean>>;
     protected readonly isAdminOpen: ReturnType<typeof computed<boolean>>;
     private readonly currentUrl;
-
-    protected readonly expectedDeletePhrase = computed<string>(
-        () => `delete ${this.pendingDeleteNetwork()?.alias ?? ''}`,
-    );
-
-    protected readonly deleteConfirmValid = computed<boolean>(
-        () => this.deleteConfirmText().trim() === this.expectedDeletePhrase(),
-    );
 
     constructor(
         protected readonly networksService: NetworksService,
@@ -203,49 +190,10 @@ export class DashboardLayoutComponent implements OnInit {
         }
     }
 
-    protected openDeleteModal(
-        network: INetwork_S,
-    ): void {
-        this.deleteConfirmText.set('');
-        this.pendingDeleteNetwork.set(network);
-    }
-
-    protected cancelDelete(
-
-    ): void {
-        this.pendingDeleteNetwork.set(null);
-        this.deleteConfirmText.set('');
-    }
-
-    protected async confirmDelete(
-
-    ): Promise<void> {
-        const network = this.pendingDeleteNetwork();
-        if (network && this.deleteConfirmValid()) {
-            this.pendingDeleteNetwork.set(null);
-            this.deleteConfirmText.set('');
-            await this.networksService.deleteNetwork(network.id);
-            toast.success(`Network "${network.alias}" has been deleted.`);
-        }
-    }
-
     protected onAliasChange(
         value: string,
     ): void {
         this.newNetworkAlias.set(value);
-    }
-
-    protected onDeleteConfirmChange(
-        value: string,
-    ): void {
-        this.deleteConfirmText.set(value);
-    }
-
-    protected copyDeletePhrase(
-    ): void {
-        navigator.clipboard.writeText(this.expectedDeletePhrase()).catch((err: unknown) => {
-            console.error('Failed to copy delete phrase to clipboard', err);
-        });
     }
 
     protected async signOut(

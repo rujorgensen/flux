@@ -190,9 +190,11 @@ export class NetworkTokenService {
      * mesh processes) and writes the persistent Redis Set (used by the mesh
      * for cold-start bootstrapping before any pub/sub event is received).
      *
-     * Call this after any mutation (create, rotate, delete).
+     * Call this after any mutation (create, rotate, delete). After a network
+     * is deleted the read returns no tokens, so the empty set revokes every
+     * token of that network in the mesh caches.
      */
-    private async publishAndStoreChangedTokens(
+    public async publishAndStoreChangedTokens(
         networkId: TNetworkId_S,
     ): Promise<void> {
         const tokenValues = await this
