@@ -137,6 +137,28 @@ export class NetworkRepository {
     }
 
     /**
+     * Returns true when the given user is a member of the network.
+     */
+    public async isUserMemberOfNetwork(
+        userId: string,
+        networkId: TNetworkId_S,
+    ): Promise<boolean> {
+        const userNetwork = await this._prismaClient
+            .userNetwork
+            .findFirst({
+                where: {
+                    networkId,
+                    userId,
+                },
+                select: {
+                    userId: true,
+                },
+            });
+
+        return userNetwork !== null;
+    }
+
+    /**
      * Returns all networks for the given user.
      */
     public readUserNetworks(
