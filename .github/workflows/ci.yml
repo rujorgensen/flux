@@ -186,8 +186,10 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: 💾 Install ffmpeg
-        # The RTSP bridge e2e test (FLUX-27) runs ffmpeg.
-        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+        # The RTSP bridge e2e test (FLUX-27) runs ffmpeg. Usually 10-30 s. A stalled
+        # mirror download once used up the whole job: drop it after 15 s and retry.
+        timeout-minutes: 3
+        run: command -v ffmpeg || (sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg)
 
       - name: 🧪 Run E2E tests
         timeout-minutes: 2
