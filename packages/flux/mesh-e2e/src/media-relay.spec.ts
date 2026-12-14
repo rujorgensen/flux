@@ -24,6 +24,10 @@ import {
 } from 'bun:test';
 import type { Subprocess } from 'bun';
 import { installPolyfill } from 'werift/polyfill';
+import {
+    type IRtspBridge,
+    startRtspBridge,
+} from '@persistica/flux-rtsp';
 import { type IMediaRelayOptions, MediaRelay } from '@flux/relay';
 import {
     generateRandomSafePort,
@@ -144,6 +148,28 @@ describe('Media Relay', () => {
         expect(codecs).toEqual([{ main: 'avc1.640028', audio: 'opus' }]);
         expect(receiver.tracks).toEqual({ main: 'avc1.640028', audio: 'opus' });
     }, 15_000);
+
+    // FLUX-27. ffmpeg reads a file here as it reads a camera's RTSP URL.
+    it('publishes a camera stream through the RTSP bridge, unchanged and with its codecs', async () => {
+        const { sender, receiver, received } = await setupBroadcast(undefined);
+        const stream: string = new URL('../../rtsp/src/fixtures/h264-aac.mpegts', import.meta.url).pathname;
+        const bridge: IRtspBridge = startRtspBridge({ broadcast: sender, main: stream, sub: stream, onError: () => undefined });
+
+        try {
+            const main = (): IMediaFrame[] => received.filter((f: IMediaFrame): boolean => f.track === 'main');
+
+            await waitFor(() => main().length >= 20 && received.some((f: IMediaFrame): boolean => f.track === 'audio'), 10_000, 'the main and audio Frames of the file');
+            expect(receiver.tracks).toEqual({ main: 'avc1.4d400a', sub: 'avc1.4d400a', audio: 'mp4a.40.2' });
+            expect(main()[0].keyframe).toBe(true);
+            // An Annex B access unit, as ffmpeg wrote it.
+            expect([...main()[0].data.subarray(0, 4)]).toEqual([0, 0, 0, 1]);
+            expect(main().filter((f: IMediaFrame): boolean => f.keyframe).length).toBeGreaterThanOrEqual(2);
+            // ADTS: each audio Frame starts with its sync word.
+            expect(received.find((f: IMediaFrame): boolean => f.track === 'audio')!.data[0]).toBe(0xff);
+        } finally {
+            bridge.stop();
+        }
+    }, 20_000);
 
     it('encrypts the payload end to end with the secretKey', async () => {
         const { sender, received } = await setupBroadcast('farm-secret');

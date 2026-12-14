@@ -83,6 +83,9 @@
             "@persistica/flux-authority": [
                 "./packages/flux/authority/src/index.ts"
             ],
+            "@persistica/flux-rtsp": [
+                "./packages/flux/rtsp/src/index.ts"
+            ],
             "@persistica/mesh": [
                 "./packages/flux/mesh/src/index.ts"
             ],

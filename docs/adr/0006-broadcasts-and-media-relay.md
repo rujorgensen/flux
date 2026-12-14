@@ -48,7 +48,7 @@ chat is in scope as N Broadcasts, one per participant.
 - **LAN-direct.** A receiver on the sender's LAN connects to the sender directly over WebRTC, using ICE
   host candidates only. All other receivers use the Relay. Internet-direct peering is a later option.
   If the direct path fails, the receiver falls back to the Relay.
-- **Camera ingest.** `@persistica/flux-rtsp` is a separate package: a Bun bridge on the camera LAN that
+- **Camera ingest.** `@persistica/flux-rtsp` (FLUX-27) is a separate package: a Bun bridge on the camera LAN that
   reads RTSP with `ffmpeg -c copy` (no re-encode) and publishes both camera streams.
 - **Flux Lite** never sends or receives video.
 

@@ -1,0 +1,66 @@
+{
+    "name": "persistica-flux-rtsp",
+    "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+    "sourceRoot": "packages/flux/rtsp/src",
+    "projectType": "library",
+    "tags": [
+        "type:npm-package",
+        "scope:any"
+    ],
+    "targets": {
+        "lint": {
+            "executor": "nx-oxlint:lint"
+        },
+        "bun-test": {
+            "executor": "nx:run-commands",
+            "options": {
+                "command": "bun test {projectRoot}/"
+            }
+        },
+        "build": {
+            "executor": "@nx/esbuild:esbuild",
+            "outputs": [
+                "{options.outputPath}"
+            ],
+            "options": {
+                "outputPath": "dist/packages/flux/rtsp",
+                "main": "packages/flux/rtsp/src/index.ts",
+                "tsConfig": "packages/flux/rtsp/tsconfig.lib.json",
+                "assets": [
+                    "{projectRoot}/README.md"
+                ],
+                "format": [
+                    "esm"
+                ],
+                "external": ["@persistica/flux-agent"]
+            }
+        },
+        "link": {
+            "executor": "nx:run-commands",
+            "options": {
+                "command": "cd ./dist/{projectRoot} && bun link"
+            },
+            "dependsOn": [
+                "build"
+            ]
+        },
+        "nx-release-publish": {
+            "options": {
+                "packageRoot": "dist/{projectRoot}"
+            },
+            "dependsOn": [
+                "build"
+            ]
+        }
+    },
+    "release": {
+        "version": {
+            "currentVersionResolver": "git-tag",
+            "fallbackCurrentVersionResolver": "disk",
+            "preserveLocalDependencyProtocols": false,
+            "manifestRootsToUpdate": [
+                "dist/{projectRoot}"
+            ]
+        }
+    }
+}
