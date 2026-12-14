@@ -57,7 +57,7 @@ export const networkAccessPlugin = new Elysia({ name: 'network-access' })
         // and list) have no membership to check; at runtime Elysia passes
         // `params: null` for them, even though the type says otherwise.
         // oxlint-disable-next-line typescript/no-unnecessary-condition
-        const networkId: string | undefined = params?.networkId;
+        const networkId: string | undefined = params?.['networkId'];
 
         if (!networkId) {
             return;
