@@ -12,7 +12,7 @@ import {
     beforeAll,
     expect,
 } from 'bun:test';
-import { isClientId, TNetworkToken_S } from '@flux/shared/types';
+import { TNetworkToken_S } from '@flux/shared/types';
 import { $ } from 'bun';
 import {
     waitUntilAvailable,
@@ -95,70 +95,20 @@ describe('persistica-flux-api-agents', () => {
         console.log(`⚗️ Authority is connected to Mesh at '${fluxDomain}'`);
     });
 
-    it('should return the agent count', async () => {
-        const res = await fetch(`${portalDomain}/api/networks/${NETWORK_ID}/agents/count?when=now`);
-        const data = await res.json();
+    /**
+     * FLUX-39: the per-network agents API requires a session and network
+     * membership. This suite runs without a Postgres, so no session can exist —
+     * the requests must be refused. The signed-in behavior is covered by the
+     * live verification in the PR; it cannot run here without a database.
+     */
+    it('refuses the per-network agents API without a session', async () => {
+        const countRes = await fetch(`${portalDomain}/api/networks/${NETWORK_ID}/agents/count?when=now`);
 
-        expect(data.count).toBe(0);
+        expect(countRes.status).toBe(401);
 
-        const fluxAgent = new FluxAgent(
-            NETWORK_ID,
-            {
-                domain: fluxDomain,
-            },
-        );
+        const connectedRes = await fetch(`${portalDomain}/api/networks/${NETWORK_ID}/agents/connected`);
 
-        await fluxAgent
-            .connect(
-                CODE_TO_ACCESS_NETWORK,
-                'backend-agent-1',
-            );
-
-        const res_ = await fetch(`${portalDomain}/api/networks/${NETWORK_ID}/agents/count?when=now`);
-        const data_ = await res_.json();
-
-        expect(data_.count).toBe(1);
-        expect(new Date(data_.date)).toBeDate();
-    });
-
-    it('should return a list of connected agents', async () => {
-        const fluxAgent = new FluxAgent(
-            NETWORK_ID,
-            {
-                domain: fluxDomain,
-            },
-        );
-
-        await fluxAgent
-            .connect(
-                CODE_TO_ACCESS_NETWORK,
-                'backend-agent-2',
-            );
-
-        await (new FluxAgent(
-            NETWORK_ID,
-            {
-                domain: fluxDomain,
-            },
-        ))
-            .connect(
-                CODE_TO_ACCESS_NETWORK,
-            );
-
-        const res = await fetch(`${portalDomain}/api/networks/${NETWORK_ID}/agents/connected`);
-
-        const { data, total } = await res.json();
-        expect(total).toBe(3);
-        expect(data).toHaveLength(3);
-        expect(isClientId(data.at(0)?.id)).toBeTruthy();
-        expect(data.at(0)?.ip).toBeDefined();
-        expect(data.at(0)?.address).toBeDefined();
-        expect(data.at(0)?.bytes).toBeDefined();
-        expect(data.at(0)?.packets).toBeDefined();
-        expect(data.filter((a) => a.uid).map((a) => a.uid).sort()).toEqual([
-            'backend-agent-1',
-            'backend-agent-2',
-        ]);
+        expect(connectedRes.status).toBe(401);
     });
 
     /**
