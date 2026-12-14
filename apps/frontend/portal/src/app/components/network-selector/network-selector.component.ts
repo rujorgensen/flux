@@ -18,7 +18,6 @@ import type { INetwork_S } from '@flux/shared/features/networks';
 })
 export class NetworkSelectorComponent {
     readonly createRequested = output();
-    readonly deleteRequested = output<INetwork_S>();
 
     protected readonly vm$;
 
@@ -48,13 +47,5 @@ export class NetworkSelectorComponent {
 
     ): void {
         this.createRequested.emit();
-    }
-
-    protected requestDelete(
-        network: INetwork_S,
-        event: Event,
-    ): void {
-        event.stopPropagation();
-        this.deleteRequested.emit(network);
     }
 }

@@ -151,7 +151,7 @@ export const networksController = apiRoutes
     /**
       * Deletes a network by ID.
      * Only the network admin can delete the network.
-     * 
+     *
      * '/api/networks/:networkId'
      */
     .delete(
@@ -163,13 +163,22 @@ export const networksController = apiRoutes
         }): Promise<void> => {
             console.log('Deleting network:', params.networkId, 'for user:', user.id);
 
-            return serviceProviders
+            await serviceProviders
                 .networkRepository
                 .deleteNetwork(
                     {
                         networkId: params.networkId as TNetworkId_S,
                         userId: user.id,
                     },
+                );
+
+            // The database delete cascades the token rows; republish the now
+            // empty token set so the mesh token caches revoke them at once
+            // (FLUX-18: agents that still use the network get a clear error).
+            await serviceProviders
+                .networkTokenService
+                .publishAndStoreChangedTokens(
+                    params.networkId as TNetworkId_S,
                 );
         },
 
