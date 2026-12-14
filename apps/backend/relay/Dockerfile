@@ -26,7 +26,7 @@ COPY packages/flux/mesh/package.json ./packages/flux/mesh/
 #   --ignore-scripts: don't run the postinstall script (Prisma), the Relay does not use it
 #   --filter: only install dependencies for relevant workspace. The Relay has no
 #   package.json of its own (it would change every image's workspace list); it
-#   needs only jsonwebtoken, which the Mesh workspace installs.
+#   needs only jsonwebtoken and werift, which the Mesh workspace installs.
 RUN bun install --frozen-lockfile --ignore-scripts --filter='@flux/mesh'
 
 # ******************************************************************************
@@ -54,5 +54,6 @@ COPY --from=build ./src/dist ./dist
 RUN addgroup -S app_group && adduser -S bun_user -G app_group
 USER bun_user
 EXPOSE 5200/tcp
+# WebRTC: the range in FLUX_MEDIA_RELAY_UDP_PORTS, published 1:1 by the host.
 
 ENTRYPOINT [ "bun", "run", "./dist/apps/backend/relay/main.js" ]

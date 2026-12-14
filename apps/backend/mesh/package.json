@@ -10,6 +10,7 @@
         "@prisma/adapter-pg": "catalog:prisma",
         "elysia": "catalog:elysia",
         "jsonwebtoken": "catalog:",
-        "nanoid": "catalog:"
+        "nanoid": "catalog:",
+        "werift": "catalog:"
     }
 }

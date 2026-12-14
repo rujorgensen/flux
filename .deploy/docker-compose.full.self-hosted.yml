@@ -126,6 +126,10 @@ services:
   #   environment:
   #     # The same value as on the Mesh: `openssl rand -base64 48`.
   #     - FLUX_MEDIA_RELAY_SECRET=${FLUX_MEDIA_RELAY_SECRET:-}
+  #     # Optional, WebRTC: Frames on UDP, so a slow packet does not hold up the
+  #     # next ones. Set both, and publish the same UDP range below.
+  #     # - FLUX_MEDIA_RELAY_UDP_PORTS=50000-50100
+  #     # - FLUX_MEDIA_RELAY_PUBLIC_IP=203.0.113.10
   #   build:
   #     context: ../
   #     dockerfile: ./apps/backend/relay/Dockerfile
@@ -137,6 +141,7 @@ services:
   #     retries: 3
   #   ports:
   #     - "5200:5200"
+  #     # - "50000-50100:50000-50100/udp"
 
   # ******************************************************************************
   # *** Portal WEB Server (API and static files)
