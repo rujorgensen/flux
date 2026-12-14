@@ -58,9 +58,10 @@ interface IRelayRtc {
 }
 
 // The ticket of the socket. A renewal moves `issuedAt` and `expiresAt`.
-interface IRelaySession extends Omit<IVerifiedRelayTicket, 'issuedAt' | 'expiresAt'> {
+interface IRelaySession extends Omit<IVerifiedRelayTicket, 'issuedAt' | 'expiresAt' | 'maxIngestKbps'> {
     issuedAt: number;
     expiresAt: number;
+    maxIngestKbps?: number;
     rtc?: IRelayRtc;
 }
 
@@ -89,6 +90,10 @@ interface IRelayBroadcast {
     // Since the last stats.
     egressBytes: number;
     readonly ingress: Map<TTrack, { bytes: number; frames: number; }>;
+    // The main Track's ingest, measured against the Broadcaster's limit (FLUX-29).
+    mainWindow: { startedAt: number; bytes: number; };
+    // Over the limit: the main Track is dropped, and Receivers get sub.
+    mainBlocked: boolean;
 }
 
 // A 4K keyframe is about 1 MB.
@@ -113,6 +118,7 @@ const EXPIRY_CHECK_MS: number = 5_000;
 // A Receiver moved to sub goes back to main after this long without congestion.
 const UPGRADE_AFTER_MS: number = 10_000;
 const STATS_INTERVAL_MS: number = 5_000;
+const INGEST_WINDOW_MS: number = 2_000;
 
 const congestionOf = (
     bufferedBytes: number,
@@ -235,7 +241,7 @@ export class MediaRelay {
             return;
         }
 
-        const receiver: IReceiver = { gate: new ReceiverGate('main'), wanted: 'main', lastCongestedAt: 0, sentBytes: 0, dropped: 0 };
+        const receiver: IReceiver = { gate: new ReceiverGate(broadcast.mainBlocked ? 'sub' : 'main'), wanted: 'main', lastCongestedAt: 0, sentBytes: 0, dropped: 0 };
         broadcast.receivers.set(ws, receiver);
 
         if (broadcast.tracks) {
@@ -295,6 +301,10 @@ export class MediaRelay {
         ingress.bytes += bytes.byteLength;
         ingress.frames++;
         broadcast.ingress.set(frame.track, ingress);
+
+        if ((frame.track === 'main') && this.overIngestLimit(ws, broadcast, bytes.byteLength)) {
+            return;
+        }
 
         broadcast.cache.add(frame);
         this.fanOut(broadcast, frame);
@@ -375,7 +385,7 @@ export class MediaRelay {
 
             if (congestion !== 'clear') {
                 receiver.lastCongestedAt = now;
-            } else if ((receiver.wanted === 'main') && (receiver.gate.videoTrack === 'sub') && ((now - receiver.lastCongestedAt) > UPGRADE_AFTER_MS)) {
+            } else if (!broadcast.mainBlocked && (receiver.wanted === 'main') && (receiver.gate.videoTrack === 'sub') && ((now - receiver.lastCongestedAt) > UPGRADE_AFTER_MS)) {
                 receiver.gate.requestVideoTrack('main');
             }
 
@@ -388,6 +398,41 @@ export class MediaRelay {
                 receiver.dropped++;
             }
         }
+    }
+
+    /**
+     * Measures the main Track against the Broadcaster's ingest limit, and
+     * returns true while it is over: the Relay then drops the main Track and
+     * moves the Receivers to sub, which keeps going with audio.
+     */
+    private overIngestLimit(
+        ws: TRelaySocket,
+        broadcast: IRelayBroadcast,
+        bytes: number,
+    ): boolean {
+        const max: number | undefined = ws.data.maxIngestKbps;
+        const now: number = Date.now();
+
+        broadcast.mainWindow.bytes += bytes;
+
+        const elapsed: number = now - broadcast.mainWindow.startedAt;
+
+        if (elapsed >= INGEST_WINDOW_MS) {
+            // Bytes per millisecond times 8 is kbit/s.
+            const blocked: boolean = (max !== undefined) && ((broadcast.mainWindow.bytes * 8 / elapsed) > max);
+
+            if (blocked && !broadcast.mainBlocked) {
+                PicoLogger.log(`The main Track of '${ws.data.broadcast}' is over ${max} kbit/s: Receivers get sub`, 'relay');
+                for (const receiver of broadcast.receivers.values()) {
+                    receiver.gate.requestVideoTrack('sub');
+                }
+            }
+
+            broadcast.mainBlocked = blocked;
+            broadcast.mainWindow = { startedAt: now, bytes: 0 };
+        }
+
+        return broadcast.mainBlocked;
     }
 
     private sendFrame(
@@ -522,7 +567,7 @@ export class MediaRelay {
         let broadcast: IRelayBroadcast | undefined = this.broadcasts.get(key);
 
         if (!broadcast) {
-            broadcast = { cache: new KeyframeCache(MAX_CACHE_BYTES_PER_TRACK), receivers: new Map(), broadcasterIssuedAt: 0, egressBytes: 0, ingress: new Map() };
+            broadcast = { cache: new KeyframeCache(MAX_CACHE_BYTES_PER_TRACK), receivers: new Map(), broadcasterIssuedAt: 0, egressBytes: 0, ingress: new Map(), mainWindow: { startedAt: Date.now(), bytes: 0 }, mainBlocked: false };
             this.broadcasts.set(key, broadcast);
         }
 
@@ -559,7 +604,7 @@ export class MediaRelay {
                 broadcast: anyMember.data.broadcast,
                 at,
                 broadcaster: broadcast.broadcaster
-                    ? { address: broadcast.broadcaster.data.address, path: pathOf(broadcast.broadcaster), tracks }
+                    ? { address: broadcast.broadcaster.data.address, path: pathOf(broadcast.broadcaster), tracks, mainDropped: broadcast.mainBlocked }
                     : undefined,
                 receivers: [...broadcast.receivers].map(([ws, receiver]: [TRelaySocket, IReceiver]) => ({
                     address: ws.data.address,
@@ -590,6 +635,8 @@ export class MediaRelay {
     ): void {
         broadcast.cache.clear();
         broadcast.tracks = undefined;
+        broadcast.mainBlocked = false;
+        broadcast.mainWindow = { startedAt: Date.now(), bytes: 0 };
 
         for (const receiver of broadcast.receivers.values()) {
             receiver.gate = new ReceiverGate(receiver.wanted);
@@ -617,6 +664,8 @@ export class MediaRelay {
         this.usedTickets.set(ticket.id, ticket.expiresAt);
         ws.data.issuedAt = ticket.issuedAt;
         ws.data.expiresAt = ticket.expiresAt;
+        // The network's subscription may have changed.
+        ws.data.maxIngestKbps = ticket.maxIngestKbps;
 
         const relayBroadcast: IRelayBroadcast | undefined = this.broadcasts.get(this.keyOf(ws));
         if (relayBroadcast && (relayBroadcast.broadcaster === ws)) {

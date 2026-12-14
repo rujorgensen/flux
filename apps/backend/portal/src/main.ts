@@ -16,7 +16,7 @@ import { betterAuth } from './_decorators/auth.decorator';
 import { networksController } from './api/networks/networks.controller';
 import { version } from '../package.json';
 import { networkTokenController } from './api/networks/tokens/tokens.controller';
-import { networkRepository, networkService } from './_decorators/network-service.decorator';
+import { broadcastLimitsService, networkRepository, networkService } from './_decorators/network-service.decorator';
 import { ConnectionHistorySnapshotService } from './_services/connection-history-snapshot.service';
 import { DragonflyLoadHistoryService } from './_services/dragonfly-load-history.service';
 import { DragonflyLoadHistoryRepository } from './repository/dragonfly-load-history.repository';
@@ -95,6 +95,19 @@ Bun.cron('@hourly', async () => {
             console.error('❌ Scheduled connection history snapshot failed:', error);
         });
 });
+
+// ****************************************************************************
+// * Broadcast limits (FLUX-29): at start, every hour, and after a network is created
+// ****************************************************************************
+Bun.cron('@hourly', async () => {
+    await broadcastLimitsService
+        .syncAll()
+        .catch((error: unknown) => {
+            console.error('❌ Scheduled Broadcast limits sync failed:', error);
+        });
+});
+
+void broadcastLimitsService.syncAll().catch((error: unknown) => console.error('❌ Broadcast limits sync failed:', error));
 
 // ****************************************************************************
 // * DragonFly Load History (cron job)

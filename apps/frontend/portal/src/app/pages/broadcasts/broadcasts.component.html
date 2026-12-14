@@ -14,6 +14,14 @@
         </div>
     </section>
 
+    <p class="text-sm mb-6" aria-label="Broadcast limits">
+        Limits of this network:
+        {{ data.limits.liveBroadcasts ?? 'no limit' }} live Broadcasts,
+        {{ data.limits.receiversPerBroadcast ?? 'no limit' }} receivers per Broadcast,
+        main Track up to {{ data.limits.ingestKbps === undefined ? 'no limit' : (data.limits.ingestKbps | number) + ' kbit/s' }},
+        {{ data.limits.transferBytesPerMonth === undefined ? 'no limit' : bytes(data.limits.transferBytesPerMonth) }} Relay egress per month.
+    </p>
+
     @for (broadcast of data.broadcasts; track broadcast.name) {
         <article class="card bg-base-100 shadow mb-6" [attr.aria-labelledby]="'broadcast-' + broadcast.name">
             <div class="card-body gap-4">
@@ -34,6 +42,9 @@
                     @if (stats.broadcaster; as sender) {
                         <div>
                             <h3 class="font-semibold">Sender <span class="font-mono text-sm">{{ sender.address }}</span> <span class="badge badge-sm">{{ sender.path }}</span></h3>
+                            @if (sender.mainDropped) {
+                                <p class="text-sm text-warning-content bg-warning rounded px-2 py-1 my-2" role="status">The main Track is over the ingest limit. The Relay drops it, and receivers get the sub Track.</p>
+                            }
                             <table class="table table-sm">
                                 <thead>
                                     <tr><th>Track</th><th>Codec</th><th>Bitrate</th><th>Frame rate</th></tr>

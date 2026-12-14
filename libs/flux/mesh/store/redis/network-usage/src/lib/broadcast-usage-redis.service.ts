@@ -5,6 +5,8 @@
  *  networks/{networkId}/broadcasts/{name}/stats       JSON IBroadcastStats, the last interval; expires
  *  networks/{networkId}/broadcast-usage/{YYYY-MM}     hash: egressBytes, receiverSeconds, cacheByteSeconds,
  *                                                     and egressBytes:{name} per Broadcast (UTC month)
+ *  networks/{networkId}/broadcast-limits              hash IBroadcastLimits, written by the Portal from the
+ *                                                     network's subscription; a missing field is no limit
  */
 import type { RedisClient } from 'bun';
 import type { IBroadcastStats } from '@flux/shared/media';
@@ -24,8 +26,35 @@ export interface IBroadcastUsage {
     readonly egressBytesByBroadcast: Record<string, number>;
 }
 
+/** Per network, from its subscription (ADR-0006). */
+export interface IBroadcastLimits {
+    /** Live Broadcasts at once: a new one is refused. */
+    readonly liveBroadcasts?: number;
+    /** Receivers per Broadcast: a new one is refused. */
+    readonly receiversPerBroadcast?: number;
+    /** Main Track bitrate: above it the Relay drops the main Track; Receivers get sub and audio. */
+    readonly ingestKbps?: number;
+    /** Relay egress per UTC month: at it, Broadcasts are cut and none can start until the next month. */
+    readonly transferBytesPerMonth?: number;
+}
+
+const LIMIT_FIELDS: readonly (keyof IBroadcastLimits)[] = ['liveBroadcasts', 'receiversPerBroadcast', 'ingestKbps', 'transferBytesPerMonth'];
+
+export const broadcastLimitsKey = (networkId: string): string => `networks/${networkId}/broadcast-limits`;
+
+/** Reads the limits from the hash fields (strings); a missing or bad field is no limit. */
+export const parseBroadcastLimits = (
+    values: readonly (string | null | undefined)[],
+): IBroadcastLimits => Object.fromEntries(LIMIT_FIELDS.flatMap((field: keyof IBroadcastLimits, i: number): [string, number][] => {
+    const value: number = Number(values[i] ?? Number.NaN);
+
+    return Number.isFinite(value) ? [[field, value]] : [];
+}));
+
+export const broadcastLimitFields = LIMIT_FIELDS;
+
 const statsKey = (networkId: string, name: string): string => `networks/${networkId}/broadcasts/${name}/stats`;
-const usageKey = (networkId: string, month: string): string => `networks/${networkId}/broadcast-usage/${month}`;
+export const usageKey = (networkId: string, month: string): string => `networks/${networkId}/broadcast-usage/${month}`;
 
 export const currentMonth = (): string => new Date().toISOString().slice(0, 7);
 
@@ -62,6 +91,30 @@ export class BroadcastUsageRedisService {
 
             return json ? JSON.parse(json) as IBroadcastStats : undefined;
         }));
+    }
+
+    /** Replaces the limits of the network. */
+    public async writeLimits(
+        networkId: string,
+        limits: IBroadcastLimits,
+    ): Promise<void> {
+        const key: string = broadcastLimitsKey(networkId);
+
+        await this._client.del(key);
+
+        const fields: Record<string, string> = Object.fromEntries(
+            Object.entries(limits).flatMap(([field, value]: [string, number | undefined]): [string, string][] => value === undefined ? [] : [[field, String(value)]]),
+        );
+
+        if (Object.keys(fields).length > 0) {
+            await this._client.hset(key, fields);
+        }
+    }
+
+    public async readLimits(
+        networkId: string,
+    ): Promise<IBroadcastLimits> {
+        return parseBroadcastLimits(await this._client.hmget(broadcastLimitsKey(networkId), [...LIMIT_FIELDS]));
     }
 
     public async readUsage(

@@ -20,6 +20,8 @@ export interface IRelayTicket {
     readonly role: TBroadcastRole;
     /** The client's Mesh address: one ticket per socket. */
     readonly address: string;
+    /** Broadcaster only: above this ingest bitrate of the main Track, the Relay drops it (FLUX-29). */
+    readonly maxIngestKbps?: number;
 }
 
 export interface IVerifiedRelayTicket extends IRelayTicket {
@@ -56,7 +58,8 @@ export const verifyRelayTicketOrThrow = (
         || !isBroadcastRole(payload['role'])
         || (typeof payload.jti !== 'string')
         || (typeof payload.iat !== 'number')
-        || (typeof payload.exp !== 'number')) {
+        || (typeof payload.exp !== 'number')
+        || ((payload['maxIngestKbps'] !== undefined) && (typeof payload['maxIngestKbps'] !== 'number'))) {
         throw new Error('Malformed Relay ticket');
     }
 
@@ -65,6 +68,7 @@ export const verifyRelayTicketOrThrow = (
         broadcast: payload['broadcast'],
         role: payload['role'],
         address: payload['address'],
+        maxIngestKbps: payload['maxIngestKbps'],
         id: payload.jti,
         issuedAt: payload.iat,
         expiresAt: payload.exp,

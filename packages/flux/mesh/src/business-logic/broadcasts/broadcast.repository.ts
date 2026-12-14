@@ -19,6 +19,14 @@ import type {
     TProcessAddress,
 } from '@flux/shared/types';
 import type { RedisConnection } from '../../routing/redis/redis-connection.class';
+import {
+    type IBroadcastLimits,
+    broadcastLimitFields,
+    broadcastLimitsKey,
+    currentMonth,
+    parseBroadcastLimits,
+    usageKey,
+} from '@flux/mesh/store/redis/network-usage';
 
 /** The seat was free, or the address of the Agent that held it. */
 export type TClaimSeatResult = { previousHolder: TAddress | undefined; } | 'not-found' | 'seat-taken';
@@ -32,6 +40,7 @@ export interface IProcessMember {
 
 const NOT_FOUND: number = -1;
 const SEAT_TAKEN: number = -2;
+const LIMIT_REACHED: number = -3;
 
 // KEYS: names set, Broadcast hash. ARGV: name, address, '1' to keep a seat
 // only (no takeover).
@@ -55,10 +64,12 @@ if redis.call('HGET', KEYS[1], 'broadcaster') == ARGV[1] then
 end
 return 0`;
 
-// KEYS: names set, Broadcast hash, receivers set. ARGV: name, address.
+// KEYS: names set, Broadcast hash, receivers set. ARGV: name, address, the
+// most Receivers ('' for no limit). A Receiver that is already in counts.
 // Returns 1 if the Broadcast is live, 0 if offline.
 const ADD_RECEIVER_SCRIPT: string = `
 if redis.call('SISMEMBER', KEYS[1], ARGV[1]) == 0 then return ${NOT_FOUND} end
+if ARGV[3] ~= '' and redis.call('SISMEMBER', KEYS[3], ARGV[2]) == 0 and redis.call('SCARD', KEYS[3]) >= tonumber(ARGV[3]) then return ${LIMIT_REACHED} end
 redis.call('SADD', KEYS[3], ARGV[2])
 return redis.call('HEXISTS', KEYS[2], 'broadcaster')`;
 
@@ -143,20 +154,25 @@ export class BroadcastRepository {
         return result === 1;
     }
 
-    /** Returns the current state, or `undefined` if the Broadcast does not exist. */
+    /** Returns the current state, `undefined` if the Broadcast does not exist, or 'limit' at `maxReceivers`. */
     public async addReceiver(
         networkId: TNetworkId_S,
         name: TBroadcastName,
         address: TAddress,
-    ): Promise<TBroadcastState | undefined> {
+        maxReceivers: number | undefined,
+    ): Promise<TBroadcastState | 'limit' | undefined> {
         const result: unknown = await this._redisConnection.hash.eval(
             ADD_RECEIVER_SCRIPT,
             [namesKey(networkId), broadcastKey(networkId, name), receiversKey(networkId, name)],
-            [name, address],
+            [name, address, maxReceivers === undefined ? '' : String(maxReceivers)],
         );
 
         if (result === NOT_FOUND) {
             return undefined;
+        }
+
+        if (result === LIMIT_REACHED) {
+            return 'limit';
         }
 
         return result === 1 ? 'live' : 'offline';
@@ -188,6 +204,33 @@ export class BroadcastRepository {
                 ? [{ networkId: networkId as TNetworkId_S, name: name as TBroadcastName, address: address as TAddress, role }]
                 : [];
         });
+    }
+
+    /** The network's limits, from its subscription (FLUX-29). */
+    public async readLimits(
+        networkId: TNetworkId_S,
+    ): Promise<IBroadcastLimits> {
+        return parseBroadcastLimits(await this._redisConnection.hash.hmget(broadcastLimitsKey(networkId), [...broadcastLimitFields]));
+    }
+
+    /** The Relay egress of the network this UTC month. */
+    public async readEgressBytes(
+        networkId: TNetworkId_S,
+    ): Promise<number> {
+        const [bytes] = await this._redisConnection.hash.hmget(usageKey(networkId, currentMonth()), ['egressBytes']);
+
+        return Number(bytes ?? 0);
+    }
+
+    /** The live Broadcasts of the network other than `name`. */
+    public async countLiveExcept(
+        networkId: TNetworkId_S,
+        name: TBroadcastName,
+    ): Promise<number> {
+        const names: string[] = (await this._redisConnection.hash.smembers(namesKey(networkId))).filter((other: string): boolean => other !== name);
+        const holders: (string | null)[] = await Promise.all(names.map(async (other: string): Promise<string | null> => (await this._redisConnection.hash.hmget(broadcastKey(networkId, other as TBroadcastName), ['broadcaster']))[0] ?? null));
+
+        return holders.filter((holder: string | null): boolean => holder !== null).length;
     }
 
     /** Every Broadcast of the Network, sorted by name. */

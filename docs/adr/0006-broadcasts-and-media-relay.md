@@ -62,6 +62,13 @@ chat is in scope as N Broadcasts, one per participant.
   (a new receiver is refused), ingest bitrate (the Relay drops the main stream and keeps sub and audio),
   total data transfer (the Broadcast is cut and none can start until reset). A warning email at 80% of
   the transfer quota is planned, not built.
+- How (FLUX-29): the Portal writes each network's limits from its subscription to the Mesh's Redis (at
+  start, hourly, and when a network is created). The Mesh checks them at each join; a Broadcaster's
+  join every 2 minutes renews its Relay ticket, so a used-up quota cuts a live Broadcast within that
+  time and resets with the UTC month. The ingest limit travels in the Broadcaster's ticket, and the
+  Relay measures the main Track over 2 s windows. The live count is read outside a script (Dragonfly
+  allows scripts only their declared keys), so two Broadcasts that go live at the same moment can pass
+  the limit by one.
 
 ## Considered options
 

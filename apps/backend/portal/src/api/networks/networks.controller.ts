@@ -49,6 +49,11 @@ export const networksController = apiRoutes
                     user.id,
                 );
 
+            // A new network gets its Broadcast limits at once, not at the next hourly sync.
+            await serviceProviders
+                .broadcastLimitsService
+                .syncAll();
+
             return createdNetwork;
         },
 

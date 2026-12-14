@@ -22,7 +22,7 @@ import {
     afterEach,
     expect,
 } from 'bun:test';
-import type { Subprocess } from 'bun';
+import { RedisClient, type Subprocess } from 'bun';
 import { installPolyfill } from 'werift/polyfill';
 import {
     type IRtspBridge,
@@ -123,8 +123,12 @@ describe('Media Relay', () => {
         });
     }, 30_000);
 
-    afterEach(() => {
+    afterEach(async () => {
         refuseViewers = false;
+        // FLUX-29: no limits, and no usage, outside the limits tests.
+        const redis: RedisClient = new RedisClient(globalThis['infrastructureRedisURL']!);
+        await redis.del(`networks/${NETWORK_ID}/broadcast-limits`, `networks/${NETWORK_ID}/broadcast-usage/${new Date().toISOString().slice(0, 7)}`);
+        redis.close();
         for (const agent of agents.splice(0)) {
             agent.disconnect();
         }
@@ -198,6 +202,75 @@ describe('Media Relay', () => {
         const egress: number = reports.flat().filter((s: IBroadcastStats): boolean => s.broadcast === name).reduce((n: number, s: IBroadcastStats): number => n + s.egressBytes, 0);
         expect(egress).toBeGreaterThan(2 * 4);
     }, 15_000);
+
+    // FLUX-29. The Portal writes these from the network's subscription.
+    describe('limits', () => {
+        const setLimits = async (fields: Record<string, string>, egressBytes?: number): Promise<void> => {
+            const redis: RedisClient = new RedisClient(globalThis['infrastructureRedisURL']!);
+            await redis.hset(`networks/${NETWORK_ID}/broadcast-limits`, fields);
+            if (egressBytes !== undefined) {
+                await redis.hset(`networks/${NETWORK_ID}/broadcast-usage/${new Date().toISOString().slice(0, 7)}`, { egressBytes: String(egressBytes) });
+            }
+            redis.close();
+        };
+        /** The error message of a promise that must fail. */
+        const failureOf = (promise: Promise<unknown>): Promise<string> => promise.then(
+            () => 'resolved',
+            (error: unknown) => error instanceof Error ? error.message : String(error),
+        );
+        const newBroadcast = async (): Promise<string> => {
+            const name: string = `cam-${++nameCounter}`;
+            await authority.createBroadcast(name);
+
+            return name;
+        };
+
+        it('refuses a Receiver over the receivers per Broadcast', async () => {
+            await setLimits({ receiversPerBroadcast: '1' });
+            const name: string = await newBroadcast();
+
+            await (await connect('viewer', undefined)).joinBroadcast(name);
+            expect(await failureOf((await connect('viewer', undefined)).joinBroadcast(name))).toBe('Receiver limit reached');
+        }, 15_000);
+
+        it('refuses a Broadcaster over the live Broadcasts', async () => {
+            await setLimits({ liveBroadcasts: '1' });
+            const first: string = await newBroadcast();
+            const second: string = await newBroadcast();
+
+            await (await connect('camera', undefined)).joinBroadcast(first);
+            expect(await failureOf((await connect('camera', undefined)).joinBroadcast(second))).toBe('Live Broadcast limit reached');
+        }, 15_000);
+
+        it('refuses a Broadcaster when the transfer quota of the month is used', async () => {
+            await setLimits({ transferBytesPerMonth: '1000' }, 1_000);
+            const name: string = await newBroadcast();
+
+            expect(await failureOf((await connect('camera', undefined)).joinBroadcast(name))).toBe('Transfer quota reached');
+            // Receivers may still join; the Broadcast just cannot go live.
+            await (await connect('viewer', undefined)).joinBroadcast(name);
+        }, 15_000);
+
+        it('drops the main Track over the ingest bitrate and gives Receivers the sub Track', async () => {
+            // 8 kbit/s is 1 kB/s; the camera sends 2 kB of main every 100 ms.
+            await setLimits({ ingestKbps: '8' });
+            const { sender, received } = await setupBroadcast(undefined);
+            const name: string = `cam-${nameCounter}`;
+            const big = (track: IMediaFrame['track'], keyframe: boolean, timestamp: number): IMediaFrame => ({ track, keyframe, timestamp, data: new Uint8Array(2_000) });
+
+            for (let i: number = 0; i < 35; i++) {
+                sender.sendFrame(big('main', i % 5 === 0, i));
+                sender.sendFrame(frame('sub', i % 5 === 0, i));
+                await Bun.sleep(100);
+            }
+
+            // Main at first, then sub once the 2 s window is over the limit.
+            expect(received.some((f: IMediaFrame): boolean => f.track === 'main')).toBe(true);
+            expect(received.some((f: IMediaFrame): boolean => f.track === 'sub')).toBe(true);
+            expect(received.at(-1)?.track).toBe('sub');
+            await waitFor(() => reports.at(-1)?.find((s: IBroadcastStats): boolean => s.broadcast === name)?.broadcaster?.mainDropped === true, 3_000, 'a report with the main Track dropped');
+        }, 20_000);
+    });
 
     it('encrypts the payload end to end with the secretKey', async () => {
         const { sender, received } = await setupBroadcast('farm-secret');
