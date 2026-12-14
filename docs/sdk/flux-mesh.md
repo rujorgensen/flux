@@ -32,6 +32,11 @@ mesh.onReady(() => console.log('🚀 Mesh server running! Ready to receive conne
     (`openssl rand -base64 48`). Either setting overrides its default.
   - A Relay restart drops the media sockets; the SDK reconnects with a new ticket. Run one Relay
     per deployment for now.
+- Metering (FLUX-29): every 5 s the Relay writes what it measured per Broadcast to the Mesh's Redis:
+  the sender, its path and per-Track bitrate and frame rate, each Receiver's path, video Track,
+  bitrate and dropped Frames, and the monthly counters (egress bytes, receiver-seconds, keyframe
+  cache byte-seconds). The Portal shows them on the Broadcasts page. A Relay without
+  `FLUX_MESH_REDIS_URL` (on another host, with only the secret) does not meter.
 - Optional, WebRTC on the Relay: set both `FLUX_MEDIA_RELAY_UDP_PORTS` (a range, e.g. `50000-50100`)
   and `FLUX_MEDIA_RELAY_PUBLIC_IP` (the address clients reach the Relay at), and publish that UDP
   range 1:1 on the host. Then Agents that have `RTCPeerConnection` move their Frames to a data channel

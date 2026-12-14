@@ -4,7 +4,11 @@
  * Redis (FLUX_MESH_REDIS_URL). It can also run on another machine: then set
  * the same FLUX_MEDIA_RELAY_SECRET on both, and FLUX_MEDIA_RELAY_URL on the Mesh.
  */
+import { RedisClient } from 'bun';
+import type { IBroadcastStats } from '@flux/shared/media';
+import { BroadcastUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 import { type IMediaRelayWebRtcOptions, MediaRelay, resolveRelaySecret } from '@flux/relay';
+import { PicoLogger } from '@utils/pico-logger';
 
 const override: string | undefined = process.env['FLUX_MEDIA_RELAY_SECRET'];
 const redisUrl: string | undefined = process.env['FLUX_MESH_REDIS_URL'];
@@ -28,8 +32,16 @@ if (publicAddress && (udpPorts.length === 2) && udpPorts.every(Number.isInteger)
     throw new Error('Set both FLUX_MEDIA_RELAY_UDP_PORTS (for example 50000-50100) and FLUX_MEDIA_RELAY_PUBLIC_IP, or neither');
 }
 
+// Metering (FLUX-29) needs the Mesh's Redis. A Relay on another machine without it does not meter.
+const usage: BroadcastUsageRedisService | undefined = redisUrl ? new BroadcastUsageRedisService(new RedisClient(redisUrl)) : undefined;
+
 export const mediaRelay: MediaRelay = new MediaRelay({
     port: Number(process.env['PORT'] ?? 5_200),
     secret,
     webrtc,
+    onStats: usage
+        ? (stats: IBroadcastStats[]): void => void usage.writeStats(stats).catch((error: unknown) => {
+            PicoLogger.warn(`Could not write Broadcast stats: ${error instanceof Error ? error.message : 'unknown'}`, 'relay');
+        })
+        : undefined,
 });

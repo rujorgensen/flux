@@ -107,6 +107,16 @@ export class NetworkRepository {
     // ****************************************************************************
 
     /**
+     * True when the user belongs to the network.
+     */
+    public async isMember(
+        userId: string,
+        networkId: string,
+    ): Promise<boolean> {
+        return (await this._prismaClient.userNetwork.count({ where: { userId, networkId } })) > 0;
+    }
+
+    /**
      * Returns all network IDs stored in the database.
      */
     public async readAllNetworkIds(

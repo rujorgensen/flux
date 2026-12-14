@@ -29,6 +29,7 @@ import {
     startRtspBridge,
 } from '@persistica/flux-rtsp';
 import { type IMediaRelayOptions, MediaRelay } from '@flux/relay';
+import type { IBroadcastStats } from '@flux/shared/media';
 import {
     generateRandomSafePort,
     seedNetworkTokens,
@@ -56,9 +57,13 @@ describe('Media Relay', () => {
     // WebRTC is on, but the Agents use it only in the WebRTC tests, where
     // `RTCPeerConnection` exists.
     const udpPort: number = 40_000 + Math.floor(Math.random() * 20_000);
+    // What the Relay reported, newest last (FLUX-29).
+    const reports: IBroadcastStats[][] = [];
     const relayOptions = (port: number): IMediaRelayOptions => ({
         port,
         secret: RELAY_SECRET,
+        onStats: (stats: IBroadcastStats[]) => reports.push(stats),
+        statsIntervalMs: 500,
         webrtc: { portRange: [udpPort, udpPort + 50], publicAddress: '127.0.0.1' },
     });
     let fluxAuthority: FluxAuthority;
@@ -170,6 +175,29 @@ describe('Media Relay', () => {
             bridge.stop();
         }
     }, 20_000);
+
+    // FLUX-29: the Portal shows these, and the counters are the metering.
+    it('reports the sender, the receivers and the counters of each Broadcast', async () => {
+        const { sender, received } = await setupBroadcast(undefined);
+        const name: string = `cam-${nameCounter}`;
+
+        sender.setTracks({ main: 'avc1.640028' });
+        sender.sendFrame(frame('main', true, 1));
+        sender.sendFrame(frame('main', false, 2));
+        await waitFor(() => received.length === 2, 3_000, 'two Frames at the Receiver');
+
+        const reportOf = (): IBroadcastStats | undefined => reports.at(-1)?.find((s: IBroadcastStats): boolean => s.broadcast === name);
+        await waitFor(() => (reports.flat().filter((s: IBroadcastStats): boolean => s.broadcast === name).reduce((n: number, s: IBroadcastStats): number => n + s.egressBytes, 0) > 0) && !!reportOf(), 3_000, 'a report with egress');
+
+        const stats: IBroadcastStats = reportOf()!;
+        expect(stats.networkId).toBe(NETWORK_ID);
+        expect(stats.broadcaster?.path).toBe('websocket');
+        expect(stats.receivers).toEqual([expect.objectContaining({ path: 'websocket', track: 'main', dropped: 0 })]);
+        expect(stats.receiverSeconds).toBe(0.5);
+        // Each Frame went once to the Relay and once to the Receiver, header included.
+        const egress: number = reports.flat().filter((s: IBroadcastStats): boolean => s.broadcast === name).reduce((n: number, s: IBroadcastStats): number => n + s.egressBytes, 0);
+        expect(egress).toBeGreaterThan(2 * 4);
+    }, 15_000);
 
     it('encrypts the payload end to end with the secretKey', async () => {
         const { sender, received } = await setupBroadcast('farm-secret');

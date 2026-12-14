@@ -55,7 +55,8 @@ chat is in scope as N Broadcasts, one per participant.
 ## Metering and limits
 
 - Metered: Relay egress bytes per Broadcast, keyframe cache MB-hours, receiver-minutes (display only at
-  first). LAN-direct stats are reported by the sender and shown in the Portal as self-reported. They are
+  first). The Relay writes them to the Mesh's Redis every 5 s, with live stats per Member, and the
+  Portal's Broadcasts page shows them (FLUX-29). LAN-direct stats are reported by the sender and shown in the Portal as self-reported. They are
   never billed (ADR-0004: Clients are untrusted).
 - Limits per Subscription: concurrent live Broadcasts (a new one is refused), receivers per Broadcast
   (a new receiver is refused), ingest bitrate (the Relay drops the main stream and keeps sub and audio),

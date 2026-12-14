@@ -11,6 +11,7 @@ import { getMeshBunRedisConnection } from '@flux/mesh/core/redis';
 import { getPortalRedisConnection } from '@flux/portal/core/redis';
 import { networkAuthorityController } from './api/networks/authorities.controller';
 import { networkAgentController } from './api/networks/agents.controller';
+import { networkBroadcastController } from './api/networks/broadcasts.controller';
 import { betterAuth } from './_decorators/auth.decorator';
 import { networksController } from './api/networks/networks.controller';
 import { version } from '../package.json';
@@ -186,6 +187,7 @@ export const app = new Elysia()
 
     .use(networkAuthorityController)
     .use(networkAgentController)
+    .use(networkBroadcastController)
     .use(networkChannelController)
     .use(networksController)
     .use(networkTokenController)
