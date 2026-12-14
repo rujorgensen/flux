@@ -23,6 +23,8 @@ export interface IBroadcastStats {
         readonly address: string;
         readonly path: TMediaPathName;
         readonly tracks: Partial<Record<TTrack, ITrackStats>>;
+        /** The main Track is over the network's ingest limit: the Relay drops it. */
+        readonly mainDropped: boolean;
     };
     readonly receivers: readonly {
         readonly address: string;

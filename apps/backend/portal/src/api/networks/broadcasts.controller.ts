@@ -9,6 +9,7 @@ import {
     getMeshRedisConnection,
 } from '@flux/mesh';
 import {
+    type IBroadcastLimits,
     type IBroadcastUsage,
     BroadcastUsageRedisService,
     currentMonth,
@@ -26,6 +27,8 @@ interface IPortalBroadcasts {
     readonly broadcasts: IPortalBroadcast[];
     /** This month's metering for the network. */
     readonly usage: IBroadcastUsage;
+    /** From the network's subscription. */
+    readonly limits: IBroadcastLimits;
 }
 
 const redisConnection_: RedisConnection = getMeshRedisConnection();
@@ -58,6 +61,7 @@ export const networkBroadcastController = new Elysia({ prefix: '/api/networks/:n
             return {
                 broadcasts: summaries.map((summary: IBroadcastSummary, i: number): IPortalBroadcast => ({ ...summary, stats: stats[i] ?? null })),
                 usage: await broadcastUsageService.readUsage(networkId, currentMonth()),
+                limits: await broadcastUsageService.readLimits(networkId),
             } satisfies IPortalBroadcasts;
         },
         {

@@ -117,6 +117,14 @@ export class NetworkRepository {
     }
 
     /**
+     * The subscription of every network, for the Broadcast limits.
+     */
+    public readAllSubscriptionTypes(
+    ): Promise<{ id: string; subscriptionType: ESubscriptionType; }[]> {
+        return this._prismaClient.network.findMany({ select: { id: true, subscriptionType: true } });
+    }
+
+    /**
      * Returns all network IDs stored in the database.
      */
     public async readAllNetworkIds(

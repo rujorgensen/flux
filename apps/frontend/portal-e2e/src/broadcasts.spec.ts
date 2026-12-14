@@ -5,7 +5,7 @@ const stats = {
     networkId: 'net-e2e',
     broadcast: 'barn-cam',
     at: '2026-12-14T12:00:00.000Z',
-    broadcaster: { address: 'm/1/camera', path: 'webrtc', tracks: { main: { codec: 'avc1.640028', kbps: 2_000, fps: 25 }, audio: { codec: 'opus', kbps: 32, fps: 50 } } },
+    broadcaster: { address: 'm/1/camera', path: 'webrtc', mainDropped: true, tracks: { main: { codec: 'avc1.640028', kbps: 2_000, fps: 25 }, audio: { codec: 'opus', kbps: 32, fps: 50 } } },
     receivers: [{ address: 'm/1/viewer', path: 'websocket', track: 'sub', kbps: 450, dropped: 7 }],
     egressBytes: 1_000,
     receiverSeconds: 5,
@@ -35,6 +35,7 @@ test('Broadcasts shows the sender, the receivers and the usage, and polls the AP
                     { name: 'gate-cam', createdAt: '2026-12-01T00:00:00.000Z', receivers: 0, stats: null },
                 ],
                 usage: { month: '2026-12', egressBytes: 2_500_000_000, receiverSeconds: 7_200, cacheByteSeconds: 0, egressBytesByBroadcast: { 'barn-cam': 2_500_000_000 } },
+                limits: { liveBroadcasts: 2, receiversPerBroadcast: 5, ingestKbps: 4_000, transferBytesPerMonth: 10_000_000_000 },
             },
         });
     });
@@ -49,6 +50,8 @@ test('Broadcasts shows the sender, the receivers and the usage, and polls the AP
     await expect(page.getByRole('article', { name: /gate-cam/ }).getByText('Offline')).toBeVisible();
     await expect(page.getByText('2.5 GB').first()).toBeVisible();
     await expect(page.getByText('120', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Broadcast limits')).toContainText('2 live Broadcasts, 5 receivers per Broadcast, main Track up to 4,000 kbit/s, 10.0 GB Relay egress per month');
+    await expect(barn.getByRole('status')).toContainText('over the ingest limit');
 
     // A second request after the 5 s poll interval.
     await expect.poll(() => calls, { timeout: 12_000 }).toBeGreaterThanOrEqual(2);

@@ -37,6 +37,7 @@ import { PicoLogger } from '@utils/pico-logger';
 import type { TConnectedClientSocket } from '../../connected-client-socket.types';
 import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
 import { signRelayTicket } from '@flux/relay';
+import type { IBroadcastLimits } from '@flux/mesh/store/redis/network-usage';
 import type { BroadcastRepository, IProcessMember, TClaimSeatResult } from './broadcast.repository';
 
 /** Where the Media Relay is, and the secret it shares with the Mesh. */
@@ -216,7 +217,7 @@ export class BroadcastService {
             }
 
             case BROADCAST_JOIN: {
-                const { role, state } = await this.join(ws, name);
+                const { role, state, limits } = await this.join(ws, name);
                 const relay: IMediaRelayAccess | undefined = await this._relay;
 
                 if (!relay) {
@@ -224,39 +225,82 @@ export class BroadcastService {
                 }
 
                 // The URL goes last: it holds colons.
-                const ticket: string = signRelayTicket({ networkId, broadcast: name, role, address: ws.data.address }, relay.secret);
+                const ticket: string = signRelayTicket({
+                    networkId,
+                    broadcast: name,
+                    role,
+                    address: ws.data.address,
+                    maxIngestKbps: role === 'broadcaster' ? limits.ingestKbps : undefined,
+                }, relay.secret);
 
                 return `:${role}:${state}:${ticket}:${relay.url ?? ws.data.relayUrl}`;
             }
 
             default: {
                 // BROADCAST_LEAVE
-                const role: TBroadcastRole | undefined = ws.data.broadcasts.get(name);
-
-                if (role === undefined) {
-                    throw new Error('Not a Member of the Broadcast');
-                }
-
-                // Forget the role only once Redis is updated: if the release fails,
-                // the close handler tries again.
-                await this.release({ networkId, name, address: ws.data.address, role });
-                ws.data.broadcasts.delete(name);
-                ws.unsubscribe(broadcastTopic(networkId, name));
-                this.releaseTopic(broadcastTopic(networkId, name));
+                await this.leave(ws, name);
 
                 return '';
             }
         }
     }
 
+    private async leave(
+        ws: TConnectedClientSocket,
+        name: TBroadcastName,
+    ): Promise<void> {
+        const networkId: TNetworkId_S = ws.data.networkId;
+        const role: TBroadcastRole | undefined = ws.data.broadcasts.get(name);
+
+        if (role === undefined) {
+            throw new Error('Not a Member of the Broadcast');
+        }
+
+        // Forget the role only once Redis is updated: if the release fails,
+        // the close handler tries again.
+        await this.release({ networkId, name, address: ws.data.address, role });
+        ws.data.broadcasts.delete(name);
+        ws.unsubscribe(broadcastTopic(networkId, name));
+        this.releaseTopic(broadcastTopic(networkId, name));
+    }
+
+    /** Throws when the network's limits refuse the Broadcaster (FLUX-29). */
+    private async checkBroadcasterLimits(
+        ws: TConnectedClientSocket,
+        name: TBroadcastName,
+        limits: IBroadcastLimits,
+        isBroadcaster: boolean,
+    ): Promise<void> {
+        const networkId: TNetworkId_S = ws.data.networkId;
+
+        if ((limits.transferBytesPerMonth !== undefined) && (await this._repository.readEgressBytes(networkId) >= limits.transferBytesPerMonth)) {
+            // A live Broadcast is cut at its next ticket renewal: the seat is freed and Receivers see it offline.
+            if (isBroadcaster) {
+                await this.leave(ws, name);
+            }
+
+            throw new Error('Transfer quota reached');
+        }
+
+        if (!isBroadcaster && (limits.liveBroadcasts !== undefined) && (await this._repository.countLiveExcept(networkId, name) >= limits.liveBroadcasts)) {
+            throw new Error('Live Broadcast limit reached');
+        }
+    }
+
     private async join(
         ws: TConnectedClientSocket,
         name: TBroadcastName,
-    ): Promise<{ role: TBroadcastRole; state: TBroadcastState; }> {
+    ): Promise<{ role: TBroadcastRole; state: TBroadcastState; limits: IBroadcastLimits; }> {
         const role: unknown = await this._authorizeBroadcastAccess(ws, name);
 
         if (!isBroadcastRole(role)) {
             throw new Error('Not authorized');
+        }
+
+        const limits: IBroadcastLimits = await this._repository.readLimits(ws.data.networkId);
+
+        if (role === 'broadcaster') {
+            await this.checkBroadcasterLimits(ws, name, limits, ws.data.broadcasts.get(name) === 'broadcaster');
         }
 
         // The socket closed while the Authority answered, and its close handler has run.
@@ -282,7 +326,7 @@ export class BroadcastService {
                 // A join on a socket that already is the Broadcaster (for a new
                 // Relay ticket) keeps the seat, but must not take it back.
                 ? await this.claimSeat(member, previousRole === 'broadcaster')
-                : await this.addReceiver(member);
+                : await this.addReceiver(member, limits.receiversPerBroadcast);
         } catch (error) {
             if (previousRole === undefined) {
                 ws.data.broadcasts.delete(name);
@@ -313,7 +357,7 @@ export class BroadcastService {
             throw new Error('Socket closed');
         }
 
-        return { role, state };
+        return { role, state, limits };
     }
 
     private async releaseMembers(
@@ -382,11 +426,16 @@ export class BroadcastService {
 
     private async addReceiver(
         member: IProcessMember,
+        maxReceivers: number | undefined,
     ): Promise<TBroadcastState> {
-        const state: TBroadcastState | undefined = await this._repository.addReceiver(member.networkId, member.name, member.address);
+        const state: TBroadcastState | 'limit' | undefined = await this._repository.addReceiver(member.networkId, member.name, member.address, maxReceivers);
 
         if (state === undefined) {
             throw new Error('Broadcast not found');
+        }
+
+        if (state === 'limit') {
+            throw new Error('Receiver limit reached');
         }
 
         return state;

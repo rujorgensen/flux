@@ -42,6 +42,8 @@ function setup(): IHarness {
             return Promise.resolve();
         },
         readProcessMembers: () => Promise.resolve([...members]),
+        // No limits (FLUX-29); the limits are tested in the mesh e2e.
+        readLimits: () => Promise.resolve({}),
         addReceiver: () => Promise.resolve('offline'),
         removeReceiver: (_networkId: string, name: string, address: string) => {
             calls.push(`remove ${name} ${address}`);

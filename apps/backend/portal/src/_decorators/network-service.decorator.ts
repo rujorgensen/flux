@@ -7,6 +7,9 @@ import { NetworkService } from '../_services/network.service';
 import { NetworkAgentRedisService } from '@flux/mesh/store/redis/network-agent';
 import { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
 import { getNetworkTokenServiceInstance } from '@backend/features/network';
+import { getMeshBunRedisConnection } from '@flux/mesh/core/redis';
+import { BroadcastUsageRedisService } from '@flux/mesh/store/redis/network-usage';
+import { BroadcastLimitsService } from '../_services/broadcast-limits.service';
 
 // * Connection
 const redisConnection_: RedisConnection = getMeshRedisConnection();
@@ -35,9 +38,15 @@ export const networkService: NetworkService = new NetworkService(
     networkAuthorityService,
 );
 
+export const broadcastLimitsService: BroadcastLimitsService = new BroadcastLimitsService(
+    networkRepository,
+    new BroadcastUsageRedisService((await getMeshBunRedisConnection()).client),
+);
+
 export const networkDecorator = new Elysia()
     .decorate('serviceProviders', {
         networkRepository,
+        broadcastLimitsService,
         networkService,
         networkTokenService: getNetworkTokenServiceInstance(),
         networkAgentService,

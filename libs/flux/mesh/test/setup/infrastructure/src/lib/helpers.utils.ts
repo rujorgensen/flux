@@ -83,25 +83,42 @@ export const waitUntilAvailable = async (
 };
 
 const portsThisSession: Set<number> = new Set();
+
+// Below the Linux ephemeral range (32768-60999): the OS gives those ports to
+// outgoing connections, such as Redis clients and fetches of parallel tasks.
+const MIN_TEST_PORT: number = 10_000;
+const MAX_TEST_PORT: number = 32_767;
+
+/** `true` when nothing listens on the port now. */
+const isPortFree = (
+    port: number,
+): boolean => {
+    try {
+        Bun.listen({ hostname: '0.0.0.0', port, socket: { data: (): void => undefined } }).stop(true);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
 /**
  * Generates a random port number that is safe to use in the current test session.
  */
 export const generateRandomSafePort = (
 
 ): number => {
-    let port;
-    let tries = 0;
     const triesLimit = 1_000;
 
-    do {
-        port = 30_000 + Math.floor(Math.random() * 35_535);
-    } while (portsThisSession.has(port) && (++tries < triesLimit));
+    for (let tries = 0; tries < triesLimit; tries++) {
+        const port: number = MIN_TEST_PORT + Math.floor(Math.random() * (MAX_TEST_PORT - MIN_TEST_PORT + 1));
 
-    if (tries >= triesLimit) {
-        throw new Error(`Failed to generate a random safe port after ${triesLimit} tries`);
+        if (!portsThisSession.has(port) && isPortFree(port)) {
+            portsThisSession.add(port);
+
+            return port;
+        }
     }
 
-    portsThisSession.add(port);
-
-    return port;
+    throw new Error(`Failed to generate a random safe port after ${triesLimit} tries`);
 };
