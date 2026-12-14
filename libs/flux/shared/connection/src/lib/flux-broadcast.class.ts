@@ -578,12 +578,19 @@ export class FluxBroadcast extends EventEmitter<{
             return;
         }
 
+        const wasOpen: boolean = !!rtc.channel;
         this.closeRtc();
 
         const ws: WebSocket | undefined = this.relaySocket;
 
         if (!ws) {
             return;
+        }
+
+        if (wasOpen && (this.role === 'receiver') && (ws.readyState === WebSocket.OPEN)) {
+            // The Relay sends again from the last keyframe: skip what already came.
+            this.skipDuplicatesUntil = Date.now() + SKIP_DUPLICATES_MS;
+            ws.send(JSON.stringify({ type: 'rtc-closed' }));
         }
 
         this.setPath('websocket');
