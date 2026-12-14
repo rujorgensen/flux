@@ -1,0 +1,19 @@
+{
+	"name": "tools",
+	"$schema": "../node_modules/nx/schemas/project-schema.json",
+	"sourceRoot": "tools",
+	"projectType": "library",
+	"targets": {
+		"bun-test": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun test tools --pass-with-no-tests"
+			}
+		}
+	},
+	"tags": [
+		"type:tool",
+		"scope:shared",
+		"app:tooling"
+	]
+}

@@ -1,0 +1,29 @@
+// HTML template formatting, used by tools/fmt-html.ts. TypeScript has its own config, dprint-ts.jsonc (see there
+// for why they are kept apart).
+{
+	"useTabs": true,
+	"indentWidth": 4,
+	"lineWidth": 100000,
+	"newLineKind": "lf",
+	"excludes": [
+		"**/*.{ts,tsx,mts,cts}",
+		"**/node_modules",
+		"dist/**",
+		".nx/**",
+		".angular/**",
+		"@prisma-types/**",
+		"backup/**",
+		"coverage/**",
+		"tmp/**"
+	],
+	"markup": {
+		"component.selfClosing": true,
+		// One attribute per line on elements with 2+ attributes.
+		"maxAttrsPerLine": 1
+	},
+	// markup_fmt formats the markup only. Expressions ({{ }}, [x]="", (y)="", @if (...)) are formatted afterwards
+	// by tools/fmt-html.ts with prettier's Angular parser.
+	"plugins": [
+		"https://plugins.dprint.dev/g-plane/markup_fmt-v0.27.3.wasm"
+	]
+}

@@ -1,0 +1,41 @@
+// TypeScript formatting, used by tools/fmt-ts.ts, and JSON formatting, used by tools/fmt-json.ts. HTML templates
+// have their own config, dprint-html.jsonc: with the TypeScript plugin loaded there, markup_fmt would pass template
+// expressions to it, which can't parse Angular pipes.
+{
+	"useTabs": true,
+	"indentWidth": 4,
+	"lineWidth": 100000,
+	"newLineKind": "lf",
+	"typescript": {
+		"quoteStyle": "alwaysSingle",
+		"arrowFunction.bracePosition": "sameLine",
+		"preferSingleLine": false,
+		"arguments.preferSingleLine": false,
+		"module.sortImportDeclarations": "maintain",
+		"module.sortExportDeclarations": "maintain",
+		"importDeclaration.sortNamedImports": "maintain",
+		"exportDeclaration.sortNamedExports": "maintain",
+		"importDeclaration.sortTypeOnlyImports": "none",
+		"exportDeclaration.sortTypeOnlyExports": "none"
+	},
+	"json": {
+		"newLineKind": "auto",
+		"trailingCommas": "never",
+		// Otherwise it re-sorts package.json keys and dependencies.
+		"packageJson.applyConventions": false
+	},
+	"excludes": [
+		"**/node_modules",
+		"dist/**",
+		".nx/**",
+		".angular/**",
+		"@prisma-types/**",
+		"backup/**",
+		"coverage/**",
+		"tmp/**"
+	],
+	"plugins": [
+		"https://plugins.dprint.dev/typescript-0.96.1.wasm",
+		"https://plugins.dprint.dev/json-0.25.1.wasm"
+	]
+}
