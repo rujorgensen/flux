@@ -1,6 +1,6 @@
 {
     "name": "@persistica/flux-authority",
-    "version": "0.0.51",
+    "version": "0.0.52",
     "description": "Persistica Flux Authority",
     "type": "module",
     "keywords": [],

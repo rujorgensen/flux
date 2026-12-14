@@ -4,8 +4,8 @@ import { WebSocketClient } from './ws-client';
 
 /**
  * A minimal in-process mesh stand-in. `answerPings` controls how the server
- * behaves: 'always' is a healthy new mesh, 'never' is an old mesh without
- * heartbeat support, and 'once' answers the first ping then goes silent — the
+ * behaves: 'always' is a healthy mesh, 'never' is a socket that is half-open
+ * from the start, and 'once' answers the first ping then goes silent — the
  * client-side view of a connection that died half-open (no close frame).
  */
 const startServer = (
@@ -217,7 +217,8 @@ describe('WebSocketClient heartbeat (#488)', () => {
         expect(connectingEvents).toBeGreaterThanOrEqual(2);
     });
 
-    it('keeps the connection alive against a server without heartbeat support (old mesh)', async () => {
+    it('treats a connection that never answers a ping as dead (FLUX-19)', async () => {
+        // Half-open from the start: the first pong never comes.
         const harness = startServer({ answerPings: 'never' });
         servers.push(harness);
 
@@ -229,10 +230,9 @@ describe('WebSocketClient heartbeat (#488)', () => {
 
         await client.connect();
 
-        // Enough time for several would-be deadlines to pass.
-        await new Promise((resolve) => setTimeout(resolve, 150));
+        await waitFor(() => closed, 1_000);
 
-        expect(closed).toBe(false);
+        expect(closed).toBe(true);
     });
 
     it('does not heartbeat when the interval is disabled (0)', async () => {
