@@ -29,6 +29,120 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.55',
+			date: '2026-12-14',
+			tag: 'minor',
+			highlights: [
+				'The Media Relay shows its own load: CPU, memory, kbit/s and counts (FLUX-45).',
+			],
+			added: [
+				'The Relay logs one line per stats interval: CPU percent, resident memory, total egress and ingest kbit/s, and the count of sockets, Broadcasts, Receivers and keyframe cache bytes.',
+				'GET /health?verbose=1 on the Relay returns the last measurement as JSON. Plain /health still answers ok.',
+			],
+		},
+		{
+			version: '0.0.54',
+			date: '2026-12-14',
+			tag: 'minor',
+			highlights: [
+				'An Authority sees and controls the Agent sessions of a Network (FLUX-41).',
+			],
+			added: [
+				'onAgentConnected and onAgentDisconnected: the Authority learns when an Agent joins or leaves.',
+				'removeAgentFromChannel: the Authority removes an Agent from a Channel.',
+			],
+			fixed: [
+				'disconnectAgent disconnects the Agent again, and checks the Network first (FLUX-41).',
+				'The network API of the Portal answers only with a login and network membership (FLUX-39).',
+			],
+			changed: [
+				'The repository uses the new formatter. No API changes (FLUX-17).',
+			],
+		},
+		{
+			version: '0.0.53',
+			date: '2026-12-14',
+			tag: 'patch',
+			highlights: [
+				'A Mesh Process registers at once, so a quick crash is cleaned up (FLUX-32).',
+			],
+			fixed: [
+				'A Mesh Process that dies in its first seconds is no longer left behind (FLUX-32).',
+			],
+		},
+		{
+			version: '0.0.52',
+			date: '2026-12-14',
+			tag: 'patch',
+			highlights: [
+				'The heartbeat stays on when the first pong is missing (FLUX-19).',
+			],
+			fixed: [
+				'The heartbeat no longer turns off when the first pong is missing (FLUX-19).',
+			],
+		},
+		{
+			version: '0.0.50',
+			date: '2026-12-14',
+			tag: 'minor',
+			highlights: [
+				'Network settings have a Danger zone for deleting a network (FLUX-18).',
+			],
+			added: [
+				'The network settings of the Portal have a Danger zone: delete a network with a confirmation.',
+			],
+			fixed: [
+				'The Portal no longer exits when a channel subscription times out at start (FLUX-34).',
+				'A Receiver loses no Frames when its data channel fails: the Relay starts again at the last keyframe (FLUX-40).',
+			],
+		},
+		{
+			version: '0.0.49',
+			date: '2026-12-14',
+			tag: 'minor',
+			highlights: [
+				'A Receiver on the LAN of the sender gets the Frames directly, over WebRTC (FLUX-28).',
+			],
+			added: [
+				'LAN-direct: the Receiver connects to the sender over the LAN, with the Relay as fallback.',
+				'LAN-direct stats are reported by the sender and shown in the Portal.',
+			],
+		},
+		{
+			version: '0.0.48',
+			date: '2026-12-14',
+			tag: 'minor',
+			highlights: [
+				'Broadcast metering, limits, and a Broadcasts page in the Portal (FLUX-29).',
+			],
+			added: [
+				'The Portal shows each Broadcast: the sender, its path, the bitrate and frame rate of each Track, and each Receiver.',
+				'The Relay writes the monthly counters: egress bytes, receiver-minutes, and keyframe cache MB-hours.',
+			],
+			changed: [
+				'Limits per subscription: concurrent Broadcasts, receivers per Broadcast, ingest bitrate, and monthly transfer.',
+			],
+		},
+		{
+			version: '0.0.46',
+			date: '2026-12-14',
+			tag: 'minor',
+			highlights: [
+				'Broadcasts: live video and audio over the Media Relay (FLUX-22, ADR-0006).',
+			],
+			added: [
+				'Broadcast model: an Authority grants Broadcasts, and the sender holds the live seat (FLUX-24).',
+				'Frames on the main, sub and audio Tracks, with a keyframe cache and drop rules for slow Receivers (FLUX-23).',
+				'Media Relay: a separate service that sends the Frames from the sender to every Receiver (FLUX-25).',
+				'WebRTC transport for the Relay, with an automatic WebSocket fallback (FLUX-26).',
+				'The self-hosted compose file starts the Relay at /relay/ on the Mesh domain, with no setup (FLUX-35).',
+				'New package @persistica/flux-rtsp (0.0.1): publish an IP camera as a Broadcast with ffmpeg and no re-encode. Tutorial 2 in the Portal docs shows how (FLUX-38).',
+			],
+			fixed: [
+				'A secretKey encrypts the payloads of Messages again (FLUX-30).',
+			],
+		},
+		{
 			version: '0.1.0',
 			date: '2025',
 			tag: 'pre-release',
