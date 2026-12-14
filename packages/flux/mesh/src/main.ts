@@ -831,18 +831,27 @@ export class FluxMeshServer {
         this.timers.push(setTimeout(cleanup, UPDATE_INTERVAL + 100));
         this.timers.push(setInterval(cleanup, 300_000)); // Every 5 minutes
 
+        // Register at once (FLUX-32): a Process that dies before its first
+        // heartbeat must still be found dead, or its clients, Authorities and
+        // Broadcast seats stay in Redis.
+        const registered: Promise<void> = this.processClass
+            .setConnected(`${machineAddress}/${processId}`)
+            .catch((error: unknown) => PicoLogger.error(`Could not register the Process: ${String(error)}`, 'startup'));
+
         // TODO: DETECT WHEN READY
         this.timers.push(setTimeout(() => {
-            console.log(`🚀 Flux mesh server running on localhost:${port}`);
+            void registered.then(() => {
+                console.log(`🚀 Flux mesh server running on localhost:${port}`);
 
-            this.timers.push(setInterval(() => {
-                void this.processClass
-                    .setConnected(`${machineAddress}/${processId}`);
-            }, UPDATE_INTERVAL));
+                this.timers.push(setInterval(() => {
+                    void this.processClass
+                        .setConnected(`${machineAddress}/${processId}`);
+                }, UPDATE_INTERVAL));
 
-            for (const cb of this.onReadyListeners) {
-                cb();
-            }
+                for (const cb of this.onReadyListeners) {
+                    cb();
+                }
+            });
         }, 50));
     }
 

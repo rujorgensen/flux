@@ -323,9 +323,8 @@ describe('Broadcast when a Mesh Process crashes', () => {
         await (await cameraAgent.connect('camera')).joinBroadcast('crash-cam');
         await waitFor(() => received.state === 'live', 2_000, 'live');
 
-        // A Process registers its heartbeat about 3 s after it starts; only a
-        // registered Process can be found dead.
-        await Bun.sleep(3_500);
+        // No wait here (FLUX-32): a Process registers when it starts, so one
+        // that dies at once is still found dead.
 
         // The camera's Process dies without running any close handler. Then stop
         // the camera from signing on again, and wait until the Process counts as dead.
