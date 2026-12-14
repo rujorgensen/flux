@@ -41,8 +41,12 @@ import type { BroadcastRepository, IProcessMember, TClaimSeatResult } from './br
 
 /** Where the Media Relay is, and the secret it shares with the Mesh. */
 export interface IMediaRelayAccess {
-    /** The public WebSocket URL clients connect to, for example `wss://relay.example.com`. */
-    readonly url: string;
+    /**
+     * The public WebSocket URL clients connect to, for a Relay on another host,
+     * for example `wss://relay.example.com`. Without it, `/relay/` on the host
+     * each client connected to.
+     */
+    readonly url: string | undefined;
     readonly secret: string;
 }
 
@@ -77,8 +81,9 @@ export class BroadcastService {
         private readonly _authorizeBroadcastAccess: TAuthorizeBroadcastAccess,
         // True while the socket with this address is connected to this Process.
         private readonly _isConnected: (address: TAddress) => boolean,
-        // Without a Relay, a join works but no Frames can flow.
-        private readonly _relay: IMediaRelayAccess | undefined,
+        // Without a Relay, a join works but no Frames can flow. A join waits
+        // until the secret is known.
+        private readonly _relay: Promise<IMediaRelayAccess | undefined>,
     ) { }
 
     /**
@@ -212,15 +217,16 @@ export class BroadcastService {
 
             case BROADCAST_JOIN: {
                 const { role, state } = await this.join(ws, name);
+                const relay: IMediaRelayAccess | undefined = await this._relay;
 
-                if (!this._relay) {
+                if (!relay) {
                     return `:${role}:${state}`;
                 }
 
                 // The URL goes last: it holds colons.
-                const ticket: string = signRelayTicket({ networkId, broadcast: name, role, address: ws.data.address }, this._relay.secret);
+                const ticket: string = signRelayTicket({ networkId, broadcast: name, role, address: ws.data.address }, relay.secret);
 
-                return `:${role}:${state}:${ticket}:${this._relay.url}`;
+                return `:${role}:${state}:${ticket}:${relay.url ?? ws.data.relayUrl}`;
             }
 
             default: {

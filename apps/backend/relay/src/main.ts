@@ -1,14 +1,19 @@
 /**
- * The Media Relay service (ADR-0006). Runs apart from the Mesh, also on another
- * machine. The Mesh signs the tickets with the same FLUX_MEDIA_RELAY_SECRET and
- * gives clients the Relay's public URL (FLUX_MEDIA_RELAY_URL on the Mesh).
+ * The Media Relay service (ADR-0006). By default it runs beside the Mesh, on
+ * the Mesh domain at `/relay/`, and reads the ticket secret from the Mesh's
+ * Redis (FLUX_MESH_REDIS_URL). It can also run on another machine: then set
+ * the same FLUX_MEDIA_RELAY_SECRET on both, and FLUX_MEDIA_RELAY_URL on the Mesh.
  */
-import { type IMediaRelayWebRtcOptions, MediaRelay } from '@flux/relay';
+import { type IMediaRelayWebRtcOptions, MediaRelay, resolveRelaySecret } from '@flux/relay';
 
-const secret: string | undefined = process.env['FLUX_MEDIA_RELAY_SECRET'];
-if (!secret) {
-    throw new Error('Missing FLUX_MEDIA_RELAY_SECRET: set the same value on the Mesh and the Relay');
+const override: string | undefined = process.env['FLUX_MEDIA_RELAY_SECRET'];
+const redisUrl: string | undefined = process.env['FLUX_MESH_REDIS_URL'];
+if (!override && !redisUrl) {
+    throw new Error('Set FLUX_MESH_REDIS_URL (the Mesh\'s Redis) or FLUX_MEDIA_RELAY_SECRET (the same value as on the Mesh)');
 }
+
+// A failure stops the Relay: the container restarts until Redis answers.
+const secret: string = await resolveRelaySecret(override, redisUrl ?? '');
 
 // WebRTC needs both: the UDP ports (for example `50000-50100`) open on the
 // host, and the address Members reach them at. Without them, Frames stay on

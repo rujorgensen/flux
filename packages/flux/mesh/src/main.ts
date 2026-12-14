@@ -71,6 +71,7 @@ import {
     readSubscriptionTypeFromClaim,
 } from './business-logic/channels/channel-manager.utils';
 import { PicoLogger } from '@utils/pico-logger';
+import { resolveRelaySecret } from '@flux/relay';
 import { TConnectedClientSocket } from './connected-client-socket.types';
 import { AgentManager } from './_managers/agent.manager';
 import { AuthorityManager } from './_managers/authority.manager';
@@ -111,6 +112,22 @@ const clientRPCResponseCallbacks: Map<
 // );
 
 type TWebSocketData = {};
+
+/**
+ * `/relay/` on the host the client connected to, so the Frames pass the same
+ * proxy as the Mesh socket (ADR-0006). A proxy in front says which host and
+ * scheme the client used. A client that sends other headers only misleads itself.
+ */
+const relayUrlOf = (
+    request: Request,
+): string => {
+    const url: URL = new URL(request.url);
+    const first = (header: string): string | undefined => request.headers.get(header)?.split(',')[0]?.trim() || undefined;
+    const scheme: string = first('x-forwarded-proto') ?? url.protocol.slice(0, -1);
+    const host: string = first('x-forwarded-host') ?? url.host;
+
+    return `${((scheme === 'https') || (scheme === 'wss')) ? 'wss' : 'ws'}://${host}/relay/`;
+};
 
 type TOptions = {
     port?: number;
@@ -281,6 +298,7 @@ export class FluxMeshServer {
                                     machineUID: decodedToken.machineUID,
                                     channelNames: new Set(),
                                     broadcasts: new Map(),
+                                    relayUrl: relayUrlOf(request),
                                     sequence: 0,
                                     throughput: {
                                         bytes: 0,
@@ -761,9 +779,13 @@ export class FluxMeshServer {
             ),
             // `{machine}/{process}/{socket}`: the socket ID is the clientMap key.
             (address: TAddress): boolean => clientMap.has(address.slice(address.lastIndexOf('/') + 1) as TClientId),
-            (process.env['FLUX_MEDIA_RELAY_URL'] && process.env['FLUX_MEDIA_RELAY_SECRET'])
-                ? { url: process.env['FLUX_MEDIA_RELAY_URL'], secret: process.env['FLUX_MEDIA_RELAY_SECRET'] }
-                : undefined,
+            resolveRelaySecret(process.env['FLUX_MEDIA_RELAY_SECRET'], process.env['FLUX_MESH_REDIS_URL'] as string)
+                .then((secret: string) => ({ url: process.env['FLUX_MEDIA_RELAY_URL'] || undefined, secret }))
+                .catch((error: unknown) => {
+                    PicoLogger.error(`No Media Relay secret, so no Frames can flow: ${error instanceof Error ? error.message : String(error)}`, 'broadcast');
+
+                    return undefined;
+                }),
         );
         this.channelDelivery = new ChannelDelivery(
             this.redisConnection,
