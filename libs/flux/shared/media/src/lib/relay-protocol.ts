@@ -12,6 +12,9 @@
  * - `rtc-answer`: Relay → Member. The SDP answer, with all ICE candidates.
  * - `rtc-unavailable`: Relay → Member. This Relay has no WebRTC: stay on the
  *   socket.
+ * - `rtc-closed`: Receiver → Relay. Its data channel failed: send on the
+ *   socket again, from the last keyframe (FLUX-40). Without it, the Relay
+ *   sends into the dead channel until it notices.
  *
  * LAN-direct (FLUX-28): a Receiver on the Broadcaster's LAN gets the Frames
  * from the Broadcaster over WebRTC, ICE host candidates only. The Relay
@@ -33,7 +36,7 @@ export type TRelayMessage =
     | { readonly type: 'video-track'; readonly track: TVideoTrack; }
     | { readonly type: 'ticket'; readonly ticket: string; }
     | { readonly type: 'rtc-offer' | 'rtc-answer'; readonly sdp: string; }
-    | { readonly type: 'rtc-unavailable'; }
+    | { readonly type: 'rtc-unavailable' | 'rtc-closed'; }
     | { readonly type: 'lan-offer'; readonly sdp: string; readonly track: TVideoTrack; readonly from?: string; }
     | { readonly type: 'lan-answer'; readonly sdp: string; readonly to: string; }
     | { readonly type: 'relay-pause'; readonly paused: boolean; }
@@ -84,8 +87,8 @@ export const parseRelayMessage = (
         return { type: record['type'], sdp: record['sdp'] };
     }
 
-    if (record['type'] === 'rtc-unavailable') {
-        return { type: 'rtc-unavailable' };
+    if ((record['type'] === 'rtc-unavailable') || (record['type'] === 'rtc-closed')) {
+        return { type: record['type'] };
     }
 
     if ((record['type'] === 'lan-offer') && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH)

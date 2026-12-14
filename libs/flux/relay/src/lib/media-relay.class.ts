@@ -378,6 +378,17 @@ export class MediaRelay {
 
         const receiver: IReceiver | undefined = broadcast.receivers.get(ws);
 
+        // Frames sent since the channel died are lost: start again at the last keyframe.
+        if ((message?.type === 'rtc-closed') && receiver && ws.data.rtc) {
+            this.closeRtc(ws);
+            if (!receiver.paused) {
+                receiver.gate = new ReceiverGate(broadcast.mainBlocked ? 'sub' : receiver.wanted);
+                this.catchUp(ws, broadcast, receiver);
+            }
+
+            return;
+        }
+
         if ((message?.type === 'relay-pause') && receiver && (message.paused !== receiver.paused)) {
             receiver.paused = message.paused;
 
