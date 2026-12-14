@@ -12,6 +12,17 @@
  * - `rtc-answer`: Relay → Member. The SDP answer, with all ICE candidates.
  * - `rtc-unavailable`: Relay → Member. This Relay has no WebRTC: stay on the
  *   socket.
+ *
+ * LAN-direct (FLUX-28): a Receiver on the Broadcaster's LAN gets the Frames
+ * from the Broadcaster over WebRTC, ICE host candidates only. The Relay
+ * forwards the signaling between the two sockets of one Broadcast.
+ * - `lan-offer`: Receiver → Relay → Broadcaster. The Relay adds `from`, the
+ *   Receiver's address. `track` is the video Track the Receiver wants.
+ * - `lan-answer`: Broadcaster → Relay → Receiver `to`.
+ * - `relay-pause`: Receiver → Relay. `true` while its Frames come over the
+ *   LAN; `false` to get them from the Relay again, from the last keyframe.
+ * - `lan-stats`: Broadcaster → Relay. What it sends to each LAN Receiver,
+ *   self-reported, for display only (ADR-0004: Clients are untrusted).
  */
 import type { TTrack, TVideoTrack } from './frame';
 
@@ -22,12 +33,22 @@ export type TRelayMessage =
     | { readonly type: 'video-track'; readonly track: TVideoTrack; }
     | { readonly type: 'ticket'; readonly ticket: string; }
     | { readonly type: 'rtc-offer' | 'rtc-answer'; readonly sdp: string; }
-    | { readonly type: 'rtc-unavailable'; };
+    | { readonly type: 'rtc-unavailable'; }
+    | { readonly type: 'lan-offer'; readonly sdp: string; readonly track: TVideoTrack; readonly from?: string; }
+    | { readonly type: 'lan-answer'; readonly sdp: string; readonly to: string; }
+    | { readonly type: 'relay-pause'; readonly paused: boolean; }
+    | { readonly type: 'lan-stats'; readonly receivers: readonly { readonly address: string; readonly kbps: number; }[]; };
 
 // An offer with one data channel and a few dozen candidates is a few KiB.
 const MAX_SDP_LENGTH = 32 * 1024;
 
 const TRACKS: readonly TTrack[] = ['main', 'sub', 'audio'];
+
+/** A Broadcaster serves at most this many LAN Receivers; the others use the Relay. */
+export const MAX_LAN_RECEIVERS: number = 16;
+
+// A Mesh address: machine/process/client, URL-safe characters.
+const isAddress = (value: unknown): value is string => (typeof value === 'string') && /^[\w-]{1,64}\/[\w-]{1,16}\/[\w-]{1,64}$/.test(value);
 
 // A WebCodecs codec string: letters, digits and . - _ ; at most 100.
 const isCodec = (value: unknown): value is string => (typeof value === 'string') && /^[A-Za-z0-9._-]{1,100}$/.test(value);
@@ -65,6 +86,30 @@ export const parseRelayMessage = (
 
     if (record['type'] === 'rtc-unavailable') {
         return { type: 'rtc-unavailable' };
+    }
+
+    if ((record['type'] === 'lan-offer') && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH)
+        && ((record['track'] === 'main') || (record['track'] === 'sub'))
+        && ((record['from'] === undefined) || isAddress(record['from']))) {
+        return { type: 'lan-offer', sdp: record['sdp'], track: record['track'], from: record['from'] };
+    }
+
+    if ((record['type'] === 'lan-answer') && (typeof record['sdp'] === 'string') && (record['sdp'].length <= MAX_SDP_LENGTH) && isAddress(record['to'])) {
+        return { type: 'lan-answer', sdp: record['sdp'], to: record['to'] };
+    }
+
+    if ((record['type'] === 'relay-pause') && (typeof record['paused'] === 'boolean')) {
+        return { type: 'relay-pause', paused: record['paused'] };
+    }
+
+    if ((record['type'] === 'lan-stats') && Array.isArray(record['receivers']) && (record['receivers'].length <= MAX_LAN_RECEIVERS)) {
+        const receivers: unknown[] = record['receivers'];
+
+        if (receivers.every((r: unknown): boolean => (typeof r === 'object') && (r !== null) && isAddress((r as Record<string, unknown>)['address']) && Number.isFinite((r as Record<string, unknown>)['kbps']))) {
+            return { type: 'lan-stats', receivers: (receivers as { address: string; kbps: number; }[]).map((r) => ({ address: r.address, kbps: r.kbps })) };
+        }
+
+        return undefined;
     }
 
     if ((record['type'] === 'tracks') && (typeof record['tracks'] === 'object') && (record['tracks'] !== null)) {
