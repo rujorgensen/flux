@@ -22,7 +22,10 @@ chat is in scope as N Broadcasts, one per participant.
   The payload is optionally end-to-end encrypted with the Agent's `secretKey`, as Messages are. The
   Relay needs only the header.
 - **Media Relay.** A separate service fans the frames out, so video cannot starve Messages of CPU or
-  bandwidth. It can run on another machine. The Mesh keeps auth and Broadcast state, and tells the
+  bandwidth. By default it shares the Mesh domain at `/relay/`, and a self-hoster gets it from the same
+  `docker compose up` with no setup: the Mesh and the Relay share the ticket secret through the Mesh's
+  Redis (FLUX-35). It can run on another machine, with `FLUX_MEDIA_RELAY_URL` and
+  `FLUX_MEDIA_RELAY_SECRET`. The Mesh keeps auth and Broadcast state, and tells the
   SDK which Relay to use. The WebRTC signaling with the Relay goes over the Member's Relay WebSocket,
   which the Mesh's ticket already authorizes (FLUX-26). The Mesh keeps the signaling for LAN-direct. The developer configures only `domain`.
 - **Transport-agnostic.** Frame format, drop rules, track switching and the keyframe cache live in one

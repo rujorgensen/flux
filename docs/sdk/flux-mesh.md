@@ -20,12 +20,18 @@ mesh.onReady(() => console.log('🚀 Mesh server running! Ready to receive conne
 - The Mesh is stateless beyond its coordination bus and never touches the Portal's database on the message hot-path.
 - Requires `FLUX_MESH_REDIS_URL` (the Redis-protocol coordination bus, e.g. DragonflyDB).
 - Broadcasts need the Media Relay for their Frames (ADR-0006). It is a separate service
-  (`apps/backend/relay`, image `rujorgensen/persistica-relay`, port 5200 or `PORT`) with no Redis
-  and no database. Clients connect to it directly, so it needs its own public URL. Set the same
-  long random secret on both: `FLUX_MEDIA_RELAY_SECRET` (`openssl rand -base64 48`). On the Mesh,
-  also set `FLUX_MEDIA_RELAY_URL` to the Relay's public WebSocket URL, e.g. `wss://relay.example.com`.
-  Without these, Broadcasts work but no Frames flow. A Relay restart drops the media sockets;
-  the SDK reconnects with a new ticket. Run one Relay per deployment for now.
+  (`apps/backend/relay`, image `rujorgensen/persistica-relay`, port 5200 or `PORT`) with no
+  database. The self-hosted compose file starts it and needs no setup:
+  - The Mesh sends clients to `/relay/` on the host they connected to (`ws://` or `wss://`, from
+    `X-Forwarded-Proto` and `X-Forwarded-Host` when a proxy is in front). The proxy routes
+    `/relay/*` to the Relay without the prefix, as `Caddyfile.full.standalone` does.
+  - The Mesh and the Relay share the ticket secret through the Mesh's Redis (`FLUX_MESH_REDIS_URL`
+    on the Relay). The first one to start writes a random secret there.
+  - For a Relay on another host, set `FLUX_MEDIA_RELAY_URL` on the Mesh to its public WebSocket URL
+    (e.g. `wss://relay.example.com`), and the same `FLUX_MEDIA_RELAY_SECRET` on both
+    (`openssl rand -base64 48`). Either setting overrides its default.
+  - A Relay restart drops the media sockets; the SDK reconnects with a new ticket. Run one Relay
+    per deployment for now.
 - Optional, WebRTC on the Relay: set both `FLUX_MEDIA_RELAY_UDP_PORTS` (a range, e.g. `50000-50100`)
   and `FLUX_MEDIA_RELAY_PUBLIC_IP` (the address clients reach the Relay at), and publish that UDP
   range 1:1 on the host. Then Agents that have `RTCPeerConnection` move their Frames to a data channel

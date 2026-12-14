@@ -21,6 +21,13 @@ http://:9000 {
 
 # Route traffic to the mesh to the mesh service
 http://:5100 {
+	# The Media Relay, on the Mesh domain (ADR-0006). The Mesh sends clients to
+	# /relay/ on the host they used. `/relay/*`, not `/relay*`, which would also
+	# match `/relayx`. handle_path strips the prefix: the Relay serves at its root.
+	handle_path /relay/* {
+		reverse_proxy relay-sh:5200
+	}
+
 	handle {
 		reverse_proxy mesh-server-sh:5100
 	}

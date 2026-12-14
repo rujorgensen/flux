@@ -16,6 +16,9 @@ export type TConnectedClientSocket = Bun.ServerWebSocket<{
     channelNames: Set<TChannelName>;
     // The Broadcasts this socket has joined, and the role the Authority granted.
     broadcasts: Map<TBroadcastName, TBroadcastRole>;
+    // The default Media Relay URL for this client: `/relay/` on the host it
+    // connected to, so it passes the same proxy (ADR-0006).
+    relayUrl: string;
     // Per-connection Channel sequence number; with the Client ID it names a frame for dedupe (ADR-0005).
     sequence: number;
     machineUID?: TFluxClientUID,
