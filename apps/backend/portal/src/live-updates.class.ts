@@ -6,7 +6,7 @@ import type {
     FluxNetworkChannel,
 } from '@flux/shared/connection';
 import type { RedisStatusService } from './_services/redis-status.service';
-import type { TNetworkAgentCountAt, TNetworkChannelCountAt, TNetworkId_S, TNetworkToken_S } from '@flux/shared/types';
+import { InvaliChannelNameError, type TNetworkAgentCountAt, type TNetworkChannelCountAt, type TNetworkId_S, type TNetworkToken_S } from '@flux/shared/types';
 import { randomUUIDv7 } from 'bun';
 import { NetworkChannelService } from '@flux/mesh/store/redis/network-channel';
 import { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
@@ -46,6 +46,40 @@ export const signInternalMeshClaim = (
     );
 
 const subscribedNetworkChannels: Set<TNetworkId_S> = new Set();
+
+/** Pause between two channel join attempts. */
+const CHANNEL_JOIN_RETRY_DELAY_MS = 1_000;
+
+/**
+ * Joins a channel, retrying until the mesh accepts the subscription.
+ *
+ * At Portal start the mesh may not be ready yet, and a join that times out
+ * rejects. Left uncaught, that rejection exits the process at deploy time
+ * (FLUX-34), so catch it and keep retrying — the subscription lands as soon
+ * as the mesh is up, and the Portal stays up meanwhile.
+ */
+async function joinChannelWithRetry(
+    connection: FluxAgentNetworkConnection,
+    channelName: string,
+): Promise<FluxNetworkChannel> {
+    for (;;) {
+        try {
+            return await connection.joinChannel(channelName);
+        } catch (error) {
+            // A malformed channel name never becomes valid; fail fast instead
+            // of spinning.
+            if (error instanceof InvaliChannelNameError) {
+                throw error;
+            }
+
+            console.error(
+                `⚠️ Channel join for '${channelName}' failed (${error instanceof Error ? error.message : String(error)}); retrying in ${CHANNEL_JOIN_RETRY_DELAY_MS} ms`,
+            );
+
+            await new Promise((resolve) => setTimeout(resolve, CHANNEL_JOIN_RETRY_DELAY_MS));
+        }
+    }
+}
 
 // ****************************************************************************
 // * Setup Mesh Server 
@@ -96,10 +130,10 @@ export const liveUpdates = (
                 // TODO Use fluxAuthorityNetworkConnection instead
                 void agentConnection
                     .then((fluxNetworkConnection: FluxAgentNetworkConnection) => Promise.all([
-                        fluxNetworkConnection.joinChannel(`networks-${networkId}-agent-count-update`),
-                        fluxNetworkConnection.joinChannel(`networks-${networkId}-authority-count-update`),
-                        fluxNetworkConnection.joinChannel(`networks-${networkId}-channel-count-update`),
-                        fluxNetworkConnection.joinChannel(`networks-${networkId}-total-data-usage`),
+                        joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-agent-count-update`),
+                        joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-authority-count-update`),
+                        joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-channel-count-update`),
+                        joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-total-data-usage`),
                     ]))
                     .then(([
                         agentCountUpdateChannel,
@@ -307,14 +341,24 @@ export const liveUpdates = (
 
             // Must join: the mesh drops publishes from non-members, and the authority's
             // `getChannel()` never subscribes. One at a time — the subscribe timeout is 2s.
-            const portalRedisHealthChannel: FluxNetworkChannel = await fluxNetworkConnection
-                .joinChannel('protected-portal-redis-health-alerts');
-            const meshRedisHealthAlertChannel: FluxNetworkChannel = await fluxNetworkConnection
-                .joinChannel('protected-mesh-redis-health-alerts');
-            const portalRedisStatusChannel: FluxNetworkChannel = await fluxNetworkConnection
-                .joinChannel('protected-portal-redis-status');
-            const meshRedisStatusChannel: FluxNetworkChannel = await fluxNetworkConnection
-                .joinChannel('protected-mesh-redis-status');
+            // Retried on failure, so a mesh that is not ready yet cannot exit the
+            // Portal at start (FLUX-34).
+            const portalRedisHealthChannel: FluxNetworkChannel = await joinChannelWithRetry(
+                fluxNetworkConnection,
+                'protected-portal-redis-health-alerts',
+            );
+            const meshRedisHealthAlertChannel: FluxNetworkChannel = await joinChannelWithRetry(
+                fluxNetworkConnection,
+                'protected-mesh-redis-health-alerts',
+            );
+            const portalRedisStatusChannel: FluxNetworkChannel = await joinChannelWithRetry(
+                fluxNetworkConnection,
+                'protected-portal-redis-status',
+            );
+            const meshRedisStatusChannel: FluxNetworkChannel = await joinChannelWithRetry(
+                fluxNetworkConnection,
+                'protected-mesh-redis-status',
+            );
 
             // After the protected joins, which must not overlap the queued network joins.
             resolveAgentConnection(fluxNetworkConnection);
