@@ -47,12 +47,15 @@ test('Broadcasts shows the sender, the receivers and the usage, and polls the AP
 	const barn = page.getByRole('article', { name: /barn-cam/ });
 	await expect(barn).toBeVisible({ timeout: 15_000 });
 	await expect(barn.getByText('Live')).toBeVisible();
-	await expect(barn.getByRole('row', { name: /main avc1\.640028 2,000 kbit\/s 25 fps/ })).toBeVisible();
+	await expect(barn.getByRole('row', { name: /main avc1\.640028 2,000 kbit\/s of 4,000 25 fps/ })).toBeVisible();
 	await expect(barn.getByRole('row', { name: /m\/1\/viewer websocket sub 450 kbit\/s 7/ })).toBeVisible();
 	await expect(page.getByRole('article', { name: /gate-cam/ }).getByText('Offline')).toBeVisible();
 	await expect(page.getByText('2.5 GB').first()).toBeVisible();
 	await expect(page.getByText('120', { exact: true })).toBeVisible();
-	await expect(page.getByLabel('Broadcast limits')).toContainText('2 live Broadcasts, 5 receivers per Broadcast, main Track up to 4,000 kbit/s, 10.0 GB Relay egress per month');
+	await expect(page.getByLabel('Broadcast limits')).toContainText('Live Broadcasts');
+	await expect(page.getByLabel('Broadcast limits')).toContainText('1 of 2');
+	await expect(page.getByLabel('Broadcast limits')).toContainText('Relay egress, 2026-12');
+	await expect(page.getByLabel('Broadcast limits')).toContainText('2.5 GB of 10.0 GB');
 	await expect(barn.getByRole('status')).toContainText('over the ingest limit');
 
 	// A second request after the 5 s poll interval.
