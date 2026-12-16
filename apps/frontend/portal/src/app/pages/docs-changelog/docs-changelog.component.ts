@@ -29,6 +29,19 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.65',
+			date: '2026-12-16',
+			tag: 'minor',
+			highlights: [
+				'Synchronized collections, Mesh side (ADR-0008, FLUX-67, FLUX-68): the Mesh stores a snapshot of each Synchronized List or Object and fans out element ops with sequence numbers. The Agent SDK handles follow.',
+			],
+			added: [
+				'The Authority option authorizeCollection(name, identification) decides when an Agent opens a collection. Without it, every Agent may open.',
+				'The Mesh applies insert, update and delete ops to a snapshot in the cache Dragonfly, in one atomic step per op, so every applied op takes the next sequence number. It serves the snapshot and its hash on open and on request.',
+				'Limits reuse the Live Cache: one element is at most 32 MB, the snapshot counts toward the storage quota, and ops and snapshot serves count toward the transfer allowance.',
+			],
+		},
+		{
 			version: '0.0.64',
 			date: '2026-12-16',
 			tag: 'major',
