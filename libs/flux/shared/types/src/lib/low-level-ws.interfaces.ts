@@ -1,4 +1,5 @@
 import type { TBroadcastName } from './broadcast.type';
+import type { TCacheKeyName } from './cache.type';
 import type { TChannelName } from './channel.type';
 import type { TAgentOwnUId } from './client.type';
 
@@ -53,6 +54,19 @@ export const BROADCAST_ERROR = 'b-err';
 // Mesh → every Member: b-state:{name}:{live|offline|deleted}
 export const BROADCAST_STATE = 'b-state';
 
+// * Live Cache (ADR-0007). Agent → Mesh: join, leave, set, delete.
+// The answer to a join is c-cur (the stored value, no payload segment = absent),
+// then c-upd on every set and c-gone on every delete. A failed request answers
+// c-err:{op}:{key}:{reason}.
+export const CACHE_JOIN = 'c-join';
+export const CACHE_LEAVE = 'c-leave';
+export const CACHE_SET = 'c-set';
+export const CACHE_DELETE = 'c-del';
+export const CACHE_CURRENT = 'c-cur';
+export const CACHE_UPDATE = 'c-upd';
+export const CACHE_GONE = 'c-gone';
+export const CACHE_ERROR = 'c-err';
+
 // * Heartbeat — client-driven keepalive so a half-open socket (close code 1006,
 // no close frame) is detected; the mesh echoes every ping with a pong.
 export const HEARTBEAT_PING = 'hb-ping';
@@ -70,6 +84,8 @@ export type TFluxWebSocketClientMessage =
 	| `${typeof AUTHORITY_REVOKE_CHANNEL}:${string}:${TChannelName}`
 	| `${typeof BROADCAST_CREATE | typeof BROADCAST_DELETE | typeof BROADCAST_JOIN | typeof BROADCAST_LEAVE}:${TBroadcastName}`
 	| `${typeof BROADCAST_LIST}:*`
+	| `${typeof CACHE_JOIN | typeof CACHE_LEAVE | typeof CACHE_DELETE}:${TCacheKeyName}`
+	| `${typeof CACHE_SET}:${TCacheKeyName}:${string}`
 	| `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
 	| `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`
 	| `${typeof SUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`
