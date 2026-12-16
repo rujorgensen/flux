@@ -261,6 +261,27 @@ describe('Broadcast model across Processes', () => {
 		expect(await rejectionOf(viewer.connection.joinBroadcast('doomed-cam'))).toContain('Broadcast not found');
 	}, 20_000);
 
+	it('lists every Broadcast with its live state, and a deleted one disappears (FLUX-51)', async () => {
+		await authority.createBroadcast('list-cam');
+		await authority.createBroadcast('old-list-cam');
+
+		const camera = await connect('camera', 0);
+		await camera.connection.joinBroadcast('list-cam');
+
+		const listed = await authority.listBroadcasts();
+		const byName: Map<string, (typeof listed)[number]> = new Map(listed.map((entry) => [entry.name, entry]));
+
+		expect(byName.size).toBe(listed.length);
+		expect(byName.get('list-cam')?.live).toBe(true);
+		expect(byName.get('list-cam')?.receivers).toBe(0);
+		expect(typeof byName.get('list-cam')?.createdAt).toBe('string');
+		expect(byName.get('old-list-cam')?.live).toBe(false);
+
+		await authority.deleteBroadcast('old-list-cam');
+
+		expect((await authority.listBroadcasts()).map((entry) => entry.name)).not.toContain('old-list-cam');
+	}, 20_000);
+
 	it('lets the same name be created again after a delete', async () => {
 		await authority.createBroadcast('reborn-cam');
 		const camera = await connect('camera', 0);

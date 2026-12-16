@@ -30,6 +30,7 @@ import {
 	VALIDATION_ERROR_NO_NETWORK_AUTHORITY_SOCKET_PACKAGE,
 	isAddress,
 	BROADCAST_CREATE,
+	BROADCAST_LIST,
 	BROADCAST_DELETE,
 	BROADCAST_JOIN,
 	BROADCAST_LEAVE,
@@ -553,6 +554,7 @@ export class FluxMeshServer {
 
 						case BROADCAST_CREATE:
 						case BROADCAST_DELETE:
+						case BROADCAST_LIST:
 						case BROADCAST_JOIN:
 						case BROADCAST_LEAVE: {
 							await this.broadcastService.handle(

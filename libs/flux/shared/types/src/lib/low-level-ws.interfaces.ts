@@ -40,7 +40,7 @@ export const CHANNEL_REVOKED = 'nc-revoked';
 // Authority → Mesh: create, delete and list. Agent → Mesh: join and leave.
 export const BROADCAST_CREATE = 'b-create';
 export const BROADCAST_DELETE = 'b-delete';
-// b-list:* → b-ok:b-list:*:{JSON IBroadcastListEntry[]}. A Mesh before 0.0.59 does not answer.
+// b-list:* → b-ok:b-list:*:{JSON IBroadcastListEntry[]}. A Mesh before 0.0.55 does not answer.
 export const BROADCAST_LIST = 'b-list';
 export const BROADCAST_JOIN = 'b-join';
 export const BROADCAST_LEAVE = 'b-leave';

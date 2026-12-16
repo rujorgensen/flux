@@ -14,3 +14,6 @@ export {
 	type IBroadcastSummary,
 	BroadcastRepository,
 } from './business-logic/broadcasts/broadcast.repository';
+export {
+	type TGlobalChannel,
+} from './routing/global-channel/global-channel-pubsub.class';

@@ -9,6 +9,7 @@ import {
 import {
 	type TAddress,
 	type TChannelName,
+	type IBroadcastListEntry,
 	AUTHORITY_ON_AGENT_CONNECTED,
 	AUTHORITY_ON_AGENT_DISCONNECTED,
 	validateChannelNameOrThrow,
@@ -107,7 +108,7 @@ export class FluxAuthorityNetworkConnection {
 
 	/**
 	 * The Broadcasts of the network, live or not. Use it at start to delete
-	 * the Broadcasts you no longer know. Needs Mesh 0.0.59 or later.
+	 * the Broadcasts you no longer know. Needs Mesh 0.0.55 or later.
 	 */
 	public listBroadcasts(
 	): Promise<IBroadcastListEntry[]> {

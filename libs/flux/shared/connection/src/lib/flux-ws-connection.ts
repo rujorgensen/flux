@@ -436,7 +436,7 @@ export class FluxWebSocketConnection {
 
 	/**
 	 * The Broadcasts of the network, live or not. Authority only. A Mesh before
-	 * 0.0.59 does not answer: the promise rejects with a timeout.
+	 * 0.0.55 does not answer: the promise rejects with a timeout.
 	 */
 	public async listBroadcasts(
 	): Promise<IBroadcastListEntry[]> {
