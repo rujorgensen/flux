@@ -106,6 +106,15 @@ export class FluxAuthorityNetworkConnection {
 	}
 
 	/**
+	 * The Broadcasts of the network, live or not. Use it at start to delete
+	 * the Broadcasts you no longer know. Needs Mesh 0.0.59 or later.
+	 */
+	public listBroadcasts(
+	): Promise<IBroadcastListEntry[]> {
+		return this._fluxWebSocketConnection.listBroadcasts();
+	}
+
+	/**
 	 * Joins a channel on the network.
 	 */
 	private subscribeToAgentEvents(

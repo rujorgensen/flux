@@ -26,6 +26,9 @@ import {
 	type TFluxWebSocketClientMessage,
 	BROADCAST_CREATE,
 	BROADCAST_DELETE,
+	BROADCAST_LIST,
+	BROADCAST_LIST_ALL,
+	type IBroadcastListEntry,
 	BROADCAST_ERROR,
 	BROADCAST_OK,
 	BROADCAST_STATE,
@@ -429,6 +432,15 @@ export class FluxWebSocketConnection {
 		broadcastName: string,
 	): Promise<void> {
 		await this.broadcastStateManager.request(BROADCAST_DELETE, broadcastName);
+	}
+
+	/**
+	 * The Broadcasts of the network, live or not. Authority only. A Mesh before
+	 * 0.0.59 does not answer: the promise rejects with a timeout.
+	 */
+	public async listBroadcasts(
+	): Promise<IBroadcastListEntry[]> {
+		return JSON.parse(await this.broadcastStateManager.request(BROADCAST_LIST, BROADCAST_LIST_ALL)) as IBroadcastListEntry[];
 	}
 
 	/**

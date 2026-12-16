@@ -9,6 +9,8 @@ import {
 	type TBroadcastState,
 	BROADCAST_JOIN,
 	BROADCAST_LEAVE,
+	BROADCAST_LIST,
+	BROADCAST_LIST_ALL,
 	isBroadcastName,
 	isBroadcastRole,
 } from '@flux/shared/types';
@@ -79,7 +81,9 @@ export class BroadcastStateManager {
 		operation: TBroadcastOperation,
 		name: string,
 	): Promise<string> {
-		if (!isBroadcastName(name)) {
+		const isList: boolean = (operation === BROADCAST_LIST) && (name === BROADCAST_LIST_ALL);
+
+		if (!isList && !isBroadcastName(name)) {
 			return Promise.reject(new Error(`Invalid Broadcast name '${name}': use letters, numbers and dashes, at most 100`));
 		}
 

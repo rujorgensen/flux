@@ -37,14 +37,17 @@ export const AUTHORITY_REVOKE_CHANNEL = 'arc';
 export const CHANNEL_REVOKED = 'nc-revoked';
 
 // * Broadcast (ADR-0006)
-// Authority → Mesh: create and delete. Agent → Mesh: join and leave.
+// Authority → Mesh: create, delete and list. Agent → Mesh: join and leave.
 export const BROADCAST_CREATE = 'b-create';
 export const BROADCAST_DELETE = 'b-delete';
+// b-list:* → b-ok:b-list:*:{JSON IBroadcastListEntry[]}. A Mesh before 0.0.59 does not answer.
+export const BROADCAST_LIST = 'b-list';
 export const BROADCAST_JOIN = 'b-join';
 export const BROADCAST_LEAVE = 'b-leave';
 // Mesh → client, the answer to one of the four above:
 //   b-ok:{op}:{name}              (b-ok:b-join:{name}:{role}:{state} for a join)
 //   b-err:{op}:{name}:{reason}
+// The answer to b-list is b-ok:b-list:*:{json}.
 export const BROADCAST_OK = 'b-ok';
 export const BROADCAST_ERROR = 'b-err';
 // Mesh → every Member: b-state:{name}:{live|offline|deleted}
@@ -66,6 +69,7 @@ export type TFluxWebSocketClientMessage =
 	| `${typeof AUTHORITY_DISCONNECT_AGENT}:${string}`
 	| `${typeof AUTHORITY_REVOKE_CHANNEL}:${string}:${TChannelName}`
 	| `${typeof BROADCAST_CREATE | typeof BROADCAST_DELETE | typeof BROADCAST_JOIN | typeof BROADCAST_LEAVE}:${TBroadcastName}`
+	| `${typeof BROADCAST_LIST}:*`
 	| `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
 	| `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`
 	| `${typeof SUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`
