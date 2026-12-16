@@ -33,6 +33,13 @@ import type {
 import type {
 	FluxCacheWriter,
 } from '../flux-cache-writer.class';
+import type {
+	FluxSynchronizedList,
+	FluxSynchronizedObject,
+} from '../flux-synchronized-collection.class';
+import type {
+	ISynchronizedCollectionContract,
+} from '../synchronized-collection-contract';
 
 export class FluxAgentNetworkConnection {
 
@@ -120,6 +127,24 @@ export class FluxAgentNetworkConnection {
 		contract: ILiveCacheContract<TCacheKeyName, TValue>,
 	): Promise<FluxCacheSubscriber<TValue>> {
 		return this._fluxWebSocketConnection.cacheSubscriber(contract);
+	}
+
+	/**
+	 * Opens a Synchronized List (ADR-0008): one handle reads the list as a stream
+	 * and writes with push, insertAt, updateAt and removeAt. The Authority's
+	 * `authorizeCollection` decides when it opens.
+	 */
+	public synchronizedList<TElement>(
+		contract: ISynchronizedCollectionContract<'list', TElement>,
+	): Promise<FluxSynchronizedList<TElement>> {
+		return this._fluxWebSocketConnection.synchronizedList(contract);
+	}
+
+	/** Opens a Synchronized Object (ADR-0008): set and delete named properties. */
+	public synchronizedObject<TElement>(
+		contract: ISynchronizedCollectionContract<'object', TElement>,
+	): Promise<FluxSynchronizedObject<TElement>> {
+		return this._fluxWebSocketConnection.synchronizedObject(contract);
 	}
 
 	/**

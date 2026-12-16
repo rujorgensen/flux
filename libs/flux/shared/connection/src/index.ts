@@ -36,3 +36,14 @@ export {
 export {
 	NetworkChannelEventEmitter,
 } from './lib/network-channel-manager.class';
+export {
+	defineSynchronizedList,
+	defineSynchronizedObject,
+	type ISynchronizedCollectionContract,
+	type ISynchronizedCollectionOptions,
+} from './lib/synchronized-collection-contract';
+export {
+	FluxSynchronizedList,
+	FluxSynchronizedObject,
+	type TCollectionErrorListener,
+} from './lib/flux-synchronized-collection.class';

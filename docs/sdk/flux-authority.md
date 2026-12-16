@@ -76,6 +76,21 @@ const connection = await authority.registerAuthority({
 - A write above the network's storage quota or transfer allowance answers `quota-exceeded`; the
   quotas come from the network's subscription.
 
+## Synchronized collections
+
+An Agent opens a Synchronized List or Object (ADR-0008) with one handle that reads and writes.
+The Authority answers once per Agent and collection, when the handle opens:
+
+```ts
+const connection = await authority.registerAuthority({
+    // ...the callbacks above, plus:
+    authorizeCollection: async (name, identification) => name !== 'admin-notes' || identification === 'admin',
+});
+```
+
+- Without `authorizeCollection`, every Agent may open every collection.
+- After a reconnect the Agent opens the collection again, and you are asked again.
+
 ## Agent sessions
 
 The Authority sees the Agents of its Network connect and go, and can remove them.

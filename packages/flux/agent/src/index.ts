@@ -19,12 +19,19 @@ export {
 	FluxCacheSubscriber,
 	FluxCacheWriter,
 	FluxNetworkChannel,
+	FluxSynchronizedList,
+	FluxSynchronizedObject,
 	defineLiveCache,
+	defineSynchronizedList,
+	defineSynchronizedObject,
 } from '@flux/shared/connection';
 
 export type {
 	ILiveCacheContract,
 	ILiveCacheOptions,
+	ISynchronizedCollectionContract,
+	ISynchronizedCollectionOptions,
+	TCollectionErrorListener,
 	TLiveCacheCodec,
 } from '@flux/shared/connection';
 
