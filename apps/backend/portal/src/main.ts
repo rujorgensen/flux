@@ -161,6 +161,8 @@ export const app = new Elysia()
 	.use(cors(
 		Bun.env.NODE_ENV === 'production' ? undefined : {
 			origin: 'localhost:3001',
+			// The dev UI on :3001 calls :3000 with the session cookie.
+			credentials: true,
 			methods: [
 				'GET',
 				'POST',

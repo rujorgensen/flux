@@ -1,12 +1,27 @@
 @if (broadcasts$ | async; as data) {
 	<section
+		class="grid gap-4 sm:grid-cols-2 mb-6 p-4 rounded-box bg-base-100 shadow"
+		aria-label="Broadcast limits"
+	>
+		@let live = (liveCount$ | async) ?? 0;
+		<app-usage-meter
+			label="Live Broadcasts"
+			[value]="live"
+			[limit]="data.limits.liveBroadcasts"
+			unit="count"
+		/>
+		<app-usage-meter
+			[label]="'Relay egress, ' + data.usage.month"
+			[value]="data.usage.egressBytes"
+			[limit]="data.limits.transferBytesPerMonth"
+			unit="bytes"
+		/>
+	</section>
+
+	<section
 		class="stats stats-vertical sm:stats-horizontal shadow mb-6"
 		aria-label="Broadcast usage this month"
 	>
-		<div class="stat">
-			<div class="stat-title">Relay egress, {{ data.usage.month }}</div>
-			<div class="stat-value text-2xl">{{ bytes(data.usage.egressBytes) }}</div>
-		</div>
 		<div class="stat">
 			<div class="stat-title">Receiver-minutes</div>
 			<div class="stat-value text-2xl">{{ (data.usage.receiverSeconds / 60) | number: '1.0-0' }}</div>
@@ -16,16 +31,6 @@
 			<div class="stat-value text-2xl">{{ (data.usage.cacheByteSeconds / 3600000000) | number: '1.0-2' }} MB·h</div>
 		</div>
 	</section>
-
-	<p
-		class="text-sm mb-6"
-		aria-label="Broadcast limits"
-	>
-		Limits of this network:
-		{{ data.limits.liveBroadcasts ?? 'no limit' }} live Broadcasts,
-		{{ data.limits.receiversPerBroadcast ?? 'no limit' }} receivers per Broadcast, main Track up to {{ data.limits.ingestKbps === undefined ? 'no limit' : (data.limits.ingestKbps | number) + ' kbit/s' }},
-		{{ data.limits.transferBytesPerMonth === undefined ? 'no limit' : bytes(data.limits.transferBytesPerMonth) }} Relay egress per month.
-	</p>
 
 	@for (broadcast of data.broadcasts; track broadcast.name) {
 		<article
@@ -43,7 +48,7 @@
 					} @else {
 						<span class="badge badge-ghost">Offline</span>
 					}
-					<span class="badge badge-outline">{{ broadcast.receivers }} {{ broadcast.receivers === 1 ? 'receiver' : 'receivers' }}</span>
+					<span class="badge badge-outline">{{ broadcast.receivers }}{{ data.limits.receiversPerBroadcast === undefined ? '' : ' of ' + data.limits.receiversPerBroadcast }} {{ broadcast.receivers === 1 ? 'receiver' : 'receivers' }}</span>
 				</h2>
 				<p class="text-sm text-base-content/70">
 					Relay egress this month: {{ bytes(data.usage.egressBytesByBroadcast[broadcast.name] ?? 0) }}
@@ -76,7 +81,9 @@
 											<tr>
 												<td>{{ track }}</td>
 												<td class="font-mono">{{ t.codec ?? '–' }}</td>
-												<td>{{ t.kbps | number }} kbit/s</td>
+												<td>
+													{{ t.kbps | number }} kbit/s @if (track === 'main' && data.limits.ingestKbps !== undefined) {<span class="text-base-content/70">of {{ data.limits.ingestKbps | number }}</span>}
+												</td>
 												<td>{{ t.fps | number: '1.0-1' }} fps</td>
 											</tr>
 										}

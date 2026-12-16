@@ -4,7 +4,8 @@ import {
 	signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { combineLatest, map } from 'rxjs';
+import { type Observable, combineLatest, map } from 'rxjs';
+import { RouterLink } from '@angular/router';
 import type { TNetworkId_S } from '@flux/shared/types';
 import { DashboardComponent } from '../../components/dashboard/dashboard.component';
 import {
@@ -19,6 +20,8 @@ import {
 import { NetworkIdComponent } from '../../components/network-id/network-id.component';
 import { FluxDomainComponent, resolveFluxDomain } from '../../components/flux-domain/flux-domain.component';
 import { NetworkStatsService } from '../../_services/sidebar-counts/sidebar-counts.service';
+import { type TPortalBroadcasts, BroadcastsService } from '../../_services/broadcasts.service';
+import { UsageMeterComponent } from '../../components/usage-meter/usage-meter.component';
 
 interface IChartConfig {
 	labels: string[];
@@ -72,6 +75,8 @@ export const buildChartConfig = (
 		ChartComponent,
 		NetworkIdComponent,
 		FluxDomainComponent,
+		UsageMeterComponent,
+		RouterLink,
 	],
 	templateUrl: './dashboard-home.component.html',
 	styleUrls: ['./dashboard-home.component.css'],
@@ -93,11 +98,14 @@ export class DashboardHomePageComponent {
 	protected readonly authorityChartConfig$;
 	protected readonly channelChartConfig$;
 	protected readonly totalDataUsage$;
+	protected readonly broadcasts$: Observable<TPortalBroadcasts | null>;
+	protected readonly liveBroadcastCount$: Observable<number | null>;
 
 	constructor(
 		private readonly networksService: NetworksService,
 		private readonly dashboardHistoryService: DashboardHistoryService,
 		private readonly sidebarCountsService: NetworkStatsService,
+		broadcastsService: BroadcastsService,
 	) {
 		this.networkId$ = this.networksService
 			.selectedNetwork$
@@ -151,6 +159,8 @@ export class DashboardHomePageComponent {
 		);
 
 		this.totalDataUsage$ = this.sidebarCountsService.totalDataUsage$$;
+		this.broadcasts$ = broadcastsService.broadcasts$;
+		this.liveBroadcastCount$ = broadcastsService.liveCount$;
 	}
 
 }

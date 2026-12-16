@@ -192,5 +192,58 @@
 				</div>
 			}
 		</div>
+		<!-- Broadcasts: quota use first, because a full quota cuts every Broadcast (FLUX-52) -->
+		@let broadcasts = broadcasts$ | async;
+		@let liveBroadcasts = liveBroadcastCount$ | async;
+		<div class="chart-panel broadcasts-panel">
+			<div class="chart-header">
+				<div class="chart-title-group">
+					<span class="chart-icon">
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							fill="none"
+							viewBox="0 0 24 24"
+							class="h-5 w-5 stroke-current"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
+							/>
+						</svg>
+					</span>
+					<h2 class="chart-title">Broadcasts</h2>
+				</div>
+				@if (liveBroadcasts !== null) {
+					<span class="chart-badge broadcasts-badge">{{ liveBroadcasts }} live</span>
+				}
+			</div>
+			@if (broadcasts) {
+				<p class="chart-subtitle">This month, {{ broadcasts.usage.month }}</p>
+				<div class="broadcasts-meters">
+					<app-usage-meter
+						label="Relay egress"
+						[value]="broadcasts.usage.egressBytes"
+						[limit]="broadcasts.limits.transferBytesPerMonth"
+						unit="bytes"
+					/>
+					<app-usage-meter
+						label="Live Broadcasts"
+						[value]="liveBroadcasts ?? 0"
+						[limit]="broadcasts.limits.liveBroadcasts"
+						unit="count"
+					/>
+					<a
+						class="link link-primary text-sm"
+						routerLink="/dashboard/broadcasts"
+					>Open Broadcasts</a>
+				</div>
+			} @else {
+				<div class="chart-empty">
+					<span>Waiting for data…</span>
+				</div>
+			}
+		</div>
 	</div>
 </app-dashboard>

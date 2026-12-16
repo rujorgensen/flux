@@ -29,6 +29,24 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.58',
+			date: '2026-12-16',
+			tag: 'minor',
+			highlights: [
+				'The Portal shows Broadcasts on the main dashboard and counts live Broadcasts in the sidebar (FLUX-50, FLUX-52).',
+			],
+			added: [
+				'A Broadcasts card on the main dashboard: the live count, and Relay egress against the month quota as a meter.',
+				'The sidebar shows the number of live Broadcasts, like the other badges.',
+			],
+			changed: [
+				'The Broadcasts page shows each limit next to its usage: meters for live Broadcasts and Relay egress, receivers as "2 of 5", and the ingest limit next to the main Track bitrate.',
+			],
+			fixed: [
+				'The Dashboard menu stays open on the Broadcasts page.',
+			],
+		},
+		{
 			version: '0.0.57',
 			date: '2026-12-16',
 			tag: 'patch',

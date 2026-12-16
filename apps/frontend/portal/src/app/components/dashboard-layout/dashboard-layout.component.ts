@@ -20,7 +20,8 @@ import {
 	RouterOutlet,
 } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, filter, map, startWith } from 'rxjs';
+import { type Observable, combineLatest, filter, map, startWith } from 'rxjs';
+import { BroadcastsService } from '../../_services/broadcasts.service';
 import { NetworksService, MAX_NETWORKS } from '../../_services/networks.service';
 import { NetworkStatsService } from '../../_services/sidebar-counts/sidebar-counts.service';
 import { UserService } from '../../_services/auth/user.service';
@@ -75,6 +76,8 @@ export class DashboardLayoutComponent implements OnInit {
 	protected readonly agentCount$;
 	protected readonly authorityCount$;
 	protected readonly channelCount$;
+	/** Live Broadcasts, like the other badges count what is connected now (FLUX-50). */
+	protected readonly broadcastCount$: Observable<number | null>;
 
 	protected readonly isDashboardItemsOpen: ReturnType<typeof computed<boolean>>;
 	protected readonly isDocsOpen: ReturnType<typeof computed<boolean>>;
@@ -89,12 +92,14 @@ export class DashboardLayoutComponent implements OnInit {
 		private readonly userService: UserService,
 		private readonly instanceService: InstanceService,
 		private readonly injector: Injector,
+		broadcastsService: BroadcastsService,
 	) {
 		this.selfHosted = toSignal(this.instanceService.selfHosted$, { initialValue: false });
 		this.selectedNetwork$ = this.networksService.selectedNetwork$;
 		this.agentCount$ = this.networkStatsService.agentCount$$;
 		this.authorityCount$ = this.networkStatsService.authorityCount$$;
 		this.channelCount$ = this.networkStatsService.channelCount$$;
+		this.broadcastCount$ = broadcastsService.liveCount$;
 
 		this.pageTitle = toSignal(
 			this.router.events.pipe(
@@ -128,6 +133,7 @@ export class DashboardLayoutComponent implements OnInit {
 				'/dashboard/connected-authorities',
 				'/dashboard/connected-agents',
 				'/dashboard/active-channels',
+				'/dashboard/broadcasts',
 			].some((path) => url.startsWith(path));
 		});
 

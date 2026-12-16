@@ -9,6 +9,8 @@ import { NetworksService } from '../../_services/networks.service';
 import { DashboardHistoryService } from '../../_services/dashboard-history/dashboard-history.service';
 import { buildChartConfig, DashboardHomePageComponent } from './dashboard-home.component';
 import { NetworkStatsService } from '$lib/app/_services/sidebar-counts/sidebar-counts.service';
+import { BroadcastsService } from '$lib/app/_services/broadcasts.service';
+import { provideRouter } from '@angular/router';
 
 describe('buildChartConfig', () => {
 	it('should plot the live count as the latest chart value', () => {
@@ -104,6 +106,27 @@ describe('DashboardHomePageComponent', () => {
 						totalDataUsage$$: of(0),
 					},
 				},
+				{
+					provide: BroadcastsService,
+					useValue: {
+						broadcasts$: of({
+							broadcasts: [],
+							usage: {
+								month: '2026-12',
+								egressBytes: 141_000_000,
+								receiverSeconds: 0,
+								cacheByteSeconds: 0,
+								egressBytesByBroadcast: {},
+							},
+							limits: {
+								liveBroadcasts: 2,
+								transferBytesPerMonth: 10_000_000_000,
+							},
+						}),
+						liveCount$: of(1),
+					},
+				},
+				provideRouter([]),
 			],
 		})
 			.overrideComponent(DashboardHomePageComponent, {
@@ -151,5 +174,21 @@ describe('DashboardHomePageComponent', () => {
 		expect(text).toContain('7 now');
 		expect(text).toContain('5 now');
 		expect(text).toContain('3 now');
+	});
+
+	it('should show the live Broadcasts and the Relay egress against the month quota', async () => {
+		const fixture = TestBed.createComponent(DashboardHomePageComponent);
+		fixture.detectChanges();
+		await fixture.whenStable();
+		fixture.detectChanges();
+
+		const text: string = fixture.nativeElement.textContent;
+		const meter: HTMLProgressElement | null = fixture.nativeElement.querySelector('progress[aria-label^="Relay egress"]');
+
+		expect(text).toContain('1 live');
+		expect(text).toContain('141.0 MB of 10.0 GB');
+		expect(text).toContain('1 of 2');
+		expect(meter?.value).toBe(141_000_000);
+		expect(meter?.max).toBe(10_000_000_000);
 	});
 });
