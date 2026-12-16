@@ -3,11 +3,12 @@ export {
 } from './lib/agent/flux-agent-network.class';
 export {
 	type TBroadcastAuthCallback,
-	type TCacheWriteAuthCallback,
 	createWSConnection,
 	FluxWebSocketConnection,
 } from './lib/flux-ws-connection';
 export type {
+	TCacheSubscriberAuthCallback,
+	TCacheWriterAuthCallback,
 	TCollectionAuthCallback,
 } from '@flux/shared/types';
 export {

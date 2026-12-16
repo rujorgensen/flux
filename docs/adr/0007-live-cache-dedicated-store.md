@@ -11,11 +11,12 @@ instance, separate from the coordination bus, so user writes cannot starve autho
 ## Decisions
 
 - **Model.** A Live Cache is one Cache Key per topic, scoped to one Network and hard-isolated like a
-  Channel. Any network member may subscribe. Writes need Authority approval, reusing the
-  channel-authorization pattern (`authorizeChannelAccess`). The SDK splits the two roles into two
-  handles: `cacheSubscriber()` reads and `cacheWriter()` writes. The Authority is asked when the
-  writer opens, so a refusal rejects at once, and the Mesh accepts a set or delete only on a socket
-  with an approved writer for that key (FLUX-63).
+  Channel. Reads and writes both need Authority approval, reusing the channel-authorization pattern
+  (`authorizeChannelAccess`): `authorizeCacheSubscriber` and `authorizeCacheWriter`, and no callback
+  means a refusal. The SDK splits the two roles into two handles: `cacheSubscriber()` reads and
+  `cacheWriter()` writes. The Authority is asked when each handle opens, so a refusal rejects at once.
+  A refused subscriber gets no value and no subscription, and the Mesh accepts a set or delete only on
+  a socket with an approved writer for that key (FLUX-63, FLUX-66; RJ, 2026-12-16).
 - **Write path.** A `set` lands in the cache Dragonfly, then the Mesh fans the value out to all Cache
   Subscribers. A `delete` fans out as absent. Writes serialize at the store like a Redis `SET`: the
   last write stays, and there is no conflict rule.
