@@ -2,7 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { Type } from '@sinclair/typebox';
 import { LiveCacheStateManager } from './live-cache-state-manager';
 import { defineLiveCache, type ILiveCacheContract } from './live-cache-contract';
-import type { FluxLiveCache } from './flux-live-cache.class';
+import type { FluxCacheSubscriber } from './flux-cache-subscriber.class';
+import type { FluxCacheWriter } from './flux-cache-writer.class';
 
 const sensorContract = defineLiveCache(
 	'sensor' as const,
@@ -37,6 +38,10 @@ function setup(): {
 					manager.onUpdate(message.slice(firstColon + 1));
 					break;
 				}
+				case 'c-wok': {
+					manager.onWriterOk(message.slice(firstColon + 1));
+					break;
+				}
 				case 'c-gone': {
 					manager.onGone(message.slice(firstColon + 1));
 					break;
@@ -57,9 +62,9 @@ function setup(): {
 async function joined<TValue>(
 	contract: ILiveCacheContract<'sensor', TValue>,
 	payload: string | undefined,
-): Promise<{ handle: FluxLiveCache<TValue>; sent: string[]; send: (message: string) => void; manager: LiveCacheStateManager; }> {
+): Promise<{ handle: FluxCacheSubscriber<TValue>; sent: string[]; send: (message: string) => void; manager: LiveCacheStateManager; }> {
 	const { manager, sent, send } = setup();
-	const joining: Promise<FluxLiveCache<TValue>> = manager.join(contract);
+	const joining: Promise<FluxCacheSubscriber<TValue>> = manager.subscribe(contract);
 
 	if (payload === undefined) {
 		send('c-cur:sensor');
@@ -89,24 +94,85 @@ describe('LiveCacheStateManager', () => {
 		expect(seen).toEqual([undefined]);
 	});
 
-	it('feeds the own set into the stream and sends the wire message', async () => {
-		const { handle, sent } = await joined(sensorContract, undefined);
-		const seen: (number | undefined)[] = [];
-		handle.value((v) => seen.push(v?.celsius));
+	it('opens a writer on c-wok, and sends set and delete', async () => {
+		const { manager, sent, send } = setup();
+		const opening: Promise<FluxCacheWriter<{ celsius: number; }>> = manager.openWriter(sensorContract);
+		expect(sent).toEqual(['c-wr:sensor']);
 
-		handle.set({ celsius: 30 });
-		expect(sent).toContain('c-set:sensor:{"celsius":30}');
-		expect(seen).toEqual([undefined, 30]);
+		send('c-wok:sensor');
+		const writer: FluxCacheWriter<{ celsius: number; }> = await opening;
+
+		writer.set({ celsius: 30 });
+		writer.delete();
+		expect(sent).toEqual(['c-wr:sensor', 'c-set:sensor:{"celsius":30}', 'c-del:sensor']);
 	});
 
-	it('answers delete with undefined and sends the wire message', async () => {
-		const { handle, sent } = await joined(sensorContract, '{"celsius":21.4}');
+	it('rejects the writer open when the Authority refuses', async () => {
+		const { manager, send } = setup();
+		const opening: Promise<FluxCacheWriter<unknown>> = manager.openWriter(sensorContract);
+
+		send('c-err:c-wr:sensor:not-authorized');
+
+		await opening.then(
+			(): void => {
+				throw new Error('The writer open should have rejected');
+			},
+			(error: unknown): void => {
+				expect((error as Error).message).toBe('not-authorized');
+			},
+		);
+	});
+
+	it('throws at once on a bad shape and sends nothing', async () => {
+		const { manager, sent, send } = setup();
+		const opening: Promise<FluxCacheWriter<{ celsius: number; }>> = manager.openWriter(sensorContract);
+		send('c-wok:sensor');
+		const writer: FluxCacheWriter<{ celsius: number; }> = await opening;
+
+		expect(() => writer.set({ celsius: 'warm' } as unknown as { celsius: number; })).toThrow();
+		expect(sent).toEqual(['c-wr:sensor']);
+	});
+
+	it('reports a refused set on the writer', async () => {
+		const { manager, send } = setup();
+		const opening: Promise<FluxCacheWriter<{ celsius: number; }>> = manager.openWriter(sensorContract);
+		send('c-wok:sensor');
+		const writer: FluxCacheWriter<{ celsius: number; }> = await opening;
+		const errors: string[] = [];
+		writer.onError((error) => errors.push(error.message));
+
+		send('c-err:c-set:sensor:quota-exceeded');
+		expect(errors).toEqual(['quota-exceeded']);
+	});
+
+	it('feeds a write into the subscriber of the same connection', async () => {
+		const { handle, manager, send } = await joined(sensorContract, '{"celsius":21.4}');
 		const seen: (number | undefined)[] = [];
 		handle.value((v) => seen.push(v?.celsius));
 
-		handle.delete();
-		expect(sent).toContain('c-del:sensor');
-		expect(seen).toEqual([21.4, undefined]);
+		const opening: Promise<FluxCacheWriter<{ celsius: number; }>> = manager.openWriter(sensorContract);
+		send('c-wok:sensor');
+		const writer: FluxCacheWriter<{ celsius: number; }> = await opening;
+
+		writer.set({ celsius: 30 });
+		writer.delete();
+		expect(seen).toEqual([21.4, 30, undefined]);
+	});
+
+	it('opens the writer again on a new socket, and reports a refusal on it', async () => {
+		const { manager, sent, send } = setup();
+		const opening: Promise<FluxCacheWriter<unknown>> = manager.openWriter(sensorContract);
+		send('c-wok:sensor');
+		const writer: FluxCacheWriter<unknown> = await opening;
+		const errors: string[] = [];
+		writer.onError((error) => errors.push(error.message));
+
+		sent.length = 0;
+		manager.rejoin();
+		expect(sent).toEqual(['c-wr:sensor']);
+
+		send('c-err:c-wr:sensor:not-authorized');
+		expect(errors).toEqual(['not-authorized']);
 	});
 
 	it('reports a schema mismatch loud and stays alive', async () => {
@@ -138,7 +204,7 @@ describe('LiveCacheStateManager', () => {
 
 	it('rejects the join when the Mesh answers c-err', async () => {
 		const { manager, send } = setup();
-		const joining: Promise<FluxLiveCache<unknown>> = manager.join(sensorContract);
+		const joining: Promise<FluxCacheSubscriber<unknown>> = manager.subscribe(sensorContract);
 
 		send('c-err:c-join:sensor:not-authorized');
 
@@ -171,12 +237,12 @@ describe('LiveCacheStateManager', () => {
 
 	it('gives a second join the same handle without a second wire request', async () => {
 		const { manager, send, sent } = setup();
-		const first: Promise<FluxLiveCache<unknown>> = manager.join(sensorContract);
-		const second: Promise<FluxLiveCache<unknown>> = manager.join(sensorContract);
+		const first: Promise<FluxCacheSubscriber<unknown>> = manager.subscribe(sensorContract);
+		const second: Promise<FluxCacheSubscriber<unknown>> = manager.subscribe(sensorContract);
 		send('c-cur:sensor:{"celsius":1}');
 
-		const a: FluxLiveCache<unknown> = await first;
-		const b: FluxLiveCache<unknown> = await second;
+		const a: FluxCacheSubscriber<unknown> = await first;
+		const b: FluxCacheSubscriber<unknown> = await second;
 
 		expect(a).toBe(b);
 		expect(sent.filter((m) => m === 'c-join:sensor').length).toBe(1);

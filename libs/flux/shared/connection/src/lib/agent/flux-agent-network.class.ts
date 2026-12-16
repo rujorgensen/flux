@@ -28,8 +28,11 @@ import type {
 	ILiveCacheContract,
 } from '../live-cache-contract';
 import type {
-	FluxLiveCache,
-} from '../flux-live-cache.class';
+	FluxCacheSubscriber,
+} from '../flux-cache-subscriber.class';
+import type {
+	FluxCacheWriter,
+} from '../flux-cache-writer.class';
 
 export class FluxAgentNetworkConnection {
 
@@ -108,15 +111,25 @@ export class FluxAgentNetworkConnection {
 	}
 
 	/**
-	 * Joins a Live Cache key (ADR-0007). The handle's `value` stream answers
-	 * with the stored value at once, then pushes every change; `undefined`
-	 * means the key is absent or deleted. Writes need the Authority's
-	 * approval (`authorizeCacheWrite`).
+	 * Opens a Cache Subscriber (ADR-0007). Its `value` stream answers with
+	 * the stored value at once, then pushes every change; `undefined` means
+	 * the key is absent or deleted. Every Agent of the Network may read.
 	 */
-	public cache<TValue>(
+	public cacheSubscriber<TValue>(
 		contract: ILiveCacheContract<TCacheKeyName, TValue>,
-	): Promise<FluxLiveCache<TValue>> {
-		return this._fluxWebSocketConnection.joinLiveCache(contract);
+	): Promise<FluxCacheSubscriber<TValue>> {
+		return this._fluxWebSocketConnection.cacheSubscriber(contract);
+	}
+
+	/**
+	 * Opens a Cache Writer (ADR-0007): `set` and `delete`. The Authority's
+	 * `authorizeCacheWrite` decides when it opens; the promise rejects with
+	 * `not-authorized` when it refuses.
+	 */
+	public cacheWriter<TValue>(
+		contract: ILiveCacheContract<TCacheKeyName, TValue>,
+	): Promise<FluxCacheWriter<TValue>> {
+		return this._fluxWebSocketConnection.cacheWriter(contract);
 	}
 
 	/**

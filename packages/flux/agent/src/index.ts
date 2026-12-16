@@ -16,7 +16,8 @@ export {
 
 export {
 	FluxBroadcast,
-	FluxLiveCache,
+	FluxCacheSubscriber,
+	FluxCacheWriter,
 	FluxNetworkChannel,
 	defineLiveCache,
 } from '@flux/shared/connection';
