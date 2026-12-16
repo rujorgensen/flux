@@ -175,3 +175,30 @@ can therefore trust which Client sent a Message.
 Broadcasting a Message to every *other* Member of a Channel. The sender is always excluded — Flux never
 echoes a Message back to the publishing Client (`publishToSelf` is off and the sender socket is passed
 for exclusion). Delivery is fire-and-forget / at-most-once (see ADR-0001).
+
+### Caching
+
+**Live Cache**:
+A typed, network-scoped key whose value Flux stores and pushes to every Cache Subscriber when it
+changes. The user-space counterpart of Flux's internal caches. See ADR-0007.
+_Avoid_: liveCache, Flux Cache, Cache Channel
+
+**Cache Key**:
+One named value in a Live Cache. It is scoped to one Network and hard-isolated like a Channel. It has
+no expiry: it lives until it is overwritten or deleted.
+_Avoid_: cached property, cache topic
+
+**Cache Writer**:
+An Agent with Authority-approved write access to a Cache Key. Any member may read; only a Cache Writer
+may set or delete.
+_Avoid_: setter, cache owner
+
+**Cache Subscriber**:
+An Agent that reads a Cache Key. It receives the current value at once, then each new value. A deleted
+or never-written key reads as absent.
+_Avoid_: watcher, listener
+
+**Cache Schema**:
+The TypeBox definition that pins the shape of a Cache Key's value. The Cache Writer and each Cache
+Subscriber hold their own copy; a mismatch fails loud, never silent.
+_Avoid_: type contract, codec
