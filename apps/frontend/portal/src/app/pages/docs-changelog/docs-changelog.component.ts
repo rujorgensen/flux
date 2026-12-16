@@ -29,6 +29,18 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.60',
+			date: '2026-12-16',
+			tag: 'patch',
+			highlights: [
+				'The deployment sets the product mode, not the login method: a self-hosted instance clears its Broadcast limits (FLUX billing bug).',
+			],
+			fixed: [
+				'The master-password login flag no longer marks the instance as self-hosted, so the billing page no longer says "no limits" while the Relay enforces the FREE limits.',
+				'An explicit FLUX_SELF_HOSTED setting decides the mode. The default is self-hosted: the limits sync clears the limits of every network, so the Relay enforces none. Only the hosted SaaS sets FLUX_SELF_HOSTED=false and gets the limits of each subscription.',
+			],
+		},
+		{
 			version: '0.0.59',
 			date: '2026-12-16',
 			tag: 'minor',

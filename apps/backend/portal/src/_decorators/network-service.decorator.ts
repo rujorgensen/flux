@@ -1,3 +1,4 @@
+import { isSelfHosted } from '@backend/portal/auth';
 import Elysia from 'elysia';
 import { NetworkRepository } from '../repository/network.repository';
 import { getPortalPgRepository } from '@backend/core/prisma';
@@ -41,6 +42,7 @@ export const networkService: NetworkService = new NetworkService(
 export const broadcastLimitsService: BroadcastLimitsService = new BroadcastLimitsService(
 	networkRepository,
 	new BroadcastUsageRedisService((await getMeshBunRedisConnection()).client),
+	isSelfHosted,
 );
 
 export const networkDecorator = new Elysia()

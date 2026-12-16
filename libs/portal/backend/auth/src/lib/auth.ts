@@ -6,6 +6,14 @@ import { PrismaPg } from '@prisma/adapter-pg';
 export const MASTER_PASSWORD_ADMIN_EMAIL = 'admin@admin.com';
 export const isMasterPasswordLoginEnabled = Boolean(process.env['FLUX_MASTER_PASSWORD']);
 
+/**
+ * The deployment decides the product mode, not the login method: a self-hosted
+ * instance has no subscription and no Broadcast limits. Only an explicit
+ * `FLUX_SELF_HOSTED=false` marks the hosted SaaS, because the master password
+ * is only an admin login, and the SaaS can use it too.
+ */
+export const isSelfHosted = (process.env['FLUX_SELF_HOSTED'] ?? 'true').toLowerCase() !== 'false';
+
 if (!isMasterPasswordLoginEnabled) {
 	if (!process.env['GOOGLE_CLIENT_ID']) {
 		throw new Error('GOOGLE_CLIENT_ID is not set in environment variables');
