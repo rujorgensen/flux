@@ -818,6 +818,7 @@ export class FluxMeshServer {
 		this.broadcastService = new BroadcastService(
 			new BroadcastRepository(this.redisConnection),
 			this.globalChannelPubsub,
+			this.redisConnection,
 			async (
 				ws: TConnectedClientSocket,
 				name: string,

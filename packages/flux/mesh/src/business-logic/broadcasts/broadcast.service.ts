@@ -37,6 +37,7 @@ import {
 	isBroadcastRole,
 } from '@flux/shared/types';
 import { PicoLogger } from '@utils/pico-logger';
+import type { RedisConnection } from '../../routing/redis/redis-connection.class';
 import type { TConnectedClientSocket } from '../../connected-client-socket.types';
 import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
 import { signRelayTicket } from '@flux/relay';
@@ -82,6 +83,8 @@ export class BroadcastService {
 	constructor(
 		private readonly _repository: BroadcastRepository,
 		private readonly _globalChannelPubsub: GlobalChannelPubsub,
+		// Publishes the network-wide Broadcast events the Portal listens to.
+		private readonly _redisConnection: RedisConnection,
 		private readonly _authorizeBroadcastAccess: TAuthorizeBroadcastAccess,
 		// True while the socket with this address is connected to this Process.
 		private readonly _isConnected: (address: TAddress) => boolean,
@@ -226,6 +229,9 @@ export class BroadcastService {
 		switch (operation) {
 			case BROADCAST_CREATE: {
 				await this._repository.create(networkId, name);
+
+				// The Portal's live updates learn of a new Broadcast at once.
+				await this.publishNetworkState(networkId, name, 'created');
 
 				return '';
 			}
@@ -480,10 +486,29 @@ export class BroadcastService {
 		name: TBroadcastName,
 		state: TBroadcastState | 'deleted',
 	): Promise<void> {
-		return this._globalChannelPubsub.publish(
-			broadcastTopic(networkId, name),
-			`${BROADCAST_STATE}:${name}:${state}`,
-		);
+		const message: string = `${BROADCAST_STATE}:${name}:${state}`;
+
+		// One per Broadcast for the joined Members, one per network for the Portal.
+		return Promise.all([
+			this._globalChannelPubsub.publish(broadcastTopic(networkId, name), message),
+			this.publishNetworkState(networkId, name, state),
+		]).then((): void => undefined);
+	}
+
+	/** The network-wide Broadcast event of one state change (`+/networks/{id}/broadcast-state`). */
+	private publishNetworkState(
+		networkId: TNetworkId_S,
+		name: TBroadcastName,
+		state: TBroadcastState | 'deleted' | 'created',
+	): Promise<void> {
+		return this._redisConnection
+			.publishGlobal(networkId, 'broadcast-state', `${BROADCAST_STATE}:${name}:${state}`)
+			.catch((error: unknown): number => {
+				PicoLogger.warn(`Could not publish the Broadcast state of '${name}': ${String(error)}`, 'broadcast');
+
+				return 0;
+			})
+			.then((): void => undefined);
 	}
 
 }

@@ -365,7 +365,8 @@ export class RedisConnection {
 			| 'channel-usage'
 			| 'channel-count'
 			| 'channel-updated'
-			| 'channel-deleted',
+			| 'channel-deleted'
+			| 'broadcast-state',
 		message: string,
 	): Promise<number> {
 		return await this.pubSub
@@ -389,7 +390,8 @@ export class RedisConnection {
 			| 'channel-usage'
 			| 'channel-count'
 			| 'channel-updated'
-			| 'channel-deleted',
+			| 'channel-deleted'
+			| 'broadcast-state',
 		callback: (data: string) => void,
 	): Promise<void> {
 		return this.pubSub

@@ -2,27 +2,27 @@ import { Injectable } from '@angular/core';
 import {
 	type Observable,
 	Subject,
+	catchError,
 	distinctUntilChanged,
-	filter,
 	from,
 	map,
 	merge,
 	shareReplay,
 	switchMap,
-	timer,
 } from 'rxjs';
 import type { INetwork_S } from '@flux/shared/features/networks';
+import type { TNetworkId_S } from '@flux/shared/types';
+import { filterNil } from '$lib/app/_operators/filter-nil.operator';
 import { api } from './api/api';
 import { NetworksService } from './networks.service';
+import { FluxNetworkAgentService } from './flux/flux-network.agent.service';
+import { onBroadcastsUpdate$$ } from '$lib/app/data/flux/broadcasts.service.fn';
 
 type TBroadcastsData = Awaited<ReturnType<ReturnType<typeof api.api.networks>['broadcasts']['get']>>['data'];
 /** The answer of GET /api/networks/:networkId/broadcasts. */
 export type TPortalBroadcasts = Extract<NonNullable<TBroadcastsData>, { broadcasts: unknown; }>;
 
-// The Relay writes stats every 5 s.
-const POLL_MS: number = 5_000;
-
-/** The Broadcasts of the selected network, polled while someone listens (sidebar, dashboard, Broadcasts page). */
+/** The Broadcasts of the selected network, live: the backend publishes them on the internal network. */
 @Injectable({
 	providedIn: 'root',
 })
@@ -32,20 +32,33 @@ export class BroadcastsService {
 	/** Broadcasts with a Broadcaster now. */
 	public readonly liveCount$: Observable<number | null>;
 
-	// One poll tick at once, so a change shows without waiting for the next one.
+	// Reads the Broadcasts again: the component calls it after a change it made itself.
 	private readonly refresh$ = new Subject<void>();
 
 	constructor(
 		networksService: NetworksService,
+		fluxNetworkAgentService: FluxNetworkAgentService,
 	) {
+		const read$ = (networkId: string): Observable<TPortalBroadcasts | null> =>
+			from(api.api.networks({ networkId }).broadcasts.get()).pipe(
+				map((response): TPortalBroadcasts | null => (response.data && ('broadcasts' in response.data)) ? response.data : null),
+			);
+
 		this.broadcasts$ = networksService.selectedNetwork$.pipe(
-			filter((network: INetwork_S | null): network is INetwork_S => network !== null),
+			filterNil(),
 			map((network: INetwork_S): string => network.id),
 			distinctUntilChanged(),
 			switchMap((networkId: string) =>
-				merge(timer(0, POLL_MS), this.refresh$).pipe(
-					switchMap(() => from(api.api.networks({ networkId }).broadcasts.get())),
-					map((response): TPortalBroadcasts | null => (response.data && ('broadcasts' in response.data)) ? response.data : null),
+				merge(
+					// The first paint, and our own changes (a delete), come from the REST API.
+					read$(networkId),
+					this.refresh$.pipe(switchMap(() => read$(networkId))),
+					// Everything else arrives on the live channel; without the
+					// internal mesh connection, the REST answer stands.
+					fluxNetworkAgentService.networkFluxAgent$$.pipe(
+						switchMap((connection) => onBroadcastsUpdate$$(networkId as TNetworkId_S, connection)),
+						catchError(() => []),
+					),
 				),
 			),
 			shareReplay({
@@ -59,7 +72,7 @@ export class BroadcastsService {
 		);
 	}
 
-	/** Polls at once: call it after a change, such as a delete. */
+	/** Reads the Broadcasts again: call it after a change the Portal itself made. */
 	public refresh(
 	): void {
 		this.refresh$.next();

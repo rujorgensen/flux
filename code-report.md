@@ -1,4 +1,4 @@
-## Fallow: 131 issues found
+## Fallow: 133 issues found
 
 ### Unused files (37)
 
@@ -40,8 +40,10 @@
 - `packages/flux/mesh/src/routing/redis/network-agent.redis.ts`
 - `prisma/flux/seed.ts`
 
-### Unused exports (6)
+### Unused exports (7)
 
+- `apps/backend/portal/src/_services/broadcasts.service.ts`
+  - :34 `BroadcastsService`
 - `apps/backend/portal/src/_services/dragonfly-load-history.service.ts`
   - :8 `DRAGONFLY_LOAD_RETENTION_MS`
 - `apps/backend/portal/src/api/networks/networks.controller.ts`
@@ -55,8 +57,10 @@
 - `libs/flux/shared/types/src/lib/client-id.type.ts`
   - :4 `NANOID_ALPHABET`
 
-### Unused type exports (3)
+### Unused type exports (4)
 
+- `apps/backend/portal/src/_services/broadcasts.service.ts`
+  - :17 `IPortalBroadcast`
 - `apps/frontend/portal/src/app/pages/dragonfly-info/dragonfly-load.fn.ts`
   - :5 `ICpuSample`
 - `libs/flux/relay/src/lib/relay-ticket.ts`
@@ -168,7 +172,7 @@
   - :37 `NetworkAgentService.registerAgent`
   - :117 `NetworkAgentService.resolveClientAddressByUid`
 - `packages/flux/mesh/src/routing/redis/redis-connection.class.ts`
-  - :439 `RedisConnection.unsubscribe`
+  - :441 `RedisConnection.unsubscribe`
 
 ### Unresolved imports (4)
 
@@ -197,7 +201,7 @@
 
 ### Unused component inputs (1)
 
-- `apps/frontend/portal/src/app/pages/dashboard-home/dashboard-home.component.spec.ts`:69 `networkId` is declared but referenced nowhere in this component (remove it or use it)
+- `apps/frontend/portal/src/app/pages/dashboard-home/dashboard-home.component.spec.ts`:71 `networkId` is declared but referenced nowhere in this component (remove it or use it)
 
 _16 findings in unused files are hidden; use `--show-cascade` to list them._
 

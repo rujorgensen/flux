@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// FLUX-29. A stub session, network and API answer; the page must show what the API gives and poll it.
+// FLUX-29, FLUX-51. A stub session, network and API answer; the page must show what the API gives.
 const stats = {
 	networkId: 'net-e2e',
 	broadcast: 'barn-cam',
@@ -26,10 +26,8 @@ test.beforeEach(async ({ page }) => {
 		}));
 });
 
-test('Broadcasts shows the sender, the receivers and the usage, and polls the API', async ({ page }) => {
-	let calls: number = 0;
+test('Broadcasts shows the sender, the receivers and the usage', async ({ page }) => {
 	await page.route('**/api/networks/net-e2e/broadcasts', (route) => {
-		calls++;
 		return route.fulfill({
 			json: {
 				broadcasts: [
@@ -57,9 +55,6 @@ test('Broadcasts shows the sender, the receivers and the usage, and polls the AP
 	await expect(page.getByLabel('Broadcast limits')).toContainText('Relay egress, 2026-12');
 	await expect(page.getByLabel('Broadcast limits')).toContainText('2.5 GB of 10.0 GB');
 	await expect(barn.getByRole('status')).toContainText('over the ingest limit');
-
-	// A second request after the 5 s poll interval.
-	await expect.poll(() => calls, { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
 });
 
 test('FLUX-51: delete an offline Broadcast by hand; a live one has no delete', async ({ page }) => {

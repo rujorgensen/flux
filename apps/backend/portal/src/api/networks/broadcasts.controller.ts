@@ -1,43 +1,19 @@
 import { Elysia } from 'elysia';
-import type { RedisClient } from 'bun';
-import type { IBroadcastStats } from '@flux/shared/media';
 import { BROADCAST_STATE, isBroadcastName, type TNetworkId_S, type TProcessAddress } from '@flux/shared/types';
 import {
-	type IBroadcastSummary,
 	type RedisConnection,
 	type TGlobalChannel,
-	BroadcastRepository,
 	getMeshRedisConnection,
 } from '@flux/mesh';
 import {
-	type IBroadcastLimits,
-	type IBroadcastUsage,
-	BroadcastUsageRedisService,
-	currentMonth,
-} from '@flux/mesh/store/redis/network-usage';
+	type IPortalBroadcasts,
+	broadcastsService,
+} from '../../_services/broadcasts.service';
 import { betterAuth } from '../../_decorators/auth.decorator';
 import { networkRepository } from '../../_decorators/network-service.decorator';
 import { networkIdValidatorPlugin } from './plugins';
 
-interface IPortalBroadcast extends IBroadcastSummary {
-	/** What the Relay measured in the last few seconds, or null without Members on the Relay. */
-	readonly stats: IBroadcastStats | null;
-}
-
-interface IPortalBroadcasts {
-	readonly broadcasts: IPortalBroadcast[];
-	/** This month's metering for the network. */
-	readonly usage: IBroadcastUsage;
-	/** From the network's subscription. */
-	readonly limits: IBroadcastLimits;
-}
-
 const redisConnection_: RedisConnection = getMeshRedisConnection();
-const broadcastRepository: BroadcastRepository = new BroadcastRepository(redisConnection_);
-// The raw Bun client, as in live-updates.class.ts.
-const broadcastUsageService: BroadcastUsageRedisService = new BroadcastUsageRedisService(
-	(redisConnection_ as unknown as { cacheClient: { client: RedisClient; }; }).cacheClient.client,
-);
 
 /** Broadcasts of a network (ADR-0006, FLUX-29), for its members only. */
 export const networkBroadcastController = new Elysia({ prefix: '/api/networks/:networkId/broadcasts' })
@@ -54,14 +30,7 @@ export const networkBroadcastController = new Elysia({ prefix: '/api/networks/:n
 				return status(404);
 			}
 
-			const summaries: IBroadcastSummary[] = await broadcastRepository.readAll(networkId as TNetworkId_S);
-			const stats: (IBroadcastStats | undefined)[] = await broadcastUsageService.readStats(networkId, summaries.map((b: IBroadcastSummary): string => b.name));
-
-			return {
-				broadcasts: summaries.map((summary: IBroadcastSummary, i: number): IPortalBroadcast => ({ ...summary, stats: stats[i] ?? null })),
-				usage: await broadcastUsageService.readUsage(networkId, currentMonth()),
-				limits: await broadcastUsageService.readLimits(networkId),
-			} satisfies IPortalBroadcasts;
+			return await broadcastsService.read(networkId as TNetworkId_S) satisfies IPortalBroadcasts;
 		},
 		{
 			auth: true,
@@ -87,8 +56,8 @@ export const networkBroadcastController = new Elysia({ prefix: '/api/networks/:n
 				return status(400);
 			}
 
-			const broadcasts: IBroadcastSummary[] = await broadcastRepository.readAll(networkId as TNetworkId_S);
-			const broadcast: IBroadcastSummary | undefined = broadcasts.find((other: IBroadcastSummary): boolean => other.name === broadcastName);
+			const broadcasts: IPortalBroadcasts = await broadcastsService.read(networkId as TNetworkId_S);
+			const broadcast = broadcasts.broadcasts.find((other) => other.name === broadcastName);
 
 			if (!broadcast) {
 				return status(404);
@@ -98,7 +67,7 @@ export const networkBroadcastController = new Elysia({ prefix: '/api/networks/:n
 				return status(409);
 			}
 
-			if (await broadcastRepository.delete(networkId as TNetworkId_S, broadcastName)) {
+			if (await broadcastsService.delete(networkId as TNetworkId_S, broadcastName)) {
 				// Tell the joined Members on every Mesh Process, like the Mesh's 'b-delete' does.
 				await redisConnection_.publishWebsocketChannelEvent(
 					'portal' as TProcessAddress,
