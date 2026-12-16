@@ -148,6 +148,10 @@
 										[routerLinkActiveOptions]="{ exact: true }"
 									>
 										Broadcasts
+										@let broadcastCount = broadcastCount$ | async;
+										@if (broadcastCount !== null) {
+											<span class="badge badge-sm">{{ broadcastCount }}</span>
+										}
 									</a>
 								</li>
 							</ul>

@@ -91,6 +91,10 @@
   border-top: 3px solid #f59e0b;
 }
 
+.broadcasts-panel {
+  border-top: 3px solid #db2777;
+}
+
 .chart-header {
   display: flex;
   align-items: center;
@@ -141,6 +145,18 @@
 .authorities-badge {
   background: rgb(16 185 129 / 0.12);
   color: #10b981;
+}
+
+.broadcasts-badge {
+  background: rgb(219 39 119 / 0.12);
+  color: #db2777;
+}
+
+.broadcasts-meters {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding-top: 0.5rem;
 }
 
 .channels-badge {
