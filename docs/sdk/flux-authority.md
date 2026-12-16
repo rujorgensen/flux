@@ -48,24 +48,30 @@ await connection.deleteBroadcast('farm-cam');   // every Member gets the 'delete
 - Without `authorizeBroadcastAccess`, every Agent is refused.
 - With a Media Relay, the SDK asks again every 2 minutes for each Member, to renew its Relay ticket. Keep the callback fast. If you stop granting a role, that Agent loses the Relay within 5 minutes (at once if its SDK is unchanged: the handle emits `removed`). A Broadcaster that lost the seat to a newer grant cannot take it back on the same socket: its handle emits `removed` with `Seat taken`.
 
-## Live Cache writes
+## Live Cache reads and writes
 
-The Live Cache (ADR-0007) is open for reading to every Agent of the Network; writing a key needs
-the Authority's approval. The callback is asked when an Agent opens a Cache Writer
-(`connection.cacheWriter`), once per socket per key, and the answer stands for the socket's life;
-to revoke, remove the Agent.
+Reading and writing a Live Cache key (ADR-0007) both need the Authority's approval. One callback
+per role: `authorizeCacheSubscriber` when an Agent opens a Cache Subscriber
+(`connection.cacheSubscriber`), and `authorizeCacheWriter` when it opens a Cache Writer
+(`connection.cacheWriter`). Each is asked once per socket per key, and an approval stands for the
+socket's life; to revoke, remove the Agent. A refusal is not kept, so the next open asks again.
 
 ```ts
 const connection = await authority.registerAuthority({
     // ...the callbacks above, plus:
-    authorizeCacheWrite: async (keyName, identification) => {
+    authorizeCacheSubscriber: async (keyName, identification) => {
+        // Return true to let this Agent read this cache key.
+        return keyName.startsWith('farm-');
+    },
+    authorizeCacheWriter: async (keyName, identification) => {
         // Return true to let this Agent write this cache key.
         return identification === 'farm-controller';
     },
 });
 ```
 
-- Without `authorizeCacheWrite`, every writer is refused (`not-authorized`).
+- Without `authorizeCacheSubscriber`, every subscriber is refused (`not-authorized`). Without
+  `authorizeCacheWriter`, every writer is refused.
 - A set or delete from an Agent without an approved writer is refused and does not call you.
 - A write above the network's storage quota or transfer allowance answers `quota-exceeded`; the
   quotas come from the network's subscription.

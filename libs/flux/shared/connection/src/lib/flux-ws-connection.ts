@@ -24,6 +24,8 @@ import {
 	type TBroadcastName,
 	type TBroadcastRole,
 	type TCacheKeyName,
+	type TCacheSubscriberAuthCallback,
+	type TCacheWriterAuthCallback,
 	type TFluxWebSocketClientMessage,
 	BROADCAST_CREATE,
 	BROADCAST_DELETE,
@@ -67,15 +69,6 @@ export type TBroadcastAuthCallback<T> = (
 	broadcastName: TBroadcastName,
 	identification: T,
 ) => Promise<TBroadcastRole | false>;
-
-/**
- * Decides whether an Agent may write a Live Cache key (ADR-0007). Without a
- * callback, the Authority refuses every write.
- */
-export type TCacheWriteAuthCallback<T> = (
-	keyName: TCacheKeyName,
-	identification: T,
-) => Promise<boolean>;
 
 // Breathing room before signing on again, so a mesh that is restarting is not hit
 // the instant it drops the socket. The sign-on itself retries with backoff from there.
@@ -355,7 +348,8 @@ export class FluxWebSocketConnection {
 		authorizeAgentConnection: TAuthorizeCallback<T>,
 		authorizeChannelAccess: TChannnelAuthCallback<M>,
 		authorizeBroadcastAccess?: TBroadcastAuthCallback<M>,
-		authorizeCacheWrite?: TCacheWriteAuthCallback<M>,
+		authorizeCacheSubscriber?: TCacheSubscriberAuthCallback<M>,
+		authorizeCacheWriter?: TCacheWriterAuthCallback<M>,
 	): Promise<void> {
 		const webSocketClient: FluxWebSocketClientConnection = await this.connect();
 
@@ -377,10 +371,12 @@ export class FluxWebSocketConnection {
 		webSocketClient
 			.registerMethod('authorizeBroadcastAccess', authorizeBroadcastAccess ?? ((): Promise<false> => Promise.resolve(false)));
 
-		// * 4 Register function for authorizing a Live Cache write. Without a
-		// callback, every write is refused (ADR-0007).
+		// * 4 Register functions for authorizing a Live Cache subscriber and writer.
+		// Without a callback, every subscriber or writer is refused (ADR-0007).
 		webSocketClient
-			.registerMethod('authorizeCacheWrite', authorizeCacheWrite ?? ((): Promise<false> => Promise.resolve(false)));
+			.registerMethod('authorizeCacheSubscriber', authorizeCacheSubscriber ?? ((): Promise<false> => Promise.resolve(false)));
+		webSocketClient
+			.registerMethod('authorizeCacheWriter', authorizeCacheWriter ?? ((): Promise<false> => Promise.resolve(false)));
 
 		// TODO: WAIT FOR CONNECTION TO BE ACCEPTED
 		return Promise.resolve(void 0);
@@ -443,7 +439,8 @@ export class FluxWebSocketConnection {
 	/**
 	 * Opens a Cache Subscriber (ADR-0007): the handle answers with the stored
 	 * value at once, then pushes every change. The contract holds the key and
-	 * the schema.
+	 * the schema. The Authority approves it (`authorizeCacheSubscriber`), and
+	 * the promise rejects with `not-authorized` when it refuses.
 	 */
 	public cacheSubscriber<TValue>(
 		contract: ILiveCacheContract<TCacheKeyName, TValue>,
@@ -453,7 +450,7 @@ export class FluxWebSocketConnection {
 
 	/**
 	 * Opens a Cache Writer (ADR-0007): resolves when the Authority approves
-	 * (`authorizeCacheWrite`), and rejects with `not-authorized` when it
+	 * (`authorizeCacheWriter`), and rejects with `not-authorized` when it
 	 * refuses.
 	 */
 	public cacheWriter<TValue>(

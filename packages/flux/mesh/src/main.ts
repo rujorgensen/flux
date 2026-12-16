@@ -101,7 +101,7 @@ import { BroadcastRepository } from './business-logic/broadcasts/broadcast.repos
 import { BroadcastService } from './business-logic/broadcasts/broadcast.service';
 import { CacheStore } from './business-logic/cache/cache-store.class';
 import { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
-import { CacheService } from './business-logic/cache/cache.service';
+import { CacheService, type TCacheRole } from './business-logic/cache/cache.service';
 
 PicoLogger.configure({
 	allowScopes: '*',
@@ -238,7 +238,7 @@ export class FluxMeshServer {
 		const processMessageRouter: ProcessMessageRouter = new ProcessMessageRouter(this.machinePath);
 
 		const globalRPCClient: GlobalRPCClient<
-			'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess' | 'authorizeCacheWrite'
+			'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess' | 'authorizeCacheSubscriber' | 'authorizeCacheWriter'
 		> = new GlobalRPCClient(outgoingMessageRouter, processMessageRouter);
 
 		// An arrow: the socket handlers below are methods with their own `this`.
@@ -880,11 +880,12 @@ export class FluxMeshServer {
 			this.redisConnection,
 			async (
 				ws: TConnectedClientSocket,
+				role: TCacheRole,
 				keyName: TCacheKeyName,
 			): Promise<unknown> =>
 				globalRPCClient.call(
 					await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
-					'authorizeCacheWrite',
+					role === 'subscriber' ? 'authorizeCacheSubscriber' : 'authorizeCacheWriter',
 					keyName,
 					ws.data.claim,
 				),

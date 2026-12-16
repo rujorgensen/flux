@@ -6,10 +6,11 @@
  * Rules:
  * - the payload is opaque: the Mesh stores and fans out the string unchanged,
  *   it never parses it;
- * - the Authority is asked when an Agent opens a Cache Writer (c-wr), and its
- *   approval stands for the socket's life — the Authority revokes by removing
- *   the Agent. A set or delete without an approved writer on the same socket
- *   is refused and never asks the Authority;
+ * - the Authority is asked when an Agent joins a key (c-join) or opens a Cache
+ *   Writer (c-wr), and its approval stands for the socket's life — the
+ *   Authority revokes by removing the Agent. A refused join reads nothing and
+ *   subscribes nothing. A set or delete without an approved writer on the same
+ *   socket is refused and never asks the Authority;
  * - a write never echoes to the writing socket, like a Channel publish: the
  *   SDK feeds the written value into its own stream;
  * - the operations of one socket on one key run one at a time, so a leave
@@ -42,9 +43,13 @@ import type { RedisConnection } from '../../routing/redis/redis-connection.class
 import type { CacheStore } from './cache-store.class';
 import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 
-/** Asks the network's Authority whether this Agent may open a writer for this key. */
-export type TAuthorizeCacheWrite = (
+/** The two roles the Authority approves on a Cache Key. */
+export type TCacheRole = 'subscriber' | 'writer';
+
+/** Asks the network's Authority whether this Agent may take this role on this key. */
+export type TAuthorizeCache = (
 	ws: TConnectedClientSocket,
+	role: TCacheRole,
 	keyName: TCacheKeyName,
 ) => Promise<unknown>;
 
@@ -59,8 +64,11 @@ export class CacheService {
 	private readonly queues: WeakMap<TConnectedClientSocket, Map<string, Promise<void>>> = new WeakMap();
 	// The keys each subscribed socket listens to.
 	private readonly subscriptions: WeakMap<TConnectedClientSocket, Set<TCacheKeyName>> = new WeakMap();
-	// The keys each socket holds write approval for.
-	private readonly writeApprovals: WeakMap<TConnectedClientSocket, Set<TCacheKeyName>> = new WeakMap();
+	// The keys each socket holds an approval for, per role.
+	private readonly approvals: Record<TCacheRole, WeakMap<TConnectedClientSocket, Set<TCacheKeyName>>> = {
+		subscriber: new WeakMap(),
+		writer: new WeakMap(),
+	};
 	// Local subscribers per topic: the Redis subscription ends with the last.
 	private readonly topicMembers: Map<TGlobalChannel, number> = new Map();
 
@@ -69,7 +77,7 @@ export class CacheService {
 		private readonly _globalChannelPubsub: GlobalChannelPubsub,
 		// Publishes the network-wide cache events the Portal meters (FLUX-60).
 		private readonly _redisConnection: RedisConnection,
-		private readonly _authorizeCacheWrite: TAuthorizeCacheWrite,
+		private readonly _authorizeCache: TAuthorizeCache,
 		// Storage quota and transfer allowance, in the Mesh's Redis (FLUX-60).
 		private readonly _usage: CacheUsageRedisService,
 	) {}
@@ -181,6 +189,12 @@ export class CacheService {
 					? `${CACHE_CURRENT}:${keyName}`
 					: `${CACHE_CURRENT}:${keyName}:${currentAgain}`,
 			);
+
+			return;
+		}
+
+		if (!(await this.approve(ws, 'subscriber', keyName))) {
+			ws.send(`${CACHE_ERROR}:${CACHE_JOIN}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`);
 
 			return;
 		}
@@ -345,42 +359,55 @@ export class CacheService {
 		]);
 	}
 
-	// Opens a Cache Writer: asks the Authority, and keeps an approval for the
-	// socket's life. A repeat open of an approved writer does not ask again; a
-	// refusal is not kept, so a later open asks again.
+	// Opens a Cache Writer once the Authority approves it.
 	private async openWriter(
 		ws: TConnectedClientSocket,
 		keyName: TCacheKeyName,
 	): Promise<void> {
-		const approvals: Set<TCacheKeyName> = this.writeApprovals.get(ws) ?? new Set();
+		ws.send(
+			(await this.approve(ws, 'writer', keyName))
+				? `${CACHE_WRITER_OK}:${keyName}`
+				: `${CACHE_ERROR}:${CACHE_WRITER_OPEN}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`,
+		);
+	}
 
-		if (!approvals.has(keyName)) {
-			let authorized: unknown = false;
+	// Asks the Authority, and keeps an approval for the socket's life. An approved
+	// role does not ask again; a refusal or a thrown error is not kept, so a later
+	// request asks again.
+	private async approve(
+		ws: TConnectedClientSocket,
+		role: TCacheRole,
+		keyName: TCacheKeyName,
+	): Promise<boolean> {
+		const approvals: Set<TCacheKeyName> = this.approvals[role].get(ws) ?? new Set();
 
-			try {
-				authorized = await this._authorizeCacheWrite(ws, keyName);
-			} catch (error) {
-				PicoLogger.error(`Failed to authorize the cache writer of '${keyName}': ${error instanceof Error ? error.message : 'Unknown error'}`, 'cache');
-			}
-
-			if (authorized !== true) {
-				ws.send(`${CACHE_ERROR}:${CACHE_WRITER_OPEN}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`);
-
-				return;
-			}
-
-			approvals.add(keyName);
-			this.writeApprovals.set(ws, approvals);
+		if (approvals.has(keyName)) {
+			return true;
 		}
 
-		ws.send(`${CACHE_WRITER_OK}:${keyName}`);
+		let authorized: unknown = false;
+
+		try {
+			authorized = await this._authorizeCache(ws, role, keyName);
+		} catch (error) {
+			PicoLogger.error(`Failed to authorize the cache ${role} of '${keyName}': ${error instanceof Error ? error.message : 'Unknown error'}`, 'cache');
+		}
+
+		if (authorized !== true) {
+			return false;
+		}
+
+		approvals.add(keyName);
+		this.approvals[role].set(ws, approvals);
+
+		return true;
 	}
 
 	private hasWriter(
 		ws: TConnectedClientSocket,
 		keyName: TCacheKeyName,
 	): boolean {
-		return this.writeApprovals.get(ws)?.has(keyName) ?? false;
+		return this.approvals.writer.get(ws)?.has(keyName) ?? false;
 	}
 
 }

@@ -1,8 +1,8 @@
 /**
- * Live Cache roles (ADR-0007, FLUX-63) on two Mesh Processes: any Agent opens
- * a Cache Subscriber, and only an Agent the Authority approves opens a Cache
- * Writer. A probe writes its own key; a viewer on another Process reads it
- * and is refused as a writer.
+ * Live Cache roles (ADR-0007, FLUX-63, FLUX-66) on two Mesh Processes: only an
+ * Agent the Authority approves opens a Cache Subscriber or a Cache Writer. A
+ * probe writes its own key; a viewer on another Process reads it, is refused
+ * on a key it may not read, and is refused as a writer.
  */
 import {
 	FluxAuthority,
@@ -77,8 +77,11 @@ describe('Live Cache roles across Processes', () => {
 			networkAccessToken: NETWORK_ACCESS_TOKEN,
 			authorizeAgentConnection: (identification: string): Promise<string> => Promise.resolve(identification),
 			authorizeChannelAccess: (): Promise<boolean> => Promise.resolve(true),
+			// A viewer reads only probe-17; a probe reads its own key.
+			authorizeCacheSubscriber: (keyName: string, identification: string): Promise<boolean> =>
+				Promise.resolve((keyName === identification) || ((identification === 'viewer') && (keyName === 'probe-17'))),
 			// A probe writes only its own key; nobody else writes.
-			authorizeCacheWrite: (keyName: string, identification: string): Promise<boolean> =>
+			authorizeCacheWriter: (keyName: string, identification: string): Promise<boolean> =>
 				Promise.resolve(identification.startsWith('probe-') && (keyName === identification)),
 		});
 	}, 30_000);
@@ -120,6 +123,15 @@ describe('Live Cache roles across Processes', () => {
 
 		writer.delete();
 		await waitFor(() => (seen.length > 2) && (seen.at(-1) === undefined), 5_000, 'the viewer reads the delete');
+	});
+
+	it('refuses a viewer on a key the Authority does not let it read', async () => {
+		const viewer: FluxAgentNetworkConnection = await connect('viewer', 1);
+
+		expect(await rejectionOf(viewer.cacheSubscriber(probeReading('18')))).toBe('not-authorized');
+		// The refusal is per key: the allowed key still opens on the same connection.
+		const reader: FluxCacheSubscriber<TReading> = await viewer.cacheSubscriber(probeReading('17'));
+		reader.leave();
 	});
 
 	it('refuses a viewer, and a probe on another probe\'s key, when the writer opens', async () => {

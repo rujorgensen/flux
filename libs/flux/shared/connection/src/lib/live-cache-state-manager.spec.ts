@@ -259,4 +259,15 @@ describe('LiveCacheStateManager', () => {
 		send('c-cur:sensor:{"celsius":99}');
 		expect(seen).toEqual([21.4, 99]);
 	});
+
+	it('reports a refused rejoin on the subscriber', async () => {
+		const { handle, manager, send } = await joined(sensorContract, '{"celsius":21.4}');
+		const errors: string[] = [];
+		handle.onError((error) => errors.push(error.message));
+
+		manager.rejoin();
+		send('c-err:c-join:sensor:not-authorized');
+
+		expect(errors).toEqual(['not-authorized']);
+	});
 });
