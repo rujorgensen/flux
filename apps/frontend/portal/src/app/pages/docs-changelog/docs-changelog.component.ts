@@ -29,6 +29,20 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.62',
+			date: '2026-12-16',
+			tag: 'minor',
+			highlights: [
+				'Live Cache: typed, network-scoped keys whose value Flux stores and pushes live to every subscriber (ADR-0007, FLUX-57 to FLUX-61).',
+			],
+			added: [
+				'defineLiveCache(key, schema, { codec }) builds one contract from the key and the TypeBox schema, so both ends derive their types from it. The codec is json (default) or superjson for Date, BigInt and undefined fields: Date in, Date out. A schema the codec cannot carry refuses to build.',
+				'connection.cache(contract) opens the handle: the value stream answers with the stored value at once, then every change; undefined means the key is absent or deleted. set(value) checks the schema and throws at once on a bad shape; delete() answers undefined. Schema and decode failures fire onError with the raw payload and the stream stays alive.',
+				'The Mesh stores every value in a dedicated Dragonfly (FLUX_CACHE_REDIS_URL) and delivers the current value on join. Writes need the new authorizeCacheWrite callback on the Authority; without it every write is refused.',
+				'Quotas: one value is at most 32 MB; a network gets storage by subscription (FREE 1 GB, MEDIUM 10 GB, HIGH 100 GB) and written bytes count toward the transfer allowance shared with Broadcast egress. A write above either answers quota-exceeded. GET /api/networks/:id/cache-usage returns the usage.',
+			],
+		},
+		{
 			version: '0.0.61',
 			date: '2026-12-16',
 			tag: 'minor',

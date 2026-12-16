@@ -48,6 +48,26 @@ await connection.deleteBroadcast('farm-cam');   // every Member gets the 'delete
 - Without `authorizeBroadcastAccess`, every Agent is refused.
 - With a Media Relay, the SDK asks again every 2 minutes for each Member, to renew its Relay ticket. Keep the callback fast. If you stop granting a role, that Agent loses the Relay within 5 minutes (at once if its SDK is unchanged: the handle emits `removed`). A Broadcaster that lost the seat to a newer grant cannot take it back on the same socket: its handle emits `removed` with `Seat taken`.
 
+## Live Cache writes
+
+The Live Cache (ADR-0007) is open for reading to every Agent of the Network; writing a key needs
+the Authority's approval. The callback is asked once per Agent per key and the answer stands for
+the socket's life; to revoke, remove the Agent.
+
+```ts
+const connection = await authority.registerAuthority({
+    // ...the callbacks above, plus:
+    authorizeCacheWrite: async (keyName, identification) => {
+        // Return true to let this Agent write this cache key.
+        return identification === 'farm-controller';
+    },
+});
+```
+
+- Without `authorizeCacheWrite`, every write is refused (`not-authorized`).
+- A write above the network's storage quota or transfer allowance answers `quota-exceeded`; the
+  quotas come from the network's subscription.
+
 ## Agent sessions
 
 The Authority sees the Agents of its Network connect and go, and can remove them.
