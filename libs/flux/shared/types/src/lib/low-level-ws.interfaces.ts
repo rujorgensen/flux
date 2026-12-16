@@ -1,5 +1,6 @@
 import type { TBroadcastName } from './broadcast.type';
 import type { TCacheKeyName } from './cache.type';
+import type { TCollectionName } from './collection.type';
 import type { TChannelName } from './channel.type';
 import type { TAgentOwnUId } from './client.type';
 
@@ -70,6 +71,15 @@ export const CACHE_UPDATE = 'c-upd';
 export const CACHE_GONE = 'c-gone';
 export const CACHE_ERROR = 'c-err';
 
+// * Synchronized collections (ADR-0008). The message shapes are in collection.type.ts.
+export const COLLECTION_OPEN = 'sc-open';
+export const COLLECTION_CLOSE = 'sc-close';
+export const COLLECTION_READ = 'sc-read';
+export const COLLECTION_HASH = 'sc-hash';
+export const COLLECTION_OP = 'sc-op';
+export const COLLECTION_SNAPSHOT = 'sc-snap';
+export const COLLECTION_ERROR = 'sc-err';
+
 // * Heartbeat — client-driven keepalive so a half-open socket (close code 1006,
 // no close frame) is detected; the mesh echoes every ping with a pong.
 export const HEARTBEAT_PING = 'hb-ping';
@@ -89,6 +99,8 @@ export type TFluxWebSocketClientMessage =
 	| `${typeof BROADCAST_LIST}:*`
 	| `${typeof CACHE_JOIN | typeof CACHE_LEAVE | typeof CACHE_WRITER_OPEN | typeof CACHE_DELETE}:${TCacheKeyName}`
 	| `${typeof CACHE_SET}:${TCacheKeyName}:${string}`
+	| `${typeof COLLECTION_OPEN | typeof COLLECTION_CLOSE | typeof COLLECTION_READ | typeof COLLECTION_HASH}:${TCollectionName}`
+	| `${typeof COLLECTION_OP}:${TCollectionName}:${string}`
 	| `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
 	| `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`
 	| `${typeof SUBSCRIBE_NETWORK_CHANNEL_NAME}:${TChannelName}`

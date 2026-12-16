@@ -17,3 +17,6 @@ export {
 export {
 	type TGlobalChannel,
 } from './routing/global-channel/global-channel-pubsub.class';
+export {
+	CollectionStore,
+} from './business-logic/collection/collection-store.class';

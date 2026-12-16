@@ -7,6 +7,9 @@ export {
 	createWSConnection,
 	FluxWebSocketConnection,
 } from './lib/flux-ws-connection';
+export type {
+	TCollectionAuthCallback,
+} from '@flux/shared/types';
 export {
 	defineLiveCache,
 	type ILiveCacheContract,

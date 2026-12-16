@@ -145,6 +145,25 @@ export class CacheUsageRedisService {
 		return Number((await this._client.hget(usageKey(networkId, currentMonth()), 'egressBytes')) ?? 0);
 	}
 
+	/**
+	 * Whether `bytes` more fit in this month's transfer allowance, which Broadcast
+	 * egress and written bytes share (ADR-0007). True when the network has no limit.
+	 */
+	public async transferAllows(
+		networkId: string,
+		bytes: number,
+	): Promise<boolean> {
+		const limit: number | undefined = await this.readTransferBytesPerMonth(networkId);
+
+		if (limit === undefined) {
+			return true;
+		}
+
+		const used: number = (await this.readBroadcastEgressBytes(networkId)) + (await this.readWrittenBytes(networkId));
+
+		return (used + bytes) <= limit;
+	}
+
 	/** The network's transfer allowance for this month, shared with Broadcast egress. */
 	public async readTransferBytesPerMonth(
 		networkId: string,
