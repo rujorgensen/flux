@@ -99,6 +99,7 @@ import { ChannelDelivery } from './routing/channel-delivery/channel-delivery.cla
 import { BroadcastRepository } from './business-logic/broadcasts/broadcast.repository';
 import { BroadcastService } from './business-logic/broadcasts/broadcast.service';
 import { CacheStore } from './business-logic/cache/cache-store.class';
+import { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 import { CacheService } from './business-logic/cache/cache.service';
 
 PicoLogger.configure({
@@ -885,6 +886,7 @@ export class FluxMeshServer {
 					keyName,
 					ws.data.claim,
 				),
+			new CacheUsageRedisService(this.redisConnection.client),
 		);
 		this.networkAgentService = new NetworkAgentService(
 			networkAgentRedisCache,

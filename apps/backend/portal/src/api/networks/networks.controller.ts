@@ -55,9 +55,13 @@ export const networksController = apiRoutes
 					user.id,
 				);
 
-			// A new network gets its Broadcast limits at once, not at the next hourly sync.
+			// A new network gets its Broadcast and Live Cache limits at once,
+			// not at the next hourly sync.
 			await serviceProviders
 				.broadcastLimitsService
+				.syncAll();
+			await serviceProviders
+				.cacheLimitsService
 				.syncAll();
 
 			return createdNetwork;
@@ -115,6 +119,32 @@ export const networksController = apiRoutes
 				.readConnectionStatus(
 					params.networkId as TNetworkId_S,
 				);
+		},
+
+		// Validate body
+		{
+			auth: true,
+		},
+	)
+
+	/**
+	 * Reads the Live Cache usage of the network: stored bytes, the storage
+	 * quota, and the bytes written this month (ADR-0007, FLUX-60).
+	 *
+	 * '/api/networks/:networkId/cache-usage'
+	 */
+	.get(
+		':networkId/cache-usage',
+		async ({
+			params,
+			serviceProviders,
+			user,
+		}) => {
+			console.log('Reading network cache usage for user:', user.id);
+
+			return await serviceProviders
+				.cacheUsageService
+				.readUsage(params.networkId as TNetworkId_S);
 		},
 
 		// Validate body
