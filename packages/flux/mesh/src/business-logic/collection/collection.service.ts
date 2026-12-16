@@ -23,6 +23,8 @@ import {
 	COLLECTION_CLOSE,
 	COLLECTION_ERROR,
 	COLLECTION_ERROR_NOT_OPEN,
+	COLLECTION_ERROR_SNAPSHOT_TOO_LARGE,
+	ELEMENT_DELETE,
 	COLLECTION_HASH,
 	COLLECTION_OP,
 	COLLECTION_OPEN,
@@ -206,22 +208,31 @@ export class CollectionService {
 			return;
 		}
 
-		// Subscribe first, so no op falls between the snapshot and the stream.
+		// Member first, so a close during the awaits below releases the topic. Subscribe
+		// before the snapshot read, so no op falls between the snapshot and the stream.
+		const names: Set<TCollectionName> = this.members.get(ws) ?? new Set();
+		names.add(name);
+		this.members.set(ws, names);
+
 		const topic: TGlobalChannel = collectionTopic(ws.data.networkId, name);
 		ws.subscribe(topic);
 
 		const count: number = (this.topicMembers.get(topic) ?? 0) + 1;
 		this.topicMembers.set(topic, count);
 
-		if (count === 1) {
-			await this._globalChannelPubsub.listen(topic);
+		try {
+			if (count === 1) {
+				await this._globalChannelPubsub.listen(topic);
+			}
+
+			if (!this.closed.has(ws)) {
+				await this.sendSnapshot(ws, name);
+			}
+		} catch (error) {
+			this.close(ws, name);
+
+			throw error;
 		}
-
-		const names: Set<TCollectionName> = this.members.get(ws) ?? new Set();
-		names.add(name);
-		this.members.set(ws, names);
-
-		await this.sendSnapshot(ws, name);
 	}
 
 	private close(
@@ -252,7 +263,14 @@ export class CollectionService {
 		const snapshot: ISnapshot = await this._store.read(ws.data.networkId, name);
 		const elements: string = JSON.stringify(snapshot.elements);
 
-		ws.send(`${COLLECTION_SNAPSHOT}:${name}:${snapshot.seq}:${hashElements(snapshot.elements)}:${elements}`);
+		// Bun drops a message above the socket's backpressure limit (send answers 0). The
+		// member must know: it cannot read this collection until the snapshot fits.
+		if (ws.send(`${COLLECTION_SNAPSHOT}:${name}:${snapshot.seq}:${hashElements(snapshot.elements)}:${elements}`) === 0) {
+			this.refuse(ws, COLLECTION_READ, name, COLLECTION_ERROR_SNAPSHOT_TOO_LARGE);
+
+			return;
+		}
+
 		await this._usage.increaseWrittenBytes(ws.data.networkId, Buffer.byteLength(elements, 'utf8'));
 	}
 
@@ -280,15 +298,11 @@ export class CollectionService {
 
 		const networkId: TNetworkId_S = ws.data.networkId;
 
-		// A simple storage check: it counts the new payload in full, ignores the bytes an
-		// update frees, and can race another Process by one op. Move it into the apply
+		// A delete is never refused, so a network over its limits can get back under them.
+		// The storage check is simple: it counts the new payload in full, ignores the bytes
+		// an update frees, and ops that race can pass the quota. Move it into the apply
 		// script when a network runs at its quota.
-		const { cacheStorageBytes } = await this._usage.readLimits(networkId);
-
-		if (
-			!(await this._usage.transferAllows(networkId, payloadBytes))
-			|| ((cacheStorageBytes !== undefined) && (((await this._usage.readStorageBytes(networkId)) + payloadBytes) > cacheStorageBytes))
-		) {
+		if ((op.code !== ELEMENT_DELETE) && !(await this.withinLimits(networkId, payloadBytes))) {
 			this.refuse(ws, COLLECTION_OP, name, CACHE_ERROR_QUOTA_EXCEEDED);
 
 			return;
@@ -301,13 +315,25 @@ export class CollectionService {
 			return;
 		}
 
-		await this._usage.applyWrite(networkId, storageKeyOf(name), bytes, undefined);
-		await this._usage.increaseWrittenBytes(networkId, payloadBytes);
-
+		// Publish first: the shorter the time from the sequence number to the fan-out,
+		// the less often members see ops out of order.
 		await this._globalChannelPubsub.publish(
 			collectionTopic(networkId, name),
 			appliedOpMessage(name, { ...op, seq }),
 		);
+
+		await this._usage.applyWrite(networkId, storageKeyOf(name), bytes, undefined);
+		await this._usage.increaseWrittenBytes(networkId, payloadBytes);
+	}
+
+	private async withinLimits(
+		networkId: TNetworkId_S,
+		payloadBytes: number,
+	): Promise<boolean> {
+		const { cacheStorageBytes } = await this._usage.readLimits(networkId);
+
+		return (await this._usage.transferAllows(networkId, payloadBytes))
+			&& ((cacheStorageBytes === undefined) || (((await this._usage.readStorageBytes(networkId)) + payloadBytes) <= cacheStorageBytes));
 	}
 
 	private refuse(

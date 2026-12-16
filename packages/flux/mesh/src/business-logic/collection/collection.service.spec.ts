@@ -24,6 +24,8 @@ interface IHarness {
 	authorizeCalls: number;
 	published: [string, string][];
 	listening: Set<string>;
+	// Resolves the Redis listen; replace it to hold a listen open.
+	listen: () => Promise<void>;
 	storageLimitBytes: number | undefined;
 	transferAllowed: boolean;
 	storedBytes: Map<string, number>;
@@ -39,6 +41,7 @@ function setup(
 		authorizeCalls: 0,
 		published: [],
 		listening: new Set(),
+		listen: () => Promise.resolve(),
 		storageLimitBytes: undefined,
 		transferAllowed: true,
 		storedBytes: new Map(),
@@ -73,7 +76,7 @@ function setup(
 		listen: (channel: string) => {
 			harness.listening.add(channel);
 
-			return Promise.resolve();
+			return harness.listen();
 		},
 		unlisten: (channel: string) => {
 			harness.listening.delete(channel);
@@ -221,6 +224,55 @@ describe('CollectionService', () => {
 			`sc-err:sc-op:${LIST}:quota-exceeded`,
 		]);
 		expect(harness.published).toEqual([]);
+	});
+
+	it('applies a delete above the limits, so a network can get back under them', async () => {
+		const harness = setup();
+		const ws = socket([]);
+		await harness.service.handle(ws, 'sc-open', LIST);
+		await harness.service.handle(ws, 'sc-op', `${LIST}:i:a:V:1`);
+		harness.transferAllowed = false;
+		harness.storageLimitBytes = 0;
+
+		await harness.service.handle(ws, 'sc-op', `${LIST}:d:a::`);
+
+		expect(harness.elements.size).toBe(0);
+		expect(harness.published.at(-1)).toEqual([topic, `sc-op:${LIST}:2:d:a::`]);
+	});
+
+	it('releases the topic when the socket closes while the open waits for the Redis listen', async () => {
+		const harness = setup();
+		let listened: () => void = (): void => undefined;
+		harness.listen = () =>
+			new Promise((resolve: () => void): void => {
+				listened = resolve;
+			});
+		const sent: string[] = [];
+		const ws = socket(sent);
+
+		const opening: Promise<void> = harness.service.handle(ws, 'sc-open', LIST);
+		await Bun.sleep(0);
+		harness.service.leaveAll(ws);
+		listened();
+		await opening;
+
+		expect([...harness.listening]).toEqual([]);
+		expect(sent.filter((m: string) => m.startsWith('sc-snap'))).toEqual([]);
+	});
+
+	it('tells the member when the snapshot is too large to send', async () => {
+		const harness = setup();
+		const ws = socket([]);
+		const sent: string[] = [];
+		(ws as unknown as { send: (m: string) => number; }).send = (message: string): number => {
+			sent.push(message);
+
+			return message.startsWith('sc-snap') ? 0 : message.length;
+		};
+
+		await harness.service.handle(ws, 'sc-open', LIST);
+
+		expect(sent.at(-1)).toBe(`sc-err:sc-read:${LIST}:snapshot-too-large`);
 	});
 
 	it('answers a hash request with the sequence number and the snapshot hash', async () => {

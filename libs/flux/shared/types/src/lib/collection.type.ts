@@ -48,9 +48,10 @@ export interface IAppliedElementOp {
 }
 
 /** Why a collection request failed. The same reasons as the Live Cache. */
-export type TCollectionErrorReason = TCacheErrorReason | 'not-open';
+export type TCollectionErrorReason = TCacheErrorReason | 'not-open' | 'snapshot-too-large';
 
 export const COLLECTION_ERROR_NOT_OPEN: TCollectionErrorReason = 'not-open';
+export const COLLECTION_ERROR_SNAPSHOT_TOO_LARGE: TCollectionErrorReason = 'snapshot-too-large';
 
 /**
  * Callback to authorize a collection (ADR-0008): the Authority answers once per

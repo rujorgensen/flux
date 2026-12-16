@@ -54,6 +54,7 @@ export {
 	ELEMENT_UPDATE,
 	ELEMENT_DELETE,
 	COLLECTION_ERROR_NOT_OPEN,
+	COLLECTION_ERROR_SNAPSHOT_TOO_LARGE,
 	InvalidCollectionNameError,
 	validateCollectionNameOrThrow,
 	isElementId,
