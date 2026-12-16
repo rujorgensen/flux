@@ -8,6 +8,17 @@ export {
 	FluxWebSocketConnection,
 } from './lib/flux-ws-connection';
 export {
+	defineLiveCache,
+	type ILiveCacheContract,
+	type ILiveCacheOptions,
+	type TLiveCacheCodec,
+} from './lib/live-cache-contract';
+export {
+	FluxLiveCache,
+	type TLiveCacheValueListener,
+	type TLiveCacheErrorListener,
+} from './lib/flux-live-cache.class';
+export {
 	type IMediaFrame,
 	type TMediaPath,
 	FluxBroadcast,
