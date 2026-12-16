@@ -1,0 +1,65 @@
+/**
+ * The Live Cache (ADR-0007): a typed, network-scoped key whose value the Mesh
+ * stores in the cache Dragonfly and pushes to every Cache Subscriber.
+ *
+ * Wire format, colon-joined like the Channel and Broadcast messages:
+ *   Agent → Mesh:  c-join:{key}              subscribe: current value, then updates
+ *                  c-leave:{key}             unsubscribe
+ *                  c-set:{key}:{json}        write a value (32 MB at most)
+ *                  c-del:{key}               delete the key
+ *   Mesh → Agent:  c-cur:{key}:{json|}       the current value on join; no payload = absent
+ *                  c-upd:{key}:{json}         a Cache Writer set the key
+ *                  c-gone:{key}              the key was deleted
+ *                  c-err:{op}:{key}:{reason}  a request failed
+ *
+ * The payload is opaque to the Mesh. The sender and the receiver validate it
+ * against their own TypeBox schema; a mismatch fails loud, never silent.
+ */
+
+export type TCacheKeyName = string & { __brand: 'cache-key-name'; };
+
+export class InvalidCacheKeyNameError extends Error {}
+
+/**
+ * Validates a Cache Key name and throws an error if it is invalid.
+ *
+ * The same rules as a Channel name: letters, numbers and dashes, no colons or
+ * slashes, at most 100 characters.
+ */
+export const validateCacheKeyNameOrThrow = (
+	keyName: string,
+): keyName is TCacheKeyName => {
+	if (keyName.includes(':')) {
+		throw new InvalidCacheKeyNameError('Cache key name cannot contain :');
+	}
+
+	if (keyName.includes('/')) {
+		throw new InvalidCacheKeyNameError('Cache key name cannot contain /');
+	}
+
+	if (!/^[A-Za-z0-9-]+$/.test(keyName)) {
+		throw new InvalidCacheKeyNameError('Cache key name can only contain letters, numbers and dashes (\'-\')');
+	}
+
+	if (keyName.length > 100) {
+		throw new InvalidCacheKeyNameError('Cache key name cannot be longer than 100 characters');
+	}
+
+	return true;
+};
+
+/** One value may not be larger than 32 MB (ADR-0007). */
+export const MAX_CACHE_VALUE_BYTES = 32 * 1024 * 1024;
+
+/** The requests a Client sends to the Mesh. */
+export type TCacheOperation = 'c-join' | 'c-leave' | 'c-set' | 'c-del';
+
+/** Why a cache request failed. */
+export type TCacheErrorReason =
+	'value-too-large'
+	| 'not-authorized'
+	| 'quota-exceeded';
+
+export const CACHE_ERROR_VALUE_TOO_LARGE: TCacheErrorReason = 'value-too-large';
+export const CACHE_ERROR_NOT_AUTHORIZED: TCacheErrorReason = 'not-authorized';
+export const CACHE_ERROR_QUOTA_EXCEEDED: TCacheErrorReason = 'quota-exceeded';

@@ -29,6 +29,18 @@ export {
 } from './lib/broadcast.type';
 
 export {
+	type TCacheKeyName,
+	type TCacheOperation,
+	type TCacheErrorReason,
+	InvalidCacheKeyNameError,
+	validateCacheKeyNameOrThrow,
+	MAX_CACHE_VALUE_BYTES,
+	CACHE_ERROR_VALUE_TOO_LARGE,
+	CACHE_ERROR_NOT_AUTHORIZED,
+	CACHE_ERROR_QUOTA_EXCEEDED,
+} from './lib/cache.type';
+
+export {
 	type TAuthorizeCallback,
 	checkAuthTicketShape,
 	checkNAATTicketShape,
