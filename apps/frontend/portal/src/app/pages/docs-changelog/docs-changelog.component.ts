@@ -29,6 +29,21 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.61',
+			date: '2026-12-16',
+			tag: 'minor',
+			highlights: [
+				'Bun Agents get WebRTC with no setup: the Agent SDK supplies RTCPeerConnection itself (FLUX-54).',
+			],
+			added: [
+				'A bun export condition in @persistica/flux-agent installs the werift polyfill, with werift as a dependency, so the WebRTC and LAN-direct Broadcast paths work without a manual installPolyfill call. A Node app never loads werift.',
+				'An app that installed its own polyfill, or a runtime with a native RTCPeerConnection, keeps it.',
+			],
+			changed: [
+				'The docs and the Portal camera tutorial no longer ask for the manual installPolyfill step.',
+			],
+		},
+		{
 			version: '0.0.60',
 			date: '2026-12-16',
 			tag: 'patch',

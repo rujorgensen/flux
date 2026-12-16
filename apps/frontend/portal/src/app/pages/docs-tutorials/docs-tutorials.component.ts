@@ -127,12 +127,11 @@ const connection = await authority.registerAuthority({
 // Creating a Broadcast that exists is not an error
 await connection.createBroadcast('barn-cam');`;
 
-	protected readonly cameraBridgeSnippet = `import { installPolyfill } from 'werift/polyfill';
-import { FluxAgent } from '@persistica/flux-agent';
+	protected readonly cameraBridgeSnippet = `import { FluxAgent } from '@persistica/flux-agent';
 import { startRtspBridge } from '@persistica/flux-rtsp';
 
-// WebRTC for Bun: viewers on this network get the video directly
-installPolyfill({ mediaRegister: [] });
+// Bun gets WebRTC with no setup: the SDK supplies RTCPeerConnection
+// itself, so viewers on this network get the video directly.
 
 const agent = new FluxAgent(process.env.NETWORK_ID!);
 const connection = await agent.connect('barn-camera');

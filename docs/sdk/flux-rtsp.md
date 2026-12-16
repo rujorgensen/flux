@@ -41,5 +41,6 @@ const bridge = startRtspBridge({
   starts ffmpeg again after 1 s, with backoff up to 30 s. Each Track starts again with a keyframe.
 - **Latency.** ffmpeg writes MPEG-TS, and a Frame is complete only when the next one starts: each Frame
   waits one frame interval (40 ms at 25 fps).
-- **LAN viewers.** Call `installPolyfill({ mediaRegister: [] })` from `werift/polyfill` before you connect. Then
-  viewers on the camera's LAN get the Frames from the bridge directly, and not through the Relay (LAN-direct).
+- **LAN viewers.** The bridge runs on Bun, where `@persistica/flux-agent` supplies
+  `RTCPeerConnection` itself. Then viewers on the camera's LAN get the Frames from the bridge
+  directly, and not through the Relay (LAN-direct).
