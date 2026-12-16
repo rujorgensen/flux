@@ -43,6 +43,28 @@ export {
 } from './lib/cache.type';
 
 export {
+	type TCollectionName,
+	type TElementId,
+	type TElementOpCode,
+	type TSnapshotElement,
+	type IAppliedElementOp,
+	type TCollectionErrorReason,
+	type TCollectionAuthCallback,
+	ELEMENT_INSERT,
+	ELEMENT_UPDATE,
+	ELEMENT_DELETE,
+	COLLECTION_ERROR_NOT_OPEN,
+	COLLECTION_ERROR_SNAPSHOT_TOO_LARGE,
+	InvalidCollectionNameError,
+	validateCollectionNameOrThrow,
+	isElementId,
+	isElementPosition,
+	hashElement,
+	hashElements,
+	parseElementOp,
+} from './lib/collection.type';
+
+export {
 	type TAuthorizeCallback,
 	checkAuthTicketShape,
 	checkNAATTicketShape,

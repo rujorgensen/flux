@@ -26,6 +26,7 @@ import {
 	type TCacheKeyName,
 	type TCacheSubscriberAuthCallback,
 	type TCacheWriterAuthCallback,
+	type TCollectionAuthCallback,
 	type TFluxWebSocketClientMessage,
 	BROADCAST_CREATE,
 	BROADCAST_DELETE,
@@ -350,6 +351,7 @@ export class FluxWebSocketConnection {
 		authorizeBroadcastAccess?: TBroadcastAuthCallback<M>,
 		authorizeCacheSubscriber?: TCacheSubscriberAuthCallback<M>,
 		authorizeCacheWriter?: TCacheWriterAuthCallback<M>,
+		authorizeCollection?: TCollectionAuthCallback<M>,
 	): Promise<void> {
 		const webSocketClient: FluxWebSocketClientConnection = await this.connect();
 
@@ -377,6 +379,11 @@ export class FluxWebSocketConnection {
 			.registerMethod('authorizeCacheSubscriber', authorizeCacheSubscriber ?? ((): Promise<false> => Promise.resolve(false)));
 		webSocketClient
 			.registerMethod('authorizeCacheWriter', authorizeCacheWriter ?? ((): Promise<false> => Promise.resolve(false)));
+
+		// * 5 Register function for authorizing a synchronized collection. Without a
+		// callback, every Agent may open (ADR-0008).
+		webSocketClient
+			.registerMethod('authorizeCollection', authorizeCollection ?? ((): Promise<true> => Promise.resolve(true)));
 
 		// TODO: WAIT FOR CONNECTION TO BE ACCEPTED
 		return Promise.resolve(void 0);

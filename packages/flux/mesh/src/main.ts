@@ -39,6 +39,12 @@ import {
 	CACHE_WRITER_OPEN,
 	CACHE_SET,
 	CACHE_DELETE,
+	COLLECTION_OPEN,
+	COLLECTION_CLOSE,
+	COLLECTION_READ,
+	COLLECTION_HASH,
+	COLLECTION_OP,
+	type TCollectionName,
 	type TCacheKeyName,
 	type TCacheOperation,
 } from '@flux/shared/types';
@@ -102,6 +108,8 @@ import { BroadcastService } from './business-logic/broadcasts/broadcast.service'
 import { CacheStore } from './business-logic/cache/cache-store.class';
 import { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 import { CacheService, type TCacheRole } from './business-logic/cache/cache.service';
+import { CollectionStore } from './business-logic/collection/collection-store.class';
+import { CollectionService, type TCollectionOperation } from './business-logic/collection/collection.service';
 
 PicoLogger.configure({
 	allowScopes: '*',
@@ -166,6 +174,7 @@ export class FluxMeshServer {
 	private readonly channelManager: NetworkChannelManager;
 	private readonly broadcastService: BroadcastService;
 	private readonly cacheService: CacheService;
+	private readonly collectionService: CollectionService;
 	private readonly agentManager: AgentManager;
 	// Listens for kicks sent by the Portal; without it an authority kick reaches no process.
 	private readonly authorityManager: AuthorityManager;
@@ -238,7 +247,7 @@ export class FluxMeshServer {
 		const processMessageRouter: ProcessMessageRouter = new ProcessMessageRouter(this.machinePath);
 
 		const globalRPCClient: GlobalRPCClient<
-			'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess' | 'authorizeCacheSubscriber' | 'authorizeCacheWriter'
+			'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess' | 'authorizeCacheSubscriber' | 'authorizeCacheWriter' | 'authorizeCollection'
 		> = new GlobalRPCClient(outgoingMessageRouter, processMessageRouter);
 
 		// An arrow: the socket handlers below are methods with their own `this`.
@@ -593,6 +602,21 @@ export class FluxMeshServer {
 							return;
 						}
 
+						case COLLECTION_OPEN:
+						case COLLECTION_CLOSE:
+						case COLLECTION_READ:
+						case COLLECTION_HASH:
+						case COLLECTION_OP: {
+							// `handle` never rejects: it answers with sc-err itself.
+							void this.collectionService.handle(
+								ws,
+								packageType as TCollectionOperation,
+								message_.substring(message_.indexOf(':') + 1),
+							);
+
+							return;
+						}
+
 						case NETWORK_CHANNEL_PUBLISH: {
 							const firstColon = message_.indexOf(':');
 							const secondColon = message_.indexOf(':', firstColon + 1);
@@ -827,7 +851,10 @@ export class FluxMeshServer {
 					() => this.networkAgentService,
 					(networkId: TNetworkId_S, channelName: TChannelName) => this.channelDelivery.removeLocalMember(networkId, channelName),
 					(ws: TConnectedClientSocket) => this.broadcastService.leaveAll(ws),
-					(ws: TConnectedClientSocket) => this.cacheService.leaveAll(ws),
+					(ws: TConnectedClientSocket): void => {
+						this.cacheService.leaveAll(ws);
+						this.collectionService.leaveAll(ws);
+					},
 				),
 
 				// The socket is ready to receive more data
@@ -887,6 +914,21 @@ export class FluxMeshServer {
 					await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
 					role === 'subscriber' ? 'authorizeCacheSubscriber' : 'authorizeCacheWriter',
 					keyName,
+					ws.data.claim,
+				),
+			new CacheUsageRedisService(this.redisConnection.client),
+		);
+		this.collectionService = new CollectionService(
+			new CollectionStore(getCacheRedisConnection().client),
+			this.globalChannelPubsub,
+			async (
+				ws: TConnectedClientSocket,
+				name: TCollectionName,
+			): Promise<unknown> =>
+				globalRPCClient.call(
+					await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
+					'authorizeCollection',
+					name,
 					ws.data.claim,
 				),
 			new CacheUsageRedisService(this.redisConnection.client),

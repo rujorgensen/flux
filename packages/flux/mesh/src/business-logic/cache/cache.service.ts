@@ -42,6 +42,7 @@ import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-c
 import type { RedisConnection } from '../../routing/redis/redis-connection.class';
 import type { CacheStore } from './cache-store.class';
 import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
+import { SocketKeyQueue } from '../socket-key-queue.class';
 
 /** The two roles the Authority approves on a Cache Key. */
 export type TCacheRole = 'subscriber' | 'writer';
@@ -60,8 +61,7 @@ const cacheTopic = (
 
 export class CacheService {
 
-	// The last queued operation of each socket, per key.
-	private readonly queues: WeakMap<TConnectedClientSocket, Map<string, Promise<void>>> = new WeakMap();
+	private readonly queue: SocketKeyQueue = new SocketKeyQueue();
 	// The keys each subscribed socket listens to.
 	private readonly subscriptions: WeakMap<TConnectedClientSocket, Set<TCacheKeyName>> = new WeakMap();
 	// The keys each socket holds an approval for, per role.
@@ -94,22 +94,8 @@ export class CacheService {
 		operation: TCacheOperation,
 		rest: string,
 	): Promise<void> {
-		const queues: Map<string, Promise<void>> = this.queues.get(ws) ?? new Map();
-		this.queues.set(ws, queues);
-
 		// `answer` never rejects, so the queue never breaks.
-		const key: string = rest.split(':', 1)[0] ?? '';
-		const queued: Promise<void> = (queues.get(key) ?? Promise.resolve())
-			.then(() => this.answer(ws, operation, rest));
-
-		queues.set(key, queued);
-		void queued.then(() => {
-			if (queues.get(key) === queued) {
-				queues.delete(key);
-			}
-		});
-
-		return queued;
+		return this.queue.run(ws, rest.split(':', 1)[0] ?? '', () => this.answer(ws, operation, rest));
 	}
 
 	/**
@@ -288,16 +274,10 @@ export class CacheService {
 		// The written bytes count toward the network's transfer allowance,
 		// shared with Broadcast egress (ADR-0007). Checked first, so a refused
 		// write changes nothing.
-		const transferLimit: number | undefined = await this._usage.readTransferBytesPerMonth(ws.data.networkId);
+		if (!(await this._usage.transferAllows(ws.data.networkId, payloadBytes))) {
+			ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_QUOTA_EXCEEDED}`);
 
-		if (transferLimit !== undefined) {
-			const used: number = (await this._usage.readBroadcastEgressBytes(ws.data.networkId)) + (await this._usage.readWrittenBytes(ws.data.networkId));
-
-			if ((used + payloadBytes) > transferLimit) {
-				ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_QUOTA_EXCEEDED}`);
-
-				return;
-			}
+			return;
 		}
 
 		// The storage quota: applied atomically, and a refusal changes nothing.

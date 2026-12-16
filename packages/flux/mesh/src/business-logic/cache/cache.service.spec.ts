@@ -130,6 +130,7 @@ function setup(): IHarness {
 		readWrittenBytes: (): Promise<number> => Promise.resolve(harness.writtenBytes),
 		readBroadcastEgressBytes: (): Promise<number> => Promise.resolve(harness.egressBytes),
 		readTransferBytesPerMonth: (): Promise<number | undefined> => Promise.resolve(harness.transferBytesPerMonth),
+		transferAllows: (_networkId: string, bytes: number): Promise<boolean> => Promise.resolve((harness.transferBytesPerMonth === undefined) || ((harness.egressBytes + harness.writtenBytes + bytes) <= harness.transferBytesPerMonth)),
 	} as unknown as CacheUsageRedisService;
 
 	harness.service = new CacheService(

@@ -9,6 +9,7 @@ export {
 export type {
 	TCacheSubscriberAuthCallback,
 	TCacheWriterAuthCallback,
+	TCollectionAuthCallback,
 } from '@flux/shared/types';
 export {
 	defineLiveCache,
