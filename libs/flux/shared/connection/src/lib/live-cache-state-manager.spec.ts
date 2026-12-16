@@ -270,4 +270,17 @@ describe('LiveCacheStateManager', () => {
 
 		expect(errors).toEqual(['not-authorized']);
 	});
+
+	it('joins again after a refused rejoin, instead of handing back the dead handle', async () => {
+		const { manager, sent, send } = await joined(sensorContract, '{"celsius":21.4}');
+
+		manager.rejoin();
+		send('c-err:c-join:sensor:not-authorized');
+
+		sent.length = 0;
+		const retry: Promise<FluxCacheSubscriber<unknown>> = manager.subscribe(sensorContract);
+		expect(sent).toEqual(['c-join:sensor']);
+		send('c-cur:sensor:{"celsius":5}');
+		await retry;
+	});
 });

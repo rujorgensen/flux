@@ -279,6 +279,47 @@ describe('CacheService', () => {
 		expect([...harness.listening]).toEqual([]);
 	});
 
+	it('keeps both approvals and subscriptions when two keys open on one socket at once', async () => {
+		const { service, store, listening } = setup();
+		const other: TCacheKeyName = 'other' as TCacheKeyName;
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await Promise.all([
+			service.handle(ws, CACHE_WRITER_OPEN, KEY),
+			service.handle(ws, CACHE_WRITER_OPEN, other),
+			service.handle(ws, CACHE_JOIN, KEY),
+			service.handle(ws, CACHE_JOIN, other),
+		]);
+		await service.handle(ws, CACHE_SET, `${KEY}:{"v":1}`);
+		await service.handle(ws, CACHE_SET, `${other}:{"v":2}`);
+
+		expect(store.get(`${NETWORK}/${KEY}`)).toBe('{"v":1}');
+		expect(store.get(`${NETWORK}/${other}`)).toBe('{"v":2}');
+
+		// Both subscriptions are known, so a close releases both topics.
+		service.leaveAll(ws);
+		expect([...listening]).toEqual([]);
+	});
+
+	it('does not subscribe a socket that closed while its join waited for the Authority', async () => {
+		const harness = setup();
+		let approve: (value: boolean) => void = (): void => undefined;
+		harness.authorize = (): unknown =>
+			new Promise((resolve: (value: boolean) => void): void => {
+				approve = resolve;
+			});
+		const ws = socket('a');
+
+		const joining: Promise<void> = harness.service.handle(ws, CACHE_JOIN, KEY);
+		await Bun.sleep(0);
+		harness.service.leaveAll(ws);
+		approve(true);
+		await joining;
+
+		expect([...harness.listening]).toEqual([]);
+	});
+
 	it('keeps a subscriber approval apart from a writer approval', async () => {
 		const harness = setup();
 		harness.authorize = (role: TCacheRole): unknown => role === 'subscriber';

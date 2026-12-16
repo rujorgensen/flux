@@ -212,8 +212,11 @@ export class LiveCacheStateManager {
 
 		switch (operation) {
 			case CACHE_JOIN: {
+				// A refused rejoin after a reconnect: the handle gets no more values, so it is
+				// dropped, and a later cacheSubscriber() sends a new join.
 				if (!settle(this.pendingJoins, cacheKey, (request) => request.reject(new Error(reason)))) {
 					this.joined.get(cacheKey)?.deliverError(new Error(reason));
+					this.joined.delete(cacheKey);
 				}
 
 				return;

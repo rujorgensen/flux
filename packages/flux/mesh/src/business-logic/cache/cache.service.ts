@@ -69,6 +69,8 @@ export class CacheService {
 		subscriber: new WeakMap(),
 		writer: new WeakMap(),
 	};
+	// Closed sockets, so a join that was waiting for the Authority does not subscribe one.
+	private readonly closed: WeakSet<TConnectedClientSocket> = new WeakSet();
 	// Local subscribers per topic: the Redis subscription ends with the last.
 	private readonly topicMembers: Map<TGlobalChannel, number> = new Map();
 
@@ -116,6 +118,7 @@ export class CacheService {
 	public leaveAll(
 		ws: TConnectedClientSocket,
 	): void {
+		this.closed.add(ws);
 		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
 
 		for (const keyName of keys) {
@@ -179,10 +182,8 @@ export class CacheService {
 		ws: TConnectedClientSocket,
 		keyName: TCacheKeyName,
 	): Promise<void> {
-		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
-
 		// A repeat join is idempotent: it answers with the current value again.
-		if (keys.has(keyName)) {
+		if (this.subscriptions.get(ws)?.has(keyName)) {
 			const currentAgain: string | null = await this._cacheStore.read(ws.data.networkId, keyName);
 			ws.send(
 				currentAgain === null
@@ -209,6 +210,11 @@ export class CacheService {
 				: `${CACHE_CURRENT}:${keyName}:${current}`,
 		);
 
+		// The socket closed while this join waited: leaveAll() has already run.
+		if (this.closed.has(ws)) {
+			return;
+		}
+
 		const topic: TGlobalChannel = cacheTopic(ws.data.networkId, keyName);
 		ws.subscribe(topic);
 
@@ -219,6 +225,8 @@ export class CacheService {
 			void this._globalChannelPubsub.listen(topic);
 		}
 
+		// Read after the awaits: a join of another key on this socket may have added its Set meanwhile.
+		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
 		keys.add(keyName);
 		this.subscriptions.set(ws, keys);
 	}
@@ -379,9 +387,7 @@ export class CacheService {
 		role: TCacheRole,
 		keyName: TCacheKeyName,
 	): Promise<boolean> {
-		const approvals: Set<TCacheKeyName> = this.approvals[role].get(ws) ?? new Set();
-
-		if (approvals.has(keyName)) {
+		if (this.approvals[role].get(ws)?.has(keyName)) {
 			return true;
 		}
 
@@ -397,6 +403,8 @@ export class CacheService {
 			return false;
 		}
 
+		// Read after the await: an approval of another key on this socket may have added its Set meanwhile.
+		const approvals: Set<TCacheKeyName> = this.approvals[role].get(ws) ?? new Set();
 		approvals.add(keyName);
 		this.approvals[role].set(ws, approvals);
 
