@@ -15,19 +15,19 @@ import { api } from './api/api';
 export class InstanceService {
 
 	/**
-	 * Whether the portal is running in self-hosted mode.
+	 * Whether the portal runs in self-hosted mode.
 	 *
-	 * Detected via the master-password login flag the backend exposes on
-	 * `/api/auth/config`. Self-hosted instances are not subject to the SaaS
-	 * plan limits (e.g. the network cap) and have no billing.
+	 * The deployment sets it (`FLUX_SELF_HOSTED`), not the login method: the
+	 * SaaS can use the master password too. Self-hosted instances have no
+	 * subscription, no Broadcast limits and no billing.
 	 */
 	public readonly selfHosted$: Observable<boolean> = from(
 		api.api.auth.config.get(),
 	).pipe(
-		map((response) => response.data?.isMasterPasswordLoginEnabled ?? false),
+		map((response) => response.data?.isSelfHosted ?? true),
 		catchError((error: unknown) => {
 			console.error('Failed to load instance config', error);
-			return of(false);
+			return of(true);
 		}),
 		shareReplay({ bufferSize: 1, refCount: false }),
 	);

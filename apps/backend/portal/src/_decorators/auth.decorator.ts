@@ -2,6 +2,7 @@ import Elysia from 'elysia';
 import {
 	auth,
 	isMasterPasswordLoginEnabled,
+	isSelfHosted,
 	MASTER_PASSWORD_ADMIN_EMAIL,
 } from '@backend/portal/auth';
 
@@ -9,6 +10,7 @@ import {
 export const betterAuth = new Elysia({ name: 'better-auth' })
 	.get('/api/auth/config', () => ({
 		isMasterPasswordLoginEnabled,
+		isSelfHosted,
 		masterPasswordAdminEmail: isMasterPasswordLoginEnabled
 			? MASTER_PASSWORD_ADMIN_EMAIL
 			: null,
