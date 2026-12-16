@@ -29,6 +29,19 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.63',
+			date: '2026-12-16',
+			tag: 'major',
+			highlights: [
+				'Live Cache roles: connection.cacheSubscriber() reads and connection.cacheWriter() writes. The Authority approves a writer when it opens (FLUX-63).',
+			],
+			changed: [
+				'Breaking: connection.cache() is removed. cacheSubscriber(contract) has value, onError and leave; cacheWriter(contract) has set, delete and onError, and no value stream.',
+				'cacheWriter() asks authorizeCacheWrite when it opens and rejects with not-authorized when the Authority refuses, instead of failing on the first set.',
+				'The Mesh accepts a set or delete only on a socket with an approved writer for that key, and never asks the Authority for it.',
+			],
+		},
+		{
 			version: '0.0.62',
 			date: '2026-12-16',
 			tag: 'minor',

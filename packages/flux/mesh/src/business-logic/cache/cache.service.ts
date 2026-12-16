@@ -6,9 +6,10 @@
  * Rules:
  * - the payload is opaque: the Mesh stores and fans out the string unchanged,
  *   it never parses it;
- * - the write decision of the Authority is asked once per socket per key and
- *   then cached for the socket's life — the Authority revokes by removing the
- *   Agent, not by answering differently on the next write;
+ * - the Authority is asked when an Agent opens a Cache Writer (c-wr), and its
+ *   approval stands for the socket's life — the Authority revokes by removing
+ *   the Agent. A set or delete without an approved writer on the same socket
+ *   is refused and never asks the Authority;
  * - a write never echoes to the writing socket, like a Channel publish: the
  *   SDK feeds the written value into its own stream;
  * - the operations of one socket on one key run one at a time, so a leave
@@ -26,6 +27,8 @@ import {
 	CACHE_LEAVE,
 	CACHE_SET,
 	CACHE_UPDATE,
+	CACHE_WRITER_OK,
+	CACHE_WRITER_OPEN,
 	type TCacheKeyName,
 	type TCacheOperation,
 	type TNetworkId_S,
@@ -39,7 +42,7 @@ import type { RedisConnection } from '../../routing/redis/redis-connection.class
 import type { CacheStore } from './cache-store.class';
 import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 
-/** Asks the network's Authority whether this Agent may write this key. */
+/** Asks the network's Authority whether this Agent may open a writer for this key. */
 export type TAuthorizeCacheWrite = (
 	ws: TConnectedClientSocket,
 	keyName: TCacheKeyName,
@@ -73,8 +76,8 @@ export class CacheService {
 
 	/**
 	 * Handles `{op}:{key}[:{payload}]` from a client. Answers with `c-cur` on a
-	 * join and `c-err` on a failure; a set or delete fans out silently to the
-	 * subscribers.
+	 * join, `c-wok` on an approved writer open and `c-err` on a failure; a set
+	 * or delete fans out silently to the subscribers.
 	 */
 	public handle(
 		ws: TConnectedClientSocket,
@@ -143,6 +146,11 @@ export class CacheService {
 			}
 			case CACHE_LEAVE: {
 				this.leave(ws, keyName);
+
+				return;
+			}
+			case CACHE_WRITER_OPEN: {
+				await this.openWriter(ws, keyName);
 
 				return;
 			}
@@ -247,7 +255,7 @@ export class CacheService {
 			return;
 		}
 
-		if (!(await this.mayWrite(ws, keyName))) {
+		if (!this.hasWriter(ws, keyName)) {
 			ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`);
 
 			return;
@@ -295,7 +303,7 @@ export class CacheService {
 		ws: TConnectedClientSocket,
 		keyName: TCacheKeyName,
 	): Promise<void> {
-		if (!(await this.mayWrite(ws, keyName))) {
+		if (!this.hasWriter(ws, keyName)) {
 			ws.send(`${CACHE_ERROR}:${CACHE_DELETE}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`);
 
 			return;
@@ -337,34 +345,42 @@ export class CacheService {
 		]);
 	}
 
-	// Asks the Authority once per socket per key; the answer stands for the
-	// socket's life.
-	private async mayWrite(
+	// Opens a Cache Writer: asks the Authority, and keeps an approval for the
+	// socket's life. A repeat open of an approved writer does not ask again; a
+	// refusal is not kept, so a later open asks again.
+	private async openWriter(
 		ws: TConnectedClientSocket,
 		keyName: TCacheKeyName,
-	): Promise<boolean> {
+	): Promise<void> {
 		const approvals: Set<TCacheKeyName> = this.writeApprovals.get(ws) ?? new Set();
 
-		if (approvals.has(keyName)) {
-			return true;
-		}
+		if (!approvals.has(keyName)) {
+			let authorized: unknown = false;
 
-		try {
-			const authorized: unknown = await this._authorizeCacheWrite(ws, keyName);
-
-			if (authorized === true) {
-				approvals.add(keyName);
-				this.writeApprovals.set(ws, approvals);
-
-				return true;
+			try {
+				authorized = await this._authorizeCacheWrite(ws, keyName);
+			} catch (error) {
+				PicoLogger.error(`Failed to authorize the cache writer of '${keyName}': ${error instanceof Error ? error.message : 'Unknown error'}`, 'cache');
 			}
 
-			return false;
-		} catch (error) {
-			PicoLogger.error(`Failed to authorize the cache write of '${keyName}': ${error instanceof Error ? error.message : 'Unknown error'}`, 'cache');
+			if (authorized !== true) {
+				ws.send(`${CACHE_ERROR}:${CACHE_WRITER_OPEN}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`);
 
-			return false;
+				return;
+			}
+
+			approvals.add(keyName);
+			this.writeApprovals.set(ws, approvals);
 		}
+
+		ws.send(`${CACHE_WRITER_OK}:${keyName}`);
+	}
+
+	private hasWriter(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+	): boolean {
+		return this.writeApprovals.get(ws)?.has(keyName) ?? false;
 	}
 
 }

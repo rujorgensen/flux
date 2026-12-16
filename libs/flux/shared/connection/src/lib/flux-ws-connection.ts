@@ -36,6 +36,7 @@ import {
 	CACHE_CURRENT,
 	CACHE_UPDATE,
 	CACHE_GONE,
+	CACHE_WRITER_OK,
 	CACHE_ERROR,
 } from '@flux/shared/types';
 import {
@@ -55,7 +56,8 @@ import { MessageCipher, SEALED_PREFIX } from './message-cipher';
 import { BroadcastStateManager } from './broadcast-state-manager';
 import { LiveCacheStateManager } from './live-cache-state-manager';
 import type { ILiveCacheContract } from './live-cache-contract';
-import type { FluxLiveCache } from './flux-live-cache.class';
+import type { FluxCacheSubscriber } from './flux-cache-subscriber.class';
+import type { FluxCacheWriter } from './flux-cache-writer.class';
 import type { FluxBroadcast } from './flux-broadcast.class';
 
 /**
@@ -439,14 +441,25 @@ export class FluxWebSocketConnection {
 	}
 
 	/**
-	 * Joins a Live Cache key (ADR-0007): the handle answers with the stored
+	 * Opens a Cache Subscriber (ADR-0007): the handle answers with the stored
 	 * value at once, then pushes every change. The contract holds the key and
-	 * the schema; writes need the Authority's approval.
+	 * the schema.
 	 */
-	public joinLiveCache<TValue>(
+	public cacheSubscriber<TValue>(
 		contract: ILiveCacheContract<TCacheKeyName, TValue>,
-	): Promise<FluxLiveCache<TValue>> {
-		return this.liveCacheStateManager.join(contract);
+	): Promise<FluxCacheSubscriber<TValue>> {
+		return this.liveCacheStateManager.subscribe(contract);
+	}
+
+	/**
+	 * Opens a Cache Writer (ADR-0007): resolves when the Authority approves
+	 * (`authorizeCacheWrite`), and rejects with `not-authorized` when it
+	 * refuses.
+	 */
+	public cacheWriter<TValue>(
+		contract: ILiveCacheContract<TCacheKeyName, TValue>,
+	): Promise<FluxCacheWriter<TValue>> {
+		return this.liveCacheStateManager.openWriter(contract);
 	}
 
 	/**
@@ -830,6 +843,12 @@ export class FluxWebSocketConnection {
 
 			case CACHE_UPDATE: {
 				this.liveCacheStateManager.onUpdate(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case CACHE_WRITER_OK: {
+				this.liveCacheStateManager.onWriterOk(message_.substring(message_.indexOf(':') + 1));
 
 				return;
 			}

@@ -51,8 +51,9 @@ await connection.deleteBroadcast('farm-cam');   // every Member gets the 'delete
 ## Live Cache writes
 
 The Live Cache (ADR-0007) is open for reading to every Agent of the Network; writing a key needs
-the Authority's approval. The callback is asked once per Agent per key and the answer stands for
-the socket's life; to revoke, remove the Agent.
+the Authority's approval. The callback is asked when an Agent opens a Cache Writer
+(`connection.cacheWriter`), once per socket per key, and the answer stands for the socket's life;
+to revoke, remove the Agent.
 
 ```ts
 const connection = await authority.registerAuthority({
@@ -64,7 +65,8 @@ const connection = await authority.registerAuthority({
 });
 ```
 
-- Without `authorizeCacheWrite`, every write is refused (`not-authorized`).
+- Without `authorizeCacheWrite`, every writer is refused (`not-authorized`).
+- A set or delete from an Agent without an approved writer is refused and does not call you.
 - A write above the network's storage quota or transfer allowance answers `quota-exceeded`; the
   quotas come from the network's subscription.
 

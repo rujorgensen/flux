@@ -1,24 +1,27 @@
 /**
- * Client side of the Live Cache protocol (ADR-0007): sends join, leave, set
- * and delete, matches the Mesh's answers, keeps the joined handles, and
- * joins them again on a new socket — the same shape as the Broadcast
- * protocol client (ADR-0006).
+ * Client side of the Live Cache protocol (ADR-0007): sends join, leave,
+ * writer open, set and delete, matches the Mesh's answers, keeps the open
+ * handles, and opens them again on a new socket — the same shape as the
+ * Broadcast protocol client (ADR-0006).
  */
 
 import {
 	CACHE_JOIN,
 	CACHE_LEAVE,
+	CACHE_WRITER_OPEN,
 	type TCacheKeyName,
 } from '@flux/shared/types';
 import { PicoLogger } from '@utils/pico-logger';
-import { FluxLiveCache } from './flux-live-cache.class';
+import { FluxCacheSubscriber } from './flux-cache-subscriber.class';
+import { FluxCacheWriter } from './flux-cache-writer.class';
 import type { ILiveCacheContract } from './live-cache-contract';
 
 type TSend = (message: string) => void;
 
-interface IPendingJoin {
-	readonly promise: Promise<FluxLiveCache<unknown>>;
-	resolve(handle: FluxLiveCache<unknown>): void;
+interface IPending<THandle> {
+	readonly promise: Promise<THandle>;
+	readonly contract: ILiveCacheContract<TCacheKeyName, unknown>;
+	resolve(handle: THandle): void;
 	reject(error: Error): void;
 }
 
@@ -26,8 +29,10 @@ const REQUEST_TIMEOUT_MS: number = 7_000;
 
 export class LiveCacheStateManager {
 
-	private readonly pending: Map<TCacheKeyName, IPendingJoin> = new Map();
-	private readonly joined: Map<TCacheKeyName, FluxLiveCache<unknown>> = new Map();
+	private readonly pendingJoins: Map<TCacheKeyName, IPending<FluxCacheSubscriber<unknown>>> = new Map();
+	private readonly pendingWriters: Map<TCacheKeyName, IPending<FluxCacheWriter<unknown>>> = new Map();
+	private readonly joined: Map<TCacheKeyName, FluxCacheSubscriber<unknown>> = new Map();
+	private readonly writers: Map<TCacheKeyName, FluxCacheWriter<unknown>> = new Map();
 
 	/** `send` reads the current socket each time: it changes on a reconnect. */
 	constructor(
@@ -35,83 +40,55 @@ export class LiveCacheStateManager {
 	) {}
 
 	/**
-	 * Joins a cache key: sends `c-join` and resolves with the handle when the
-	 * current value arrives (`c-cur`). A second call gets the same handle,
-	 * also while the first join is in flight.
+	 * Opens a Cache Subscriber: sends `c-join` and resolves with the handle
+	 * when the current value arrives (`c-cur`). A second call gets the same
+	 * handle, also while the first join is in flight.
 	 */
-	public join<TValue>(
+	public subscribe<TValue>(
 		contract: ILiveCacheContract<TCacheKeyName, TValue>,
-	): Promise<FluxLiveCache<TValue>> {
-		const key: TCacheKeyName = contract.key;
-		const existing: FluxLiveCache<unknown> | undefined = this.joined.get(key);
+	): Promise<FluxCacheSubscriber<TValue>> {
+		const existing: FluxCacheSubscriber<unknown> | undefined = this.joined.get(contract.key);
 
 		if (existing) {
-			return Promise.resolve(existing as FluxLiveCache<TValue>);
+			return Promise.resolve(existing as FluxCacheSubscriber<TValue>);
 		}
 
-		const inFlight: IPendingJoin | undefined = this.pending.get(key);
-
-		if (inFlight) {
-			return inFlight.promise as Promise<FluxLiveCache<TValue>>;
-		}
-
-		const send: TSend | undefined = this._send();
-
-		if (!send) {
-			return Promise.reject(new Error('Not connected'));
-		}
-
-		// The contract feeds every later decode of this key's payloads.
-		this.contracts.set(key, contract as ILiveCacheContract<TCacheKeyName, unknown>);
-
-		let resolve!: (handle: FluxLiveCache<unknown>) => void;
-		let reject!: (error: Error) => void;
-		const promise: Promise<FluxLiveCache<unknown>> = new Promise<FluxLiveCache<unknown>>((resolve_, reject_) => {
-			resolve = resolve_;
-			reject = reject_;
-		});
-
-		const timeout: ReturnType<typeof setTimeout> = setTimeout(
-			() => this.settle(key, (request) => request.reject(new Error(`Live Cache join timed out for '${key}'`))),
-			REQUEST_TIMEOUT_MS,
-		);
-
-		this.pending.set(key, {
-			promise,
-			resolve: (handle: FluxLiveCache<unknown>) => {
-				clearTimeout(timeout);
-				resolve(handle);
-			},
-			reject: (error: Error) => {
-				clearTimeout(timeout);
-				reject(error);
-			},
-		});
-
-		send(`${CACHE_JOIN}:${key}`);
-
-		return promise as Promise<FluxLiveCache<TValue>>;
-	}
-
-	/** Leaves a cache key and closes its handle. */
-	public async leave(
-		key: TCacheKeyName,
-	): Promise<void> {
-		this.joined.get(key)?.leave();
-		this.joined.delete(key);
-		this.contracts.delete(key);
-
-		const send: TSend | undefined = this._send();
-
-		if (send) {
-			send(`${CACHE_LEAVE}:${key}`);
-		}
+		return this.request(this.pendingJoins, CACHE_JOIN, contract as ILiveCacheContract<TCacheKeyName, unknown>) as Promise<FluxCacheSubscriber<TValue>>;
 	}
 
 	/**
-	 * The socket is new: the Mesh holds no subscriptions of it, so every
-	 * joined key joins again. The `c-cur` answers arrive with no pending join
-	 * and refresh the handles.
+	 * Opens a Cache Writer: sends `c-wr`, and resolves with the handle when
+	 * the Authority approves (`c-wok`). Rejects with `not-authorized` when it
+	 * refuses. A second call gets the same handle.
+	 */
+	public openWriter<TValue>(
+		contract: ILiveCacheContract<TCacheKeyName, TValue>,
+	): Promise<FluxCacheWriter<TValue>> {
+		const existing: FluxCacheWriter<unknown> | undefined = this.writers.get(contract.key);
+
+		if (existing) {
+			return Promise.resolve(existing as FluxCacheWriter<TValue>);
+		}
+
+		return this.request(this.pendingWriters, CACHE_WRITER_OPEN, contract as ILiveCacheContract<TCacheKeyName, unknown>) as Promise<FluxCacheWriter<TValue>>;
+	}
+
+	/** Leaves a cache key and closes its Cache Subscriber. */
+	public leave(
+		key: TCacheKeyName,
+	): void {
+		if (!this.joined.delete(key)) {
+			return;
+		}
+
+		this._send()?.(`${CACHE_LEAVE}:${key}`);
+	}
+
+	/**
+	 * The socket is new: the Mesh holds no subscriptions or writer approvals
+	 * of it, so every handle opens again. The answers arrive with no pending
+	 * request: a `c-cur` refreshes a stream, a refused writer reports on its
+	 * handle.
 	 */
 	public rejoin(
 	): void {
@@ -121,16 +98,22 @@ export class LiveCacheStateManager {
 			return;
 		}
 
+		for (const key of this.writers.keys()) {
+			send(`${CACHE_WRITER_OPEN}:${key}`);
+		}
+
 		for (const key of this.joined.keys()) {
 			send(`${CACHE_JOIN}:${key}`);
 		}
 	}
 
-	/** The socket closed: reject the joins in flight, so a retry sends again. */
+	/** The socket closed: reject the requests in flight, so a retry sends again. */
 	public rejectPending(
 	): void {
-		for (const key of [...this.pending.keys()]) {
-			this.settle(key, (request) => request.reject(new Error('Disconnected')));
+		for (const pending of [this.pendingJoins, this.pendingWriters] as Map<TCacheKeyName, IPending<unknown>>[]) {
+			for (const key of [...pending.keys()]) {
+				settle(pending, key, (request) => request.reject(new Error('Disconnected')));
+			}
 		}
 	}
 
@@ -143,33 +126,55 @@ export class LiveCacheStateManager {
 		message: string,
 	): void {
 		const { key, payload } = splitPayload(message);
-		const handle: FluxLiveCache<unknown> | undefined = this.joined.get(key);
+		let handle: FluxCacheSubscriber<unknown> | undefined = this.joined.get(key);
 
-		if (handle) {
-			// The answer to a rejoin: refresh the stream.
-			if (payload === undefined) {
-				handle.deliver(undefined);
-			} else {
-				this.deliverPayload(handle, key, payload);
+		// No handle yet: the answer to a join in flight.
+		if (!handle) {
+			const pending: IPending<FluxCacheSubscriber<unknown>> | undefined = this.pendingJoins.get(key);
+
+			if (!pending) {
+				return;
 			}
 
-			return;
+			const created: FluxCacheSubscriber<unknown> = new FluxCacheSubscriber(
+				pending.contract,
+				(): void => this.leave(key),
+			);
+			this.joined.set(key, created);
+			settle(this.pendingJoins, key, (request) => request.resolve(created));
+			handle = created;
 		}
 
-		const pending: IPendingJoin | undefined = this.pending.get(key);
+		if (payload === undefined) {
+			handle.deliver(undefined);
+		} else {
+			deliverPayload(handle, payload);
+		}
+	}
 
+	/** `{key}`: the Authority approved a writer. */
+	public onWriterOk(
+		message: string,
+	): void {
+		const key: TCacheKeyName = message as TCacheKeyName;
+		const pending: IPending<FluxCacheWriter<unknown>> | undefined = this.pendingWriters.get(key);
+
+		// A writer that opens again on a new socket has nothing to resolve.
 		if (!pending) {
 			return;
 		}
 
-		const created: FluxLiveCache<unknown> = this.createHandle(key);
-		this.settle(key, (request) => request.resolve(created));
-
-		if (payload !== undefined) {
-			this.deliverPayload(created, key, payload);
-		} else {
-			created.deliver(undefined);
-		}
+		const created: FluxCacheWriter<unknown> = new FluxCacheWriter(
+			pending.contract,
+			(wire: string): void => {
+				this._send()?.(wire);
+			},
+			(value: unknown): void => {
+				this.joined.get(key)?.deliver(value);
+			},
+		);
+		this.writers.set(key, created);
+		settle(this.pendingWriters, key, (request) => request.resolve(created));
 	}
 
 	/** `{key}:{payload}` */
@@ -177,10 +182,10 @@ export class LiveCacheStateManager {
 		message: string,
 	): void {
 		const { key, payload } = splitPayload(message);
-		const handle: FluxLiveCache<unknown> | undefined = this.joined.get(key);
+		const handle: FluxCacheSubscriber<unknown> | undefined = this.joined.get(key);
 
 		if (handle && (payload !== undefined)) {
-			this.deliverPayload(handle, key, payload);
+			deliverPayload(handle, payload);
 		}
 	}
 
@@ -188,8 +193,7 @@ export class LiveCacheStateManager {
 	public onGone(
 		message: string,
 	): void {
-		const key: TCacheKeyName = message as TCacheKeyName;
-		this.joined.get(key)?.deliverGone();
+		this.joined.get(message as TCacheKeyName)?.deliverGone();
 	}
 
 	/** `{op}:{key}:{reason}` */
@@ -198,6 +202,7 @@ export class LiveCacheStateManager {
 	): void {
 		const [operation = '', key = '', ...rest] = message.split(':');
 		const reason: string = rest.join(':');
+		const cacheKey: TCacheKeyName = key as TCacheKeyName;
 
 		if (key === '*') {
 			PicoLogger.error(`Live Cache request '${operation}' failed: ${reason}`, 'live-cache');
@@ -205,98 +210,128 @@ export class LiveCacheStateManager {
 			return;
 		}
 
-		const cacheKey: TCacheKeyName = key as TCacheKeyName;
+		switch (operation) {
+			case CACHE_JOIN: {
+				if (!settle(this.pendingJoins, cacheKey, (request) => request.reject(new Error(reason)))) {
+					this.joined.get(cacheKey)?.deliverError(new Error(reason));
+				}
 
-		if (operation === CACHE_JOIN) {
-			this.settle(cacheKey, (request) => request.reject(new Error(reason)));
+				return;
+			}
+			case CACHE_WRITER_OPEN: {
+				// A refused reopen after a reconnect: the writer's next writes fail too.
+				if (!settle(this.pendingWriters, cacheKey, (request) => request.reject(new Error(reason)))) {
+					this.writers.get(cacheKey)?.deliverError(new Error(reason));
+				}
 
-			return;
+				return;
+			}
+			default: {
+				// c-set and c-del: only a writer sends them.
+				this.writers.get(cacheKey)?.deliverError(new Error(reason));
+			}
 		}
-
-		this.joined.get(cacheKey)?.deliverError(new Error(reason));
 	}
 
 	// ****************************************************************************
 	// *** Internal Helpers
 	// ****************************************************************************
 
-	private createHandle(
-		key: TCacheKeyName,
-	): FluxLiveCache<unknown> {
-		const contract = this.contracts.get(key);
+	// Sends `{op}:{key}` once per key and returns the promise of its answer;
+	// a call while one is in flight gets the same promise.
+	private request<THandle>(
+		pending: Map<TCacheKeyName, IPending<THandle>>,
+		operation: typeof CACHE_JOIN | typeof CACHE_WRITER_OPEN,
+		contract: ILiveCacheContract<TCacheKeyName, unknown>,
+	): Promise<THandle> {
+		const key: TCacheKeyName = contract.key;
+		const inFlight: IPending<THandle> | undefined = pending.get(key);
 
-		if (!contract) {
-			throw new Error(`Live Cache '${key}' joined without a contract`);
+		if (inFlight) {
+			return inFlight.promise;
 		}
 
-		const handle: FluxLiveCache<unknown> = new FluxLiveCache(
-			contract,
-			(message: string): void => {
-				this._send()?.(message);
-			},
-			(): void => {
-				void this.leave(key);
-			},
+		const send: TSend | undefined = this._send();
+
+		if (!send) {
+			return Promise.reject(new Error('Not connected'));
+		}
+
+		let resolve!: (handle: THandle) => void;
+		let reject!: (error: Error) => void;
+		const promise: Promise<THandle> = new Promise<THandle>((resolve_, reject_) => {
+			resolve = resolve_;
+			reject = reject_;
+		});
+		const timeout: ReturnType<typeof setTimeout> = setTimeout(
+			() => settle(pending, key, (request) => request.reject(new Error(`Live Cache '${operation}' timed out for '${key}'`))),
+			REQUEST_TIMEOUT_MS,
 		);
 
-		this.joined.set(key, handle);
+		pending.set(key, {
+			promise,
+			contract,
+			resolve: (handle: THandle) => {
+				clearTimeout(timeout);
+				resolve(handle);
+			},
+			reject: (error: Error) => {
+				clearTimeout(timeout);
+				reject(error);
+			},
+		});
 
-		return handle;
+		send(`${operation}:${key}`);
+
+		return promise;
 	}
-
-	// Decodes, checks and delivers one payload. A payload the codec cannot
-	// read, or a value that fails the schema, is a loud report — never a
-	// silent drop — and the stream stays alive.
-	private deliverPayload(
-		handle: FluxLiveCache<unknown>,
-		key: TCacheKeyName,
-		payload: string,
-	): void {
-		const contract = this.contracts.get(key);
-
-		if (!contract) {
-			return;
-		}
-
-		let decoded: unknown;
-
-		try {
-			decoded = contract.decode(payload);
-		} catch (error) {
-			handle.deliverError(new Error(`Live Cache '${key}': the payload could not be decoded: ${error instanceof Error ? error.message : String(error)}`));
-
-			return;
-		}
-
-		if (!contract.check(decoded)) {
-			handle.deliverError(new Error(`Live Cache '${key}': the value does not match the schema of the contract: '${payload}'`));
-
-			return;
-		}
-
-		handle.deliver(decoded);
-	}
-
-	private settle(
-		key: TCacheKeyName,
-		settle: (request: IPendingJoin) => void,
-	): boolean {
-		const request: IPendingJoin | undefined = this.pending.get(key);
-
-		if (!request) {
-			return false;
-		}
-
-		this.pending.delete(key);
-		settle(request);
-
-		return true;
-	}
-
-	// The contract of each joined key, for decoding on receive.
-	private readonly contracts: Map<TCacheKeyName, ILiveCacheContract<TCacheKeyName, unknown>> = new Map();
 
 }
+
+// Removes a pending request and settles it; false when none was in flight.
+const settle = <THandle>(
+	pending: Map<TCacheKeyName, IPending<THandle>>,
+	key: TCacheKeyName,
+	settler: (request: IPending<THandle>) => void,
+): boolean => {
+	const request: IPending<THandle> | undefined = pending.get(key);
+
+	if (!request) {
+		return false;
+	}
+
+	pending.delete(key);
+	settler(request);
+
+	return true;
+};
+
+// Decodes, checks and delivers one payload. A payload the codec cannot read,
+// or a value that fails the schema, is a loud report — never a silent drop —
+// and the stream stays alive.
+const deliverPayload = (
+	handle: FluxCacheSubscriber<unknown>,
+	payload: string,
+): void => {
+	const { contract } = handle;
+	let decoded: unknown;
+
+	try {
+		decoded = contract.decode(payload);
+	} catch (error) {
+		handle.deliverError(new Error(`Live Cache '${contract.key}': the payload could not be decoded: ${error instanceof Error ? error.message : String(error)}`));
+
+		return;
+	}
+
+	if (!contract.check(decoded)) {
+		handle.deliverError(new Error(`Live Cache '${contract.key}': the value does not match the schema of the contract: '${payload}'`));
+
+		return;
+	}
+
+	handle.deliver(decoded);
+};
 
 /** Splits `{key}[:{payload}]`; a payload may hold colons, a key may not. */
 const splitPayload = (

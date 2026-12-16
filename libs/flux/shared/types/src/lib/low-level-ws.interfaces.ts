@@ -54,12 +54,15 @@ export const BROADCAST_ERROR = 'b-err';
 // Mesh → every Member: b-state:{name}:{live|offline|deleted}
 export const BROADCAST_STATE = 'b-state';
 
-// * Live Cache (ADR-0007). Agent → Mesh: join, leave, set, delete.
+// * Live Cache (ADR-0007). Agent → Mesh: join, leave, writer open, set, delete.
 // The answer to a join is c-cur (the stored value, no payload segment = absent),
-// then c-upd on every set and c-gone on every delete. A failed request answers
-// c-err:{op}:{key}:{reason}.
+// then c-upd on every set and c-gone on every delete. The answer to a writer
+// open is c-wok when the Authority approves; set and delete need an approved
+// writer on the same socket. A failed request answers c-err:{op}:{key}:{reason}.
 export const CACHE_JOIN = 'c-join';
 export const CACHE_LEAVE = 'c-leave';
+export const CACHE_WRITER_OPEN = 'c-wr';
+export const CACHE_WRITER_OK = 'c-wok';
 export const CACHE_SET = 'c-set';
 export const CACHE_DELETE = 'c-del';
 export const CACHE_CURRENT = 'c-cur';
@@ -84,7 +87,7 @@ export type TFluxWebSocketClientMessage =
 	| `${typeof AUTHORITY_REVOKE_CHANNEL}:${string}:${TChannelName}`
 	| `${typeof BROADCAST_CREATE | typeof BROADCAST_DELETE | typeof BROADCAST_JOIN | typeof BROADCAST_LEAVE}:${TBroadcastName}`
 	| `${typeof BROADCAST_LIST}:*`
-	| `${typeof CACHE_JOIN | typeof CACHE_LEAVE | typeof CACHE_DELETE}:${TCacheKeyName}`
+	| `${typeof CACHE_JOIN | typeof CACHE_LEAVE | typeof CACHE_WRITER_OPEN | typeof CACHE_DELETE}:${TCacheKeyName}`
 	| `${typeof CACHE_SET}:${TCacheKeyName}:${string}`
 	| `${typeof CONNECT_TO_CLIENT}:${TAgentOwnUId}`
 	| `${typeof NETWORK_CHANNEL_PUBLISH}:${TChannelName}:${string}`

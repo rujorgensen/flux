@@ -1,24 +1,22 @@
 /**
- * A Live Cache handle (ADR-0007): the typed, network-scoped key the contract
- * defined. `value` is one stream — the current value on subscribe, then every
- * change, and `undefined` when the key is deleted or absent.
+ * A Cache Subscriber handle (ADR-0007): reads the typed, network-scoped key
+ * the contract defined. It cannot write: that is a Cache Writer, which the
+ * Authority approves. `value` is one stream — the current value on
+ * subscribe, then every change, and `undefined` when the key is deleted or
+ * absent.
  *
  * A rejected message is a report, not a death: a value that fails the
  * contract's schema fires the error callbacks with the raw payload attached,
  * and the stream stays alive — the next fitting value still arrives.
  */
 
-import {
-	type TCacheKeyName,
-	CACHE_DELETE,
-	CACHE_SET,
-} from '@flux/shared/types';
+import type { TCacheKeyName } from '@flux/shared/types';
 import type { ILiveCacheContract } from './live-cache-contract';
 
 export type TLiveCacheValueListener<TValue> = (value: TValue | undefined) => void;
 export type TLiveCacheErrorListener = (error: Error) => void;
 
-export class FluxLiveCache<TValue> {
+export class FluxCacheSubscriber<TValue> {
 
 	private readonly valueListeners: Set<TLiveCacheValueListener<TValue>> = new Set();
 	private readonly errorListeners: Set<TLiveCacheErrorListener> = new Set();
@@ -30,7 +28,6 @@ export class FluxLiveCache<TValue> {
 
 	constructor(
 		public readonly contract: ILiveCacheContract<TCacheKeyName, TValue>,
-		private readonly _send: (message: string) => void,
 		private readonly _onLeave: () => void,
 	) {}
 
@@ -58,30 +55,6 @@ export class FluxLiveCache<TValue> {
 		this.errorListeners.add(cb);
 	}
 
-	/**
-	 * Writes a value. The contract's schema check runs first and throws at
-	 * once on a bad shape, with the writer's own stack. The value also feeds
-	 * this handle's own stream: the Mesh skips the writing socket, so the SDK
-	 * is the echo.
-	 */
-	public set(
-		value: TValue,
-	): void {
-		const payload: string = this.contract.encode(value);
-
-		this._send(`${CACHE_SET}:${this.contract.key}:${payload}`);
-		this.deliver(value);
-	}
-
-	/**
-	 * Deletes the key. The stream answers with `undefined`.
-	 */
-	public delete(
-	): void {
-		this._send(`${CACHE_DELETE}:${this.contract.key}`);
-		this.deliver(undefined);
-	}
-
 	/** Stops the subscription on the Mesh and closes the handle. */
 	public leave(
 	): void {
@@ -92,7 +65,7 @@ export class FluxLiveCache<TValue> {
 	// *** Internal: the state manager feeds these
 	// ****************************************************************************
 
-	/** @internal A value arrived from the Mesh (c-cur or c-upd). */
+	/** @internal A value arrived from the Mesh (c-cur or c-upd), or a Cache Writer of this connection wrote it. */
 	public deliver(
 		value: TValue | undefined,
 	): void {

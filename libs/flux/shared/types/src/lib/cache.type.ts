@@ -5,9 +5,11 @@
  * Wire format, colon-joined like the Channel and Broadcast messages:
  *   Agent → Mesh:  c-join:{key}              subscribe: current value, then updates
  *                  c-leave:{key}             unsubscribe
- *                  c-set:{key}:{json}        write a value (32 MB at most)
- *                  c-del:{key}               delete the key
+ *                  c-wr:{key}                open a Cache Writer: the Authority approves once
+ *                  c-set:{key}:{json}        write a value (32 MB at most; needs a writer)
+ *                  c-del:{key}               delete the key (needs a writer)
  *   Mesh → Agent:  c-cur:{key}:{json|}       the current value on join; no payload = absent
+ *                  c-wok:{key}               the writer is approved
  *                  c-upd:{key}:{json}         a Cache Writer set the key
  *                  c-gone:{key}              the key was deleted
  *                  c-err:{op}:{key}:{reason}  a request failed
@@ -52,11 +54,11 @@ export const validateCacheKeyNameOrThrow = (
 export const MAX_CACHE_VALUE_BYTES = 32 * 1024 * 1024;
 
 /** The requests a Client sends to the Mesh. */
-export type TCacheOperation = 'c-join' | 'c-leave' | 'c-set' | 'c-del';
+export type TCacheOperation = 'c-join' | 'c-leave' | 'c-wr' | 'c-set' | 'c-del';
 
 /**
- * Callback to authorize a cache write (ADR-0007): the Authority answers for
- * each Cache Key. Same shape as the channel and Broadcast callbacks. Without
+ * Callback to authorize a Cache Writer (ADR-0007): the Authority answers for
+ * each Cache Key when an Agent opens a writer. Same shape as the channel and Broadcast callbacks. Without
  * one, the Authority refuses every write.
  */
 export type TCacheWriteAuthCallback<M> = (

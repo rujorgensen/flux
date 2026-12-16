@@ -14,10 +14,13 @@ export {
 	type TLiveCacheCodec,
 } from './lib/live-cache-contract';
 export {
-	FluxLiveCache,
+	FluxCacheSubscriber,
 	type TLiveCacheValueListener,
 	type TLiveCacheErrorListener,
-} from './lib/flux-live-cache.class';
+} from './lib/flux-cache-subscriber.class';
+export {
+	FluxCacheWriter,
+} from './lib/flux-cache-writer.class';
 export {
 	type IMediaFrame,
 	type TMediaPath,

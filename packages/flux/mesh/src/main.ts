@@ -36,6 +36,7 @@ import {
 	BROADCAST_LEAVE,
 	CACHE_JOIN,
 	CACHE_LEAVE,
+	CACHE_WRITER_OPEN,
 	CACHE_SET,
 	CACHE_DELETE,
 	type TCacheKeyName,
@@ -579,6 +580,7 @@ export class FluxMeshServer {
 
 						case CACHE_JOIN:
 						case CACHE_LEAVE:
+						case CACHE_WRITER_OPEN:
 						case CACHE_SET:
 						case CACHE_DELETE: {
 							// `handle` never rejects: it answers with c-err itself.

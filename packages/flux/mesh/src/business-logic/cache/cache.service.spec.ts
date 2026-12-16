@@ -4,6 +4,7 @@ import {
 	CACHE_JOIN,
 	CACHE_LEAVE,
 	CACHE_SET,
+	CACHE_WRITER_OPEN,
 	type TCacheKeyName,
 	type TNetworkId_S,
 } from '@flux/shared/types';
@@ -178,6 +179,17 @@ function socket(
 const KEY: TCacheKeyName = 'sensor' as TCacheKeyName;
 const topic: string = `networks/${NETWORK}/cache/${KEY}`;
 
+/** Opens an approved writer on the socket, then forgets its c-wok answer. */
+async function openWriter(
+	service: CacheService,
+	ws: TConnectedClientSocket,
+	sent: string[],
+): Promise<void> {
+	await service.handle(ws, CACHE_WRITER_OPEN, KEY);
+	expect(sent).toEqual([`c-wok:${KEY}`]);
+	sent.length = 0;
+}
+
 describe('CacheService', () => {
 	it('answers a join with the current value and subscribes to the topic', async () => {
 		const { service, store, listening } = setup();
@@ -221,38 +233,96 @@ describe('CacheService', () => {
 		expect(sent.filter((m: string) => m.startsWith('sub:'))).toEqual([`sub:${topic}`]);
 	});
 
-	it('writes through and fans the value out when the Authority approves', async () => {
+	it('asks the Authority when a writer opens, then writes through without asking again', async () => {
 		const { service, store, published, authorizeCalls } = setup();
 		const sent: string[] = [];
 		const ws = socket('a', sent);
 
-		await service.handle(ws, CACHE_SET, `${KEY}:{"celsius":22}`);
-
-		expect(store.get(`${NETWORK}/${KEY}`)).toBe('{"celsius":22}');
-		expect(published).toEqual([[topic, `c-upd:${KEY}:{"celsius":22}`]]);
-		// The write approval is asked once and then cached.
+		await openWriter(service, ws, sent);
 		expect(authorizeCalls).toEqual([KEY]);
+
+		await service.handle(ws, CACHE_SET, `${KEY}:{"celsius":22}`);
 		await service.handle(ws, CACHE_SET, `${KEY}:{"celsius":23}`);
+
+		expect(store.get(`${NETWORK}/${KEY}`)).toBe('{"celsius":23}');
+		expect(published).toEqual([
+			[topic, `c-upd:${KEY}:{"celsius":22}`],
+			[topic, `c-upd:${KEY}:{"celsius":23}`],
+		]);
+		expect(authorizeCalls).toEqual([KEY]);
+
+		// A repeat open answers c-wok again from the kept approval.
+		await service.handle(ws, CACHE_WRITER_OPEN, KEY);
+		expect(sent).toEqual([`c-wok:${KEY}`]);
 		expect(authorizeCalls).toEqual([KEY]);
 	});
 
-	it('refuses a write when the Authority does not approve', async () => {
+	it('refuses a writer open when the Authority does not approve, and asks again on the next open', async () => {
 		const harness = setup();
 		harness.authorize = (): unknown => false;
 		const sent: string[] = [];
 		const ws = socket('a', sent);
 
-		await harness.service.handle(ws, CACHE_SET, `${KEY}:{"celsius":22}`);
+		await harness.service.handle(ws, CACHE_WRITER_OPEN, KEY);
+		await harness.service.handle(ws, CACHE_WRITER_OPEN, KEY);
 
-		expect(harness.store.get(`${NETWORK}/${KEY}`)).toBeUndefined();
+		expect(sent).toEqual([
+			`c-err:c-wr:${KEY}:not-authorized`,
+			`c-err:c-wr:${KEY}:not-authorized`,
+		]);
+		expect(harness.authorizeCalls).toEqual([KEY, KEY]);
+	});
+
+	it('refuses a writer open when the Authority throws', async () => {
+		const harness = setup();
+		harness.authorize = (): unknown => {
+			throw new Error('down');
+		};
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_WRITER_OPEN, KEY);
+
+		expect(sent).toEqual([`c-err:c-wr:${KEY}:not-authorized`]);
+	});
+
+	it('refuses a set or delete without an approved writer, and does not ask the Authority', async () => {
+		const harness = setup();
+		harness.store.set(`${NETWORK}/${KEY}`, '{"v":1}');
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_SET, `${KEY}:{"celsius":22}`);
+		await harness.service.handle(ws, CACHE_DELETE, KEY);
+
+		expect(harness.store.get(`${NETWORK}/${KEY}`)).toBe('{"v":1}');
 		expect(harness.published).toEqual([]);
-		expect(sent).toEqual([`c-err:c-set:${KEY}:not-authorized`]);
+		expect(sent).toEqual([
+			`c-err:c-set:${KEY}:not-authorized`,
+			`c-err:c-del:${KEY}:not-authorized`,
+		]);
+		expect(harness.authorizeCalls).toEqual([]);
+	});
+
+	it('keeps an approved writer to its own socket', async () => {
+		const { service, store } = setup();
+		const sentA: string[] = [];
+		const sentB: string[] = [];
+		const a = socket('a', sentA);
+		const b = socket('b', sentB);
+
+		await openWriter(service, a, sentA);
+		await service.handle(b, CACHE_SET, `${KEY}:{"from":"b"}`);
+
+		expect(store.get(`${NETWORK}/${KEY}`)).toBeUndefined();
+		expect(sentB).toEqual([`c-err:c-set:${KEY}:not-authorized`]);
 	});
 
 	it('refuses a write above the 32 MB value cap', async () => {
 		const { service, store, published } = setup();
 		const sent: string[] = [];
 		const ws = socket('a', sent);
+		await openWriter(service, ws, sent);
 		const huge: string = 'x'.repeat(32 * 1024 * 1024 + 1);
 
 		await service.handle(ws, CACHE_SET, `${KEY}:${huge}`);
@@ -267,6 +337,7 @@ describe('CacheService', () => {
 		store.set(`${NETWORK}/${KEY}`, '{"v":1}');
 		const sent: string[] = [];
 		const ws = socket('a', sent);
+		await openWriter(service, ws, sent);
 
 		await service.handle(ws, CACHE_DELETE, KEY);
 
@@ -279,6 +350,7 @@ describe('CacheService', () => {
 		harness.storageLimitBytes = 10;
 		const sent: string[] = [];
 		const ws = socket('a', sent);
+		await openWriter(harness.service, ws, sent);
 
 		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'x'.repeat(20)}`);
 
@@ -294,6 +366,7 @@ describe('CacheService', () => {
 		harness.egressBytes = 10;
 		const sent: string[] = [];
 		const ws = socket('a', sent);
+		await openWriter(harness.service, ws, sent);
 
 		// 15 bytes fit under the allowance of 30 with 10 used.
 		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'x'.repeat(15)}`);
@@ -310,6 +383,7 @@ describe('CacheService', () => {
 		harness.storageLimitBytes = 10;
 		const sent: string[] = [];
 		const ws = socket('a', sent);
+		await openWriter(harness.service, ws, sent);
 
 		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'x'.repeat(10)}`);
 		await harness.service.handle(ws, CACHE_DELETE, KEY);
