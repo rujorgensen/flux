@@ -13,6 +13,10 @@ import { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-aut
 import { NetworkAgentRedisService } from '@flux/mesh/store/redis/network-agent';
 import { NetworkUsageRedisCacheService } from '@flux/mesh/store/redis/network-usage';
 import {
+	type IPortalBroadcasts,
+	broadcastsService,
+} from './_services/broadcasts.service';
+import {
 	FluxAgent,
 } from '@persistica/flux-agent';
 interface IAgentJWTPayload extends jwt.JwtPayload {
@@ -134,6 +138,7 @@ export const liveUpdates = (
 							joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-authority-count-update`),
 							joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-channel-count-update`),
 							joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-total-data-usage`),
+							joinChannelWithRetry(fluxNetworkConnection, `networks-${networkId}-broadcasts`),
 						]),
 					)
 					.then(([
@@ -141,7 +146,8 @@ export const liveUpdates = (
 						authorityCountUpdateChannel,
 						channelUpdateChannel,
 						totalDataUsageChannel,
-					]: [FluxNetworkChannel, FluxNetworkChannel, FluxNetworkChannel, FluxNetworkChannel]) => {
+						broadcastsChannel,
+					]: [FluxNetworkChannel, FluxNetworkChannel, FluxNetworkChannel, FluxNetworkChannel, FluxNetworkChannel]) => {
 						void networkAgentRedisService
 							.onAgentCountChange(
 								networkId,
@@ -176,6 +182,30 @@ export const liveUpdates = (
 
 						publishNetworkUsage();
 						setInterval(publishNetworkUsage, 3_000);
+
+						// Broadcasts (FLUX-29, FLUX-51): publish the same answer
+						// as the REST API on the channel, so no browser polls. A
+						// state change publishes at once; the interval keeps the
+						// Relay's stats fresh while the network has Broadcasts.
+						const publishBroadcasts = (always: boolean): void => {
+							void broadcastsService
+								.read(networkId)
+								.then((broadcasts: IPortalBroadcasts) => {
+									// A network without Broadcasts has no stats to refresh.
+									if (always || (broadcasts.broadcasts.length > 0)) {
+										broadcastsChannel.publish(broadcasts);
+									}
+								})
+								.catch((error: unknown) => {
+									console.error(`❌ Failed to read Broadcasts for '${networkId}':`, error);
+								});
+						};
+
+						publishBroadcasts(false);
+						setInterval(() => publishBroadcasts(false), 3_000);
+
+						void meshRedisConnection
+							.subscribeGlobal(networkId, 'broadcast-state', () => publishBroadcasts(true));
 					})
 					.catch((error: unknown) => {
 						subscribedNetworkChannels.delete(networkId);
@@ -273,7 +303,8 @@ export const liveUpdates = (
 							return Promise.resolve(false);
 						}
 
-						const networkIdMatch = channelTopic.match(/^networks-(.+)-(agent|authority|channel)-count-update$/);
+						const networkIdMatch = channelTopic.match(/^networks-(.+)-(agent|authority|channel)-count-update$/)
+							?? channelTopic.match(/^networks-(.+)-broadcasts$/);
 						if (networkIdMatch) {
 							console.log('TODO: pass the real network ID, and proof of association');
 							manageChannelSubscriptions(networkIdMatch[1] as TNetworkId_S);

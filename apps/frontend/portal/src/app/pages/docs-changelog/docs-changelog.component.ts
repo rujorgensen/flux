@@ -29,6 +29,19 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.59',
+			date: '2026-12-16',
+			tag: 'minor',
+			highlights: [
+				'The Portal Broadcasts arrive over the live Flux connection: the browser no longer polls (FLUX-51).',
+			],
+			changed: [
+				'The Mesh publishes every Broadcast state change as one network-wide event (broadcast-state), next to the per-Broadcast event for the joined Members.',
+				'The Portal backend pushes the Broadcasts answer (the same as the REST API) on the internal network channel: at once on a state change, and every 3 s for the Relay stats while the network has Broadcasts. A network without Broadcasts sends nothing.',
+				'The frontend reads once from the REST API for the first paint and then listens on the live channel, like the sidebar counts. A delete reads once again.',
+			],
+		},
+		{
 			version: '0.0.58',
 			date: '2026-12-16',
 			tag: 'minor',

@@ -57,6 +57,8 @@ function setup(): IHarness {
 		},
 		claimSeat: () => Promise.resolve({ previousHolder: undefined }),
 		releaseSeat: () => Promise.resolve(true),
+		create: () => Promise.resolve(),
+		delete: () => Promise.resolve(true),
 		// The Broadcasts that 'b-list' returns.
 		readAll: () =>
 			Promise.resolve([
@@ -64,6 +66,9 @@ function setup(): IHarness {
 				{ name: 'old-cam', createdAt: undefined, broadcaster: undefined, receivers: 0 },
 			]),
 	} as unknown as BroadcastRepository;
+
+	// The network-wide Broadcast events (`+/networks/{id}/broadcast-state`).
+	const networkEvents: string[] = [];
 
 	const pubsub = {
 		listen: (topic: string) => {
@@ -82,6 +87,13 @@ function setup(): IHarness {
 	const service: BroadcastService = new BroadcastService(
 		repository,
 		pubsub,
+		{
+			publishGlobal: (_networkId: string, _channel: string, message: string) => {
+				networkEvents.push(message);
+
+				return Promise.resolve(1);
+			},
+		} as unknown as import('../../routing/redis/redis-connection.class').RedisConnection,
 		(_ws: TConnectedClientSocket, name: TBroadcastName) =>
 			name.startsWith('slow')
 				? new Promise<TBroadcastRole>((resolve) => held.set(name, resolve))
@@ -90,7 +102,7 @@ function setup(): IHarness {
 		Promise.resolve(undefined),
 	);
 
-	return { service, calls, members, connected, failingRemovals, held };
+	return { service, calls, members, connected, failingRemovals, held, networkEvents };
 }
 
 /** A socket that records what it is sent in `sent`. */
@@ -234,6 +246,19 @@ describe('BroadcastService', () => {
 			await service.handle(ws, op('b-list'), BROADCAST_LIST_ALL);
 
 			expect(closed).toEqual([4000]);
+		});
+
+		it('tells the Portal\'s live updates of every state change, one event per network', async () => {
+			const { service, networkEvents } = setup();
+			const ws: TConnectedClientSocket = socket('authority', []);
+
+			ws.data.isAuthority = true;
+
+			await service.handle(ws, op('b-create'), 'cam');
+			expect(networkEvents).toEqual(['b-state:cam:created']);
+
+			await service.handle(ws, op('b-delete'), 'cam');
+			expect(networkEvents).toEqual(['b-state:cam:created', 'b-state:cam:deleted']);
 		});
 
 		it('refuses a list that names a Broadcast', async () => {
