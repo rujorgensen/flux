@@ -16,7 +16,15 @@ export {
 
 export {
 	FluxBroadcast,
+	FluxLiveCache,
 	FluxNetworkChannel,
+	defineLiveCache,
+} from '@flux/shared/connection';
+
+export type {
+	ILiveCacheContract,
+	ILiveCacheOptions,
+	TLiveCacheCodec,
 } from '@flux/shared/connection';
 
 export {

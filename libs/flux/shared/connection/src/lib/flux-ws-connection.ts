@@ -33,6 +33,10 @@ import {
 	BROADCAST_ERROR,
 	BROADCAST_OK,
 	BROADCAST_STATE,
+	CACHE_CURRENT,
+	CACHE_UPDATE,
+	CACHE_GONE,
+	CACHE_ERROR,
 } from '@flux/shared/types';
 import {
 	type RPCRequest,
@@ -49,6 +53,9 @@ import { RECONNECTION_DELAY_ON_KICK_MS } from '../../../ws/src/lib/ws-client';
 import { ChannelStateManager } from './channel-state-manager';
 import { MessageCipher, SEALED_PREFIX } from './message-cipher';
 import { BroadcastStateManager } from './broadcast-state-manager';
+import { LiveCacheStateManager } from './live-cache-state-manager';
+import type { ILiveCacheContract } from './live-cache-contract';
+import type { FluxLiveCache } from './flux-live-cache.class';
 import type { FluxBroadcast } from './flux-broadcast.class';
 
 /**
@@ -132,6 +139,7 @@ export class FluxWebSocketConnection {
 
 	private readonly channelStateManager: ChannelStateManager = new ChannelStateManager();
 	private readonly broadcastStateManager: BroadcastStateManager;
+	private readonly liveCacheStateManager: LiveCacheStateManager;
 	// With a `secretKey`, Channel Message payloads are encrypted end to end.
 	private readonly messageCipher: MessageCipher | undefined;
 	// Encryption and decryption are async: chain them so Messages keep their order.
@@ -182,6 +190,13 @@ export class FluxWebSocketConnection {
 			this.options.secretKey,
 		);
 		this.messageCipher = this.options.secretKey ? new MessageCipher(this.options.secretKey) : undefined;
+		this.liveCacheStateManager = new LiveCacheStateManager(
+			() => {
+				const webSocketClient: FluxWebSocketClientConnection | undefined = this.webSocketClient;
+
+				return webSocketClient && ((message: string): void => webSocketClient.send(message as TFluxWebSocketClientMessage));
+			},
+		);
 
 		this.socket = this.createSocket(this.token);
 
@@ -424,6 +439,17 @@ export class FluxWebSocketConnection {
 	}
 
 	/**
+	 * Joins a Live Cache key (ADR-0007): the handle answers with the stored
+	 * value at once, then pushes every change. The contract holds the key and
+	 * the schema; writes need the Authority's approval.
+	 */
+	public joinLiveCache<TValue>(
+		contract: ILiveCacheContract<TCacheKeyName, TValue>,
+	): Promise<FluxLiveCache<TValue>> {
+		return this.liveCacheStateManager.join(contract);
+	}
+
+	/**
 	 * Leaves a Broadcast.
 	 */
 	public leaveBroadcast(
@@ -618,6 +644,7 @@ export class FluxWebSocketConnection {
 		// there is nothing to re-subscribe.
 		this.channelStateManager.resubscribeJoinedChannels(this.socket);
 		this.broadcastStateManager.rejoin();
+		this.liveCacheStateManager.rejoin();
 
 		// Same for the authority-side channel-change subscription.
 		if (this.subscribedToChannelChanges) {
@@ -640,6 +667,7 @@ export class FluxWebSocketConnection {
 	): void {
 		this.webSocketClient = undefined;
 		this.broadcastStateManager.rejectPending();
+		this.liveCacheStateManager.rejectPending();
 
 		PicoLogger.log(
 			reason === 'kicked'
@@ -665,6 +693,7 @@ export class FluxWebSocketConnection {
 	): void {
 		this.webSocketClient = undefined;
 		this.broadcastStateManager.rejectPending();
+		this.liveCacheStateManager.rejectPending();
 
 		// Nothing can resolve the pending `connect()` any more — drop it, so a later
 		// call dials a fresh socket instead of awaiting a promise no one will settle.
@@ -789,6 +818,30 @@ export class FluxWebSocketConnection {
 
 			case BROADCAST_STATE: {
 				this.broadcastStateManager.onState(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case CACHE_CURRENT: {
+				this.liveCacheStateManager.onCurrent(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case CACHE_UPDATE: {
+				this.liveCacheStateManager.onUpdate(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case CACHE_GONE: {
+				this.liveCacheStateManager.onGone(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case CACHE_ERROR: {
+				this.liveCacheStateManager.onError(message_.substring(message_.indexOf(':') + 1));
 
 				return;
 			}

@@ -4,6 +4,7 @@
 import {
 	type TChannelName,
 	type TAgentOwnUId,
+	type TCacheKeyName,
 	validateChannelNameOrThrow,
 } from '@flux/shared/types';
 import type {
@@ -23,6 +24,12 @@ import type {
 import type {
 	FluxBroadcast,
 } from '../flux-broadcast.class';
+import type {
+	ILiveCacheContract,
+} from '../live-cache-contract';
+import type {
+	FluxLiveCache,
+} from '../flux-live-cache.class';
 
 export class FluxAgentNetworkConnection {
 
@@ -98,6 +105,18 @@ export class FluxAgentNetworkConnection {
 		broadcastName: string,
 	): Promise<FluxBroadcast> {
 		return this._fluxWebSocketConnection.joinBroadcast(broadcastName);
+	}
+
+	/**
+	 * Joins a Live Cache key (ADR-0007). The handle's `value` stream answers
+	 * with the stored value at once, then pushes every change; `undefined`
+	 * means the key is absent or deleted. Writes need the Authority's
+	 * approval (`authorizeCacheWrite`).
+	 */
+	public cache<TValue>(
+		contract: ILiveCacheContract<TCacheKeyName, TValue>,
+	): Promise<FluxLiveCache<TValue>> {
+		return this._fluxWebSocketConnection.joinLiveCache(contract);
 	}
 
 	/**
