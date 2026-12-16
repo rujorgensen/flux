@@ -34,10 +34,13 @@ export class DocsChangelogPageComponent {
 			tag: 'minor',
 			highlights: [
 				'The Portal shows Broadcasts on the main dashboard and counts live Broadcasts in the sidebar (FLUX-50, FLUX-52).',
+				'Delete a forgotten Broadcast by hand in the Portal, and list the Broadcasts from the Authority SDK (FLUX-51).',
 			],
 			added: [
 				'A Broadcasts card on the main dashboard: the live count, and Relay egress against the month quota as a meter.',
 				'The sidebar shows the number of live Broadcasts, like the other badges.',
+				'The Broadcasts page offers a Delete on an offline Broadcast, with a confirm dialog. A live Broadcast belongs to its Authority, so the Portal refuses to delete it.',
+				'listBroadcasts() in the Authority SDK returns every Broadcast of the Network with its live state, Receiver count and creation time. Needs Mesh 0.0.55 or later.',
 			],
 			changed: [
 				'The Broadcasts page shows each limit next to its usage: meters for live Broadcasts and Relay egress, receivers as "2 of 5", and the ingest limit next to the main Track bitrate.',

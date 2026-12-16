@@ -1,10 +1,11 @@
 import { Elysia } from 'elysia';
 import type { RedisClient } from 'bun';
 import type { IBroadcastStats } from '@flux/shared/media';
-import type { TNetworkId_S } from '@flux/shared/types';
+import { BROADCAST_STATE, isBroadcastName, type TNetworkId_S, type TProcessAddress } from '@flux/shared/types';
 import {
 	type IBroadcastSummary,
 	type RedisConnection,
+	type TGlobalChannel,
 	BroadcastRepository,
 	getMeshRedisConnection,
 } from '@flux/mesh';
@@ -61,6 +62,52 @@ export const networkBroadcastController = new Elysia({ prefix: '/api/networks/:n
 				usage: await broadcastUsageService.readUsage(networkId, currentMonth()),
 				limits: await broadcastUsageService.readLimits(networkId),
 			} satisfies IPortalBroadcasts;
+		},
+		{
+			auth: true,
+		},
+	)
+
+	/**
+	 * '/api/networks/:networkId/broadcasts/:broadcastName'
+	 *
+	 * Cleans up a forgotten Broadcast (FLUX-51): only one that is offline,
+	 * because a live one belongs to its Authority.
+	 */
+	.delete(
+		'/:broadcastName',
+		async ({ networkId, params, user, status }) => {
+			const broadcastName: string = params.broadcastName;
+
+			if (!await networkRepository.isMember(user.id, networkId)) {
+				return status(404);
+			}
+
+			if (!isBroadcastName(broadcastName)) {
+				return status(400);
+			}
+
+			const broadcasts: IBroadcastSummary[] = await broadcastRepository.readAll(networkId as TNetworkId_S);
+			const broadcast: IBroadcastSummary | undefined = broadcasts.find((other: IBroadcastSummary): boolean => other.name === broadcastName);
+
+			if (!broadcast) {
+				return status(404);
+			}
+
+			if (broadcast.broadcaster !== undefined) {
+				return status(409);
+			}
+
+			if (await broadcastRepository.delete(networkId as TNetworkId_S, broadcastName)) {
+				// Tell the joined Members on every Mesh Process, like the Mesh's 'b-delete' does.
+				await redisConnection_.publishWebsocketChannelEvent(
+					'portal' as TProcessAddress,
+					`networks/${networkId}/broadcasts/${broadcastName}` as TGlobalChannel,
+					`${BROADCAST_STATE}:${broadcastName}:deleted`,
+				);
+			}
+
+			return status(204);
 		},
 		{
 			auth: true,

@@ -47,6 +47,13 @@
 						<span class="badge badge-success">Live</span>
 					} @else {
 						<span class="badge badge-ghost">Offline</span>
+						<button
+							class="btn btn-ghost btn-xs text-error ml-auto"
+							(click)="openDeleteModal(broadcast.name)"
+							type="button"
+						>
+							Delete
+						</button>
 					}
 					<span class="badge badge-outline">{{ broadcast.receivers }}{{ data.limits.receiversPerBroadcast === undefined ? '' : ' of ' + data.limits.receiversPerBroadcast }} {{ broadcast.receivers === 1 ? 'receiver' : 'receivers' }}</span>
 				</h2>
@@ -133,4 +140,42 @@
 	}
 } @else {
 	<p aria-live="polite">Loading Broadcasts…</p>
+}
+
+<!-- Delete confirm for a forgotten, offline Broadcast (FLUX-51) -->
+@if (pendingDelete(); as name) {
+	<div class="modal modal-open">
+		<div
+			class="modal-box t-modal"
+			[class.is-open]="isDeleteModalOpen() && !isDeleteModalClosing()"
+			[class.is-closing]="isDeleteModalClosing()"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Delete Broadcast {{ name }}"
+			tabindex="-1"
+			#deleteDialog
+		>
+			<h3 class="font-bold text-lg text-error">Delete Broadcast</h3>
+			<p class="py-3">
+				This permanently deletes
+				<strong>{{ name }}</strong>. An Agent that still receives it gets an error on its next join.
+			</p>
+			<div class="modal-action">
+				<button
+					class="btn btn-ghost"
+					(click)="cancelDelete()"
+					type="button"
+				>
+					Cancel
+				</button>
+				<button
+					class="btn btn-error"
+					(click)="confirmDelete()"
+					type="button"
+				>
+					Delete Broadcast
+				</button>
+			</div>
+		</div>
+	</div>
 }

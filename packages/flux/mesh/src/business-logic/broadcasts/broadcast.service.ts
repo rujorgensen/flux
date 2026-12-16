@@ -26,6 +26,9 @@ import {
 	type TProcessAddress,
 	BROADCAST_CREATE,
 	BROADCAST_DELETE,
+	BROADCAST_LIST,
+	BROADCAST_LIST_ALL,
+	type IBroadcastListEntry,
 	BROADCAST_ERROR,
 	BROADCAST_JOIN,
 	BROADCAST_OK,
@@ -38,7 +41,7 @@ import type { TConnectedClientSocket } from '../../connected-client-socket.types
 import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
 import { signRelayTicket } from '@flux/relay';
 import type { IBroadcastLimits } from '@flux/mesh/store/redis/network-usage';
-import type { BroadcastRepository, IProcessMember, TClaimSeatResult } from './broadcast.repository';
+import type { BroadcastRepository, IBroadcastSummary, IProcessMember, TClaimSeatResult } from './broadcast.repository';
 
 /** Where the Media Relay is, and the secret it shares with the Mesh. */
 export interface IMediaRelayAccess {
@@ -57,7 +60,7 @@ export type TAuthorizeBroadcastAccess = (
 	name: TBroadcastName,
 ) => Promise<unknown>;
 
-const AUTHORITY_OPERATIONS: ReadonlySet<string> = new Set([BROADCAST_CREATE, BROADCAST_DELETE]);
+const AUTHORITY_OPERATIONS: ReadonlySet<string> = new Set([BROADCAST_CREATE, BROADCAST_DELETE, BROADCAST_LIST]);
 
 // Bun's ServerWebSocket.readyState for an open socket.
 const OPEN: number = 1;
@@ -180,6 +183,25 @@ export class BroadcastService {
 		name: string,
 	): Promise<void> {
 		try {
+			if (operation === BROADCAST_LIST) {
+				if (name !== BROADCAST_LIST_ALL) {
+					throw new Error('Invalid Broadcast name');
+				}
+
+				// b-ok:b-list:*:{JSON IBroadcastListEntry[]}
+				const broadcasts: IBroadcastListEntry[] = (await this._repository.readAll(ws.data.networkId))
+					.map((broadcast: IBroadcastSummary): IBroadcastListEntry => ({
+						name: broadcast.name,
+						live: broadcast.broadcaster !== undefined,
+						receivers: broadcast.receivers,
+						createdAt: broadcast.createdAt,
+					}));
+
+				ws.send(`${BROADCAST_OK}:${operation}:${BROADCAST_LIST_ALL}:${JSON.stringify(broadcasts)}`);
+
+				return;
+			}
+
 			if (!isBroadcastName(name)) {
 				throw new Error('Invalid Broadcast name');
 			}

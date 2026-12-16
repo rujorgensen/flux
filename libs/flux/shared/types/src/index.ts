@@ -22,6 +22,8 @@ export {
 	type TBroadcastOperation,
 	type TBroadcastRole,
 	type TBroadcastState,
+	type IBroadcastListEntry,
+	BROADCAST_LIST_ALL,
 	isBroadcastName,
 	isBroadcastRole,
 } from './lib/broadcast.type';

@@ -1,10 +1,12 @@
 import { Injectable } from '@angular/core';
 import {
 	type Observable,
+	Subject,
 	distinctUntilChanged,
 	filter,
 	from,
 	map,
+	merge,
 	shareReplay,
 	switchMap,
 	timer,
@@ -30,6 +32,9 @@ export class BroadcastsService {
 	/** Broadcasts with a Broadcaster now. */
 	public readonly liveCount$: Observable<number | null>;
 
+	// One poll tick at once, so a change shows without waiting for the next one.
+	private readonly refresh$ = new Subject<void>();
+
 	constructor(
 		networksService: NetworksService,
 	) {
@@ -38,7 +43,7 @@ export class BroadcastsService {
 			map((network: INetwork_S): string => network.id),
 			distinctUntilChanged(),
 			switchMap((networkId: string) =>
-				timer(0, POLL_MS).pipe(
+				merge(timer(0, POLL_MS), this.refresh$).pipe(
 					switchMap(() => from(api.api.networks({ networkId }).broadcasts.get())),
 					map((response): TPortalBroadcasts | null => (response.data && ('broadcasts' in response.data)) ? response.data : null),
 				),
@@ -52,6 +57,12 @@ export class BroadcastsService {
 		this.liveCount$ = this.broadcasts$.pipe(
 			map((data: TPortalBroadcasts | null): number | null => data && data.broadcasts.filter((b): boolean => b.broadcaster !== undefined).length),
 		);
+	}
+
+	/** Polls at once: call it after a change, such as a delete. */
+	public refresh(
+	): void {
+		this.refresh$.next();
 	}
 
 }

@@ -61,3 +61,49 @@ test('Broadcasts shows the sender, the receivers and the usage, and polls the AP
 	// A second request after the 5 s poll interval.
 	await expect.poll(() => calls, { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
 });
+
+test('FLUX-51: delete an offline Broadcast by hand; a live one has no delete', async ({ page }) => {
+	const barn = { name: 'barn-cam', createdAt: '2026-12-01T00:00:00.000Z', broadcaster: 'm/1/camera', receivers: 1, stats };
+	let gateGone: boolean = false;
+	let deletes: number = 0;
+
+	await page.route('**/api/networks/net-e2e/broadcasts', (route) =>
+		route.fulfill({
+			json: {
+				broadcasts: [
+					barn,
+					...(gateGone ? [] : [{ name: 'gate-cam', createdAt: '2026-12-01T00:00:00.000Z', receivers: 0, stats: null }]),
+				],
+				usage: { month: '2026-12', egressBytes: 0, receiverSeconds: 0, cacheByteSeconds: 0, egressBytesByBroadcast: {} },
+				limits: {},
+			},
+		}));
+
+	await page.route('**/api/networks/net-e2e/broadcasts/gate-cam', (route) => {
+		if (route.request().method() === 'DELETE') {
+			deletes++;
+			gateGone = true;
+
+			return route.fulfill({ status: 204 });
+		}
+
+		return route.fulfill({ status: 404 });
+	});
+
+	await page.goto('/dashboard/broadcasts');
+
+	const barnArticle = page.getByRole('article', { name: /barn-cam/ });
+	const gateArticle = page.getByRole('article', { name: /gate-cam/ });
+	await expect(barnArticle).toBeVisible({ timeout: 15_000 });
+
+	// A live Broadcast belongs to its Authority: the Portal offers no delete.
+	await expect(barnArticle.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+
+	// Delete the forgotten, offline one.
+	await gateArticle.getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.getByRole('button', { name: 'Delete Broadcast' }).click();
+
+	await expect(gateArticle).toHaveCount(0);
+	expect(deletes).toBe(1);
+});

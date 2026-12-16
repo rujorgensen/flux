@@ -132,7 +132,7 @@
   - :42 `FluxNetworkChannel.onRevoked`
   - :49 `FluxNetworkChannel.revoke`
 - `libs/flux/shared/connection/src/lib/flux-ws-connection.ts`
-  - :410 `FluxWebSocketConnection.leaveBroadcast`
+  - :413 `FluxWebSocketConnection.leaveBroadcast`
 - `libs/flux/shared/utils/src/lib/eventemitter.ts`
   - :23 `EventEmitter.off`
 - `libs/flux/shared/utils/src/lib/state-manager.util.ts`
@@ -149,10 +149,10 @@
 - `packages/flux/authority/src/lib/connector/flux-client-data.class.ts`
   - :24 `FluxClientData.onMessage`
 - `packages/flux/authority/src/lib/flux-authority-network.class.ts`
-  - :46 `FluxAuthorityNetworkConnection.onAgentConnected`
-  - :57 `FluxAuthorityNetworkConnection.onAgentDisconnected`
-  - :69 `FluxAuthorityNetworkConnection.removeAgentFromChannel`
-  - :82 `FluxAuthorityNetworkConnection.disconnectAgent`
+  - :47 `FluxAuthorityNetworkConnection.onAgentConnected`
+  - :58 `FluxAuthorityNetworkConnection.onAgentDisconnected`
+  - :70 `FluxAuthorityNetworkConnection.removeAgentFromChannel`
+  - :83 `FluxAuthorityNetworkConnection.disconnectAgent`
 - `packages/flux/mesh/src/_classes/web-rtc-client-interface.class.ts`
   - :34 `WebRTCClient.createOffer`
   - :47 `WebRTCClient.acceptOfferAndCreateAnswer`

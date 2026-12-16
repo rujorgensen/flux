@@ -42,6 +42,12 @@ export class NetworksService {
 
 	public readonly networks$: Observable<INetwork_S[]> = this._networks$.asObservable();
 	public readonly selectedNetwork$: Observable<INetwork_S | null> = this._selectedNetwork$.asObservable();
+
+	/** The selected network now, for one-shot actions such as a Broadcast delete. */
+	public get selectedNetwork(
+	): INetwork_S | null {
+		return this._selectedNetwork$.getValue();
+	}
 	public readonly isLoading$: Observable<boolean> = this._isLoading$.asObservable();
 	// Self-hosted instances are not subject to the SaaS network cap.
 	public readonly canCreateNetwork$: Observable<boolean>;

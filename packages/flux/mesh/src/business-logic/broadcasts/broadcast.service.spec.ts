@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import type { TAddress, TBroadcastName, TBroadcastOperation, TBroadcastRole, TNetworkId_S, TProcessAddress } from '@flux/shared/types';
+import { BROADCAST_LIST_ALL, type TAddress, type TBroadcastName, type TBroadcastOperation, type TBroadcastRole, type TNetworkId_S, type TProcessAddress } from '@flux/shared/types';
 import type { TConnectedClientSocket } from '../../connected-client-socket.types';
 import type { GlobalChannelPubsub } from '../../routing/global-channel/global-channel-pubsub.class';
 import type { BroadcastRepository, IProcessMember } from './broadcast.repository';
@@ -57,6 +57,12 @@ function setup(): IHarness {
 		},
 		claimSeat: () => Promise.resolve({ previousHolder: undefined }),
 		releaseSeat: () => Promise.resolve(true),
+		// The Broadcasts that 'b-list' returns.
+		readAll: () =>
+			Promise.resolve([
+				{ name: 'cam', createdAt: '2026-12-01T00:00:00.000Z', broadcaster: 'machine/1/a' as TAddress, receivers: 2 },
+				{ name: 'old-cam', createdAt: undefined, broadcaster: undefined, receivers: 0 },
+			]),
 	} as unknown as BroadcastRepository;
 
 	const pubsub = {
@@ -195,6 +201,51 @@ describe('BroadcastService', () => {
 			expect(await service.releaseProcess(PROCESS).then(() => 'resolved', (error: Error) => error.message))
 				.toBe(`Could not free 1 Broadcast entries of '${PROCESS}'`);
 			expect(members.map((member) => member.name)).toEqual(['cam' as TBroadcastName]);
+		});
+	});
+
+	describe('b-list (FLUX-51)', () => {
+		it('answers an Authority with every Broadcast, live or not', async () => {
+			const { service } = setup();
+			const sent: string[] = [];
+			const ws: TConnectedClientSocket = socket('authority', sent);
+
+			ws.data.isAuthority = true;
+
+			await service.handle(ws, op('b-list'), BROADCAST_LIST_ALL);
+
+			// A Broadcast from before the Mesh stored the creation time has no 'createdAt'.
+			expect(sent).toEqual([
+				'b-ok:b-list:*:'
+				+ '[{"name":"cam","live":true,"receivers":2,"createdAt":"2026-12-01T00:00:00.000Z"},'
+				+ '{"name":"old-cam","live":false,"receivers":0}]',
+			]);
+		});
+
+		it('closes the socket of an Agent that asks for the list', async () => {
+			const { service } = setup();
+			const closed: number[] = [];
+			const ws: TConnectedClientSocket = socket('agent', []);
+
+			(ws as unknown as { close: (code: number) => void; }).close = (code: number): void => {
+				closed.push(code);
+			};
+
+			await service.handle(ws, op('b-list'), BROADCAST_LIST_ALL);
+
+			expect(closed).toEqual([4000]);
+		});
+
+		it('refuses a list that names a Broadcast', async () => {
+			const { service } = setup();
+			const sent: string[] = [];
+			const ws: TConnectedClientSocket = socket('authority', sent);
+
+			ws.data.isAuthority = true;
+
+			await service.handle(ws, op('b-list'), 'cam');
+
+			expect(sent).toEqual(['b-err:b-list:cam:Invalid Broadcast name']);
 		});
 	});
 });
