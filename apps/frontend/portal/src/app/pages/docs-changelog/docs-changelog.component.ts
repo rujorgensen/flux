@@ -29,6 +29,17 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.57',
+			date: '2026-12-16',
+			tag: 'patch',
+			highlights: [
+				'flux-agent and flux-authority list nanoid as a dependency (FLUX-48).',
+			],
+			fixed: [
+				'A filtered install (for example bun install --filter in a Docker build) no longer fails with Could not resolve: "nanoid".',
+			],
+		},
+		{
 			version: '0.0.55',
 			date: '2026-12-14',
 			tag: 'minor',
