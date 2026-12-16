@@ -1,0 +1,337 @@
+/**
+ * Live Cache model in the Mesh (ADR-0007): every Cache Key's last value sits in
+ * the cache Dragonfly, a Cache Subscriber gets the current value on join and
+ * then every change, and a Cache Writer needs the Authority's approval.
+ *
+ * Rules:
+ * - the payload is opaque: the Mesh stores and fans out the string unchanged,
+ *   it never parses it;
+ * - the write decision of the Authority is asked once per socket per key and
+ *   then cached for the socket's life — the Authority revokes by removing the
+ *   Agent, not by answering differently on the next write;
+ * - a write never echoes to the writing socket, like a Channel publish: the
+ *   SDK feeds the written value into its own stream;
+ * - the operations of one socket on one key run one at a time, so a leave
+ *   cannot overtake its join.
+ */
+import {
+	CACHE_CURRENT,
+	CACHE_DELETE,
+	CACHE_ERROR,
+	CACHE_ERROR_NOT_AUTHORIZED,
+	CACHE_ERROR_VALUE_TOO_LARGE,
+	CACHE_GONE,
+	CACHE_JOIN,
+	CACHE_LEAVE,
+	CACHE_SET,
+	CACHE_UPDATE,
+	type TCacheKeyName,
+	type TCacheOperation,
+	type TNetworkId_S,
+	MAX_CACHE_VALUE_BYTES,
+	validateCacheKeyNameOrThrow,
+} from '@flux/shared/types';
+import { PicoLogger } from '@utils/pico-logger';
+import type { TConnectedClientSocket } from '../../connected-client-socket.types';
+import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
+import type { RedisConnection } from '../../routing/redis/redis-connection.class';
+import type { CacheStore } from './cache-store.class';
+
+/** Asks the network's Authority whether this Agent may write this key. */
+export type TAuthorizeCacheWrite = (
+	ws: TConnectedClientSocket,
+	keyName: TCacheKeyName,
+) => Promise<unknown>;
+
+const cacheTopic = (
+	networkId: TNetworkId_S,
+	keyName: TCacheKeyName,
+): TGlobalChannel => `networks/${networkId}/cache/${keyName}` as TGlobalChannel;
+
+export class CacheService {
+
+	// The last queued operation of each socket, per key.
+	private readonly queues: WeakMap<TConnectedClientSocket, Map<string, Promise<void>>> = new WeakMap();
+	// The keys each subscribed socket listens to.
+	private readonly subscriptions: WeakMap<TConnectedClientSocket, Set<TCacheKeyName>> = new WeakMap();
+	// The keys each socket holds write approval for.
+	private readonly writeApprovals: WeakMap<TConnectedClientSocket, Set<TCacheKeyName>> = new WeakMap();
+	// Local subscribers per topic: the Redis subscription ends with the last.
+	private readonly topicMembers: Map<TGlobalChannel, number> = new Map();
+
+	constructor(
+		private readonly _cacheStore: CacheStore,
+		private readonly _globalChannelPubsub: GlobalChannelPubsub,
+		// Publishes the network-wide cache events the Portal meters (FLUX-60).
+		private readonly _redisConnection: RedisConnection,
+		private readonly _authorizeCacheWrite: TAuthorizeCacheWrite,
+	) {}
+
+	/**
+	 * Handles `{op}:{key}[:{payload}]` from a client. Answers with `c-cur` on a
+	 * join and `c-err` on a failure; a set or delete fans out silently to the
+	 * subscribers.
+	 */
+	public handle(
+		ws: TConnectedClientSocket,
+		operation: TCacheOperation,
+		rest: string,
+	): Promise<void> {
+		const queues: Map<string, Promise<void>> = this.queues.get(ws) ?? new Map();
+		this.queues.set(ws, queues);
+
+		// `answer` never rejects, so the queue never breaks.
+		const key: string = rest.split(':', 1)[0] ?? '';
+		const queued: Promise<void> = (queues.get(key) ?? Promise.resolve())
+			.then(() => this.answer(ws, operation, rest));
+
+		queues.set(key, queued);
+		void queued.then(() => {
+			if (queues.get(key) === queued) {
+				queues.delete(key);
+			}
+		});
+
+		return queued;
+	}
+
+	/**
+	 * Frees the subscriptions of a closed socket.
+	 */
+	public leaveAll(
+		ws: TConnectedClientSocket,
+	): void {
+		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
+
+		for (const keyName of keys) {
+			this.unsubscribe(ws, keyName);
+		}
+	}
+
+	// ****************************************************************************
+	// *** Internal Helpers
+	// ****************************************************************************
+
+	private async answer(
+		ws: TConnectedClientSocket,
+		operation: TCacheOperation,
+		rest: string,
+	): Promise<void> {
+		const firstColon: number = rest.indexOf(':');
+		const keyNameString: string = firstColon === -1 ? rest : rest.slice(0, firstColon);
+		const payload: string = firstColon === -1 ? '' : rest.slice(firstColon + 1);
+
+		try {
+			validateCacheKeyNameOrThrow(keyNameString);
+		} catch {
+			ws.send(`${CACHE_ERROR}:${operation}:*:invalid-key-name`);
+
+			return;
+		}
+
+		const keyName: TCacheKeyName = keyNameString as TCacheKeyName;
+
+		switch (operation) {
+			case CACHE_JOIN: {
+				await this.join(ws, keyName);
+
+				return;
+			}
+			case CACHE_LEAVE: {
+				this.leave(ws, keyName);
+
+				return;
+			}
+			case CACHE_SET: {
+				await this.set(ws, keyName, payload);
+
+				return;
+			}
+			case CACHE_DELETE: {
+				await this.remove(ws, keyName);
+
+				return;
+			}
+		}
+	}
+
+	private async join(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+	): Promise<void> {
+		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
+
+		// A repeat join is idempotent: it answers with the current value again.
+		if (keys.has(keyName)) {
+			const currentAgain: string | null = await this._cacheStore.read(ws.data.networkId, keyName);
+			ws.send(
+				currentAgain === null
+					? `${CACHE_CURRENT}:${keyName}`
+					: `${CACHE_CURRENT}:${keyName}:${currentAgain}`,
+			);
+
+			return;
+		}
+
+		// The current value first, so no update can overtake it: the store read
+		// happens before the topic subscription, and the queued operations of
+		// this socket on this key cannot interleave.
+		const current: string | null = await this._cacheStore.read(ws.data.networkId, keyName);
+		ws.send(
+			current === null
+				? `${CACHE_CURRENT}:${keyName}` // No payload segment: the key is absent.
+				: `${CACHE_CURRENT}:${keyName}:${current}`,
+		);
+
+		const topic: TGlobalChannel = cacheTopic(ws.data.networkId, keyName);
+		ws.subscribe(topic);
+
+		const members: number = (this.topicMembers.get(topic) ?? 0) + 1;
+		this.topicMembers.set(topic, members);
+
+		if (members === 1) {
+			void this._globalChannelPubsub.listen(topic);
+		}
+
+		keys.add(keyName);
+		this.subscriptions.set(ws, keys);
+	}
+
+	private leave(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+	): void {
+		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
+
+		if (!keys.has(keyName)) {
+			return;
+		}
+
+		this.unsubscribe(ws, keyName);
+	}
+
+	// Removes one subscription and releases the topic with the last one.
+	private unsubscribe(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+	): void {
+		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
+		keys.delete(keyName);
+
+		const topic: TGlobalChannel = cacheTopic(ws.data.networkId, keyName);
+		ws.unsubscribe(topic);
+
+		const members: number = (this.topicMembers.get(topic) ?? 1) - 1;
+
+		if (members <= 0) {
+			this.topicMembers.delete(topic);
+			void this._globalChannelPubsub.unlisten(topic);
+		} else {
+			this.topicMembers.set(topic, members);
+		}
+	}
+
+	private async set(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+		payload: string,
+	): Promise<void> {
+		// One value may not exceed 32 MB (ADR-0007).
+		if (Buffer.byteLength(payload, 'utf8') > MAX_CACHE_VALUE_BYTES) {
+			ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_VALUE_TOO_LARGE}`);
+
+			return;
+		}
+
+		if (!(await this.mayWrite(ws, keyName))) {
+			ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`);
+
+			return;
+		}
+
+		await this._cacheStore.write(ws.data.networkId, keyName, payload);
+
+		await this.publishChange(
+			ws,
+			keyName,
+			`${CACHE_UPDATE}:${keyName}:${payload}`,
+			Buffer.byteLength(payload, 'utf8'),
+		);
+	}
+
+	private async remove(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+	): Promise<void> {
+		if (!(await this.mayWrite(ws, keyName))) {
+			ws.send(`${CACHE_ERROR}:${CACHE_DELETE}:${keyName}:${CACHE_ERROR_NOT_AUTHORIZED}`);
+
+			return;
+		}
+
+		await this._cacheStore.remove(ws.data.networkId, keyName);
+
+		await this.publishChange(
+			ws,
+			keyName,
+			`${CACHE_GONE}:${keyName}`,
+			0,
+		);
+	}
+
+	// Fans the change out to every subscriber on every Process, and to the
+	// Portal's network-wide metering event. The writing socket is skipped
+	// locally, like a Channel publish (ADR-0001).
+	private async publishChange(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+		message: string,
+		payloadBytes: number,
+	): Promise<void> {
+		await Promise.all([
+			this._globalChannelPubsub.publish(
+				cacheTopic(ws.data.networkId, keyName),
+				message,
+				ws,
+			),
+			this._redisConnection
+				.publishGlobal(ws.data.networkId, 'cache-change', `${message.split(':', 2).join(':')}:${payloadBytes}`)
+				.catch((error: unknown): number => {
+					PicoLogger.warn(`Could not publish the cache change of '${keyName}': ${String(error)}`, 'cache');
+
+					return 0;
+				}),
+		]);
+	}
+
+	// Asks the Authority once per socket per key; the answer stands for the
+	// socket's life.
+	private async mayWrite(
+		ws: TConnectedClientSocket,
+		keyName: TCacheKeyName,
+	): Promise<boolean> {
+		const approvals: Set<TCacheKeyName> = this.writeApprovals.get(ws) ?? new Set();
+
+		if (approvals.has(keyName)) {
+			return true;
+		}
+
+		try {
+			const authorized: unknown = await this._authorizeCacheWrite(ws, keyName);
+
+			if (authorized === true) {
+				approvals.add(keyName);
+				this.writeApprovals.set(ws, approvals);
+
+				return true;
+			}
+
+			return false;
+		} catch (error) {
+			PicoLogger.error(`Failed to authorize the cache write of '${keyName}': ${error instanceof Error ? error.message : 'Unknown error'}`, 'cache');
+
+			return false;
+		}
+	}
+
+}

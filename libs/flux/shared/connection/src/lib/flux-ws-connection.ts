@@ -23,6 +23,7 @@ import {
 	isAddress,
 	type TBroadcastName,
 	type TBroadcastRole,
+	type TCacheKeyName,
 	type TFluxWebSocketClientMessage,
 	BROADCAST_CREATE,
 	BROADCAST_DELETE,
@@ -57,6 +58,15 @@ export type TBroadcastAuthCallback<T> = (
 	broadcastName: TBroadcastName,
 	identification: T,
 ) => Promise<TBroadcastRole | false>;
+
+/**
+ * Decides whether an Agent may write a Live Cache key (ADR-0007). Without a
+ * callback, the Authority refuses every write.
+ */
+export type TCacheWriteAuthCallback<T> = (
+	keyName: TCacheKeyName,
+	identification: T,
+) => Promise<boolean>;
 
 // Breathing room before signing on again, so a mesh that is restarting is not hit
 // the instant it drops the socket. The sign-on itself retries with backoff from there.
@@ -328,6 +338,7 @@ export class FluxWebSocketConnection {
 		authorizeAgentConnection: TAuthorizeCallback<T>,
 		authorizeChannelAccess: TChannnelAuthCallback<M>,
 		authorizeBroadcastAccess?: TBroadcastAuthCallback<M>,
+		authorizeCacheWrite?: TCacheWriteAuthCallback<M>,
 	): Promise<void> {
 		const webSocketClient: FluxWebSocketClientConnection = await this.connect();
 
@@ -348,6 +359,11 @@ export class FluxWebSocketConnection {
 		// * 3 Register function for authorizing a Broadcast. Without a callback, every Agent is refused.
 		webSocketClient
 			.registerMethod('authorizeBroadcastAccess', authorizeBroadcastAccess ?? ((): Promise<false> => Promise.resolve(false)));
+
+		// * 4 Register function for authorizing a Live Cache write. Without a
+		// callback, every write is refused (ADR-0007).
+		webSocketClient
+			.registerMethod('authorizeCacheWrite', authorizeCacheWrite ?? ((): Promise<false> => Promise.resolve(false)));
 
 		// TODO: WAIT FOR CONNECTION TO BE ACCEPTED
 		return Promise.resolve(void 0);

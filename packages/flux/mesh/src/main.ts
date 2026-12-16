@@ -34,6 +34,12 @@ import {
 	BROADCAST_DELETE,
 	BROADCAST_JOIN,
 	BROADCAST_LEAVE,
+	CACHE_JOIN,
+	CACHE_LEAVE,
+	CACHE_SET,
+	CACHE_DELETE,
+	type TCacheKeyName,
+	type TCacheOperation,
 } from '@flux/shared/types';
 import * as Bun from 'bun';
 import { nanoid } from 'nanoid';
@@ -67,6 +73,7 @@ import type {
 import * as nodeURL from 'node:url';
 import {
 	type RedisConnection,
+	getCacheRedisConnection,
 	getMeshRedisConnection,
 } from './routing/redis/redis-connection.class';
 import { GlobalChannelPubsub, type TGlobalChannel } from './routing/global-channel/global-channel-pubsub.class';
@@ -91,6 +98,8 @@ import { decodeFrame } from './routing/machine-path/frame.utils';
 import { ChannelDelivery } from './routing/channel-delivery/channel-delivery.class';
 import { BroadcastRepository } from './business-logic/broadcasts/broadcast.repository';
 import { BroadcastService } from './business-logic/broadcasts/broadcast.service';
+import { CacheStore } from './business-logic/cache/cache-store.class';
+import { CacheService } from './business-logic/cache/cache.service';
 
 PicoLogger.configure({
 	allowScopes: '*',
@@ -154,6 +163,7 @@ export class FluxMeshServer {
 	private readonly globalChannelPubsub: GlobalChannelPubsub;
 	private readonly channelManager: NetworkChannelManager;
 	private readonly broadcastService: BroadcastService;
+	private readonly cacheService: CacheService;
 	private readonly agentManager: AgentManager;
 	// Listens for kicks sent by the Portal; without it an authority kick reaches no process.
 	private readonly authorityManager: AuthorityManager;
@@ -226,7 +236,7 @@ export class FluxMeshServer {
 		const processMessageRouter: ProcessMessageRouter = new ProcessMessageRouter(this.machinePath);
 
 		const globalRPCClient: GlobalRPCClient<
-			'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess'
+			'authorizeAgentConnection' | 'authorizeChannelAccess' | 'authorizeBroadcastAccess' | 'authorizeCacheWrite'
 		> = new GlobalRPCClient(outgoingMessageRouter, processMessageRouter);
 
 		// An arrow: the socket handlers below are methods with their own `this`.
@@ -566,6 +576,20 @@ export class FluxMeshServer {
 							return;
 						}
 
+						case CACHE_JOIN:
+						case CACHE_LEAVE:
+						case CACHE_SET:
+						case CACHE_DELETE: {
+							// `handle` never rejects: it answers with c-err itself.
+							void this.cacheService.handle(
+								ws,
+								packageType as TCacheOperation,
+								message_.substring(message_.indexOf(':') + 1),
+							);
+
+							return;
+						}
+
 						case NETWORK_CHANNEL_PUBLISH: {
 							const firstColon = message_.indexOf(':');
 							const secondColon = message_.indexOf(':', firstColon + 1);
@@ -800,6 +824,7 @@ export class FluxMeshServer {
 					() => this.networkAgentService,
 					(networkId: TNetworkId_S, channelName: TChannelName) => this.channelDelivery.removeLocalMember(networkId, channelName),
 					(ws: TConnectedClientSocket) => this.broadcastService.leaveAll(ws),
+					(ws: TConnectedClientSocket) => this.cacheService.leaveAll(ws),
 				),
 
 				// The socket is ready to receive more data
@@ -845,6 +870,21 @@ export class FluxMeshServer {
 			this.machinePath,
 			this.channelManager,
 			processAddress,
+		);
+		this.cacheService = new CacheService(
+			new CacheStore(getCacheRedisConnection()),
+			this.globalChannelPubsub,
+			this.redisConnection,
+			async (
+				ws: TConnectedClientSocket,
+				keyName: TCacheKeyName,
+			): Promise<unknown> =>
+				globalRPCClient.call(
+					await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
+					'authorizeCacheWrite',
+					keyName,
+					ws.data.claim,
+				),
 		);
 		this.networkAgentService = new NetworkAgentService(
 			networkAgentRedisCache,

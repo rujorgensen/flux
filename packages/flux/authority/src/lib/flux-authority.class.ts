@@ -32,6 +32,7 @@ import {
 import {
 	type FluxWebSocketConnection,
 	type TBroadcastAuthCallback,
+	type TCacheWriteAuthCallback,
 	createWSConnection,
 } from '@flux/shared/connection';
 import { FluxAuthorityNetworkConnection } from './flux-authority-network.class';
@@ -43,6 +44,7 @@ interface IRegisterAuthorityConfiguration<T, M> {
 	authorizeAgentConnection: TAuthorizeCallback<T>; // Callback to authorize agent connections
 	authorizeChannelAccess: TChannnelAuthCallback<M>; // Callback to authorize channel connections
 	authorizeBroadcastAccess?: TBroadcastAuthCallback<M>; // Grants the Broadcaster seat or receive rights. Without it, Broadcasts refuse every Agent.
+	authorizeCacheWrite?: TCacheWriteAuthCallback<M>; // Approves Live Cache writes. Without it, the cache refuses every write (ADR-0007).
 }
 
 export class FluxAuthority {
@@ -142,6 +144,7 @@ export class FluxAuthority {
 					registerAuthorityConfiguration.authorizeAgentConnection,
 					registerAuthorityConfiguration.authorizeChannelAccess,
 					registerAuthorityConfiguration.authorizeBroadcastAccess,
+					registerAuthorityConfiguration.authorizeCacheWrite,
 				);
 
 			return Promise.resolve(new FluxAuthorityNetworkConnection(this.fluxWebSocketConnection));

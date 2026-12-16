@@ -47,6 +47,22 @@ export const getMeshRedisConnection = (
 	return redisConnection;
 };
 
+let cacheRedisConnection: RedisConnection | undefined;
+
+/**
+ * The Live Cache store connection (ADR-0007). FLUX_CACHE_REDIS_URL points at
+ * a dedicated Dragonfly instance; without it the cache shares the Mesh's. The
+ * separate instance is a deployment choice — the wire behavior is the same.
+ */
+export const getCacheRedisConnection = (
+): RedisConnection => {
+	cacheRedisConnection ??= process.env['FLUX_CACHE_REDIS_URL']
+		? new RedisConnection(process.env['FLUX_CACHE_REDIS_URL'])
+		: getMeshRedisConnection();
+
+	return cacheRedisConnection;
+};
+
 export type MessageCallback = (message: string, channel?: string) => unknown;
 
 interface INetworkChannelListener {
@@ -160,6 +176,9 @@ export class RedisConnection {
 		};
 
 		this.hash = {
+			// Plain string commands, for the Live Cache store (ADR-0007).
+			get: hashClient.get.bind(hashClient),
+			set: hashClient.set.bind(hashClient),
 			sadd: hashClient.sadd.bind(hashClient),
 			hset: hashClient.hset.bind(hashClient),
 			hget: hashClient.hget.bind(hashClient),
@@ -366,7 +385,8 @@ export class RedisConnection {
 			| 'channel-count'
 			| 'channel-updated'
 			| 'channel-deleted'
-			| 'broadcast-state',
+			| 'broadcast-state'
+			| 'cache-change',
 		message: string,
 	): Promise<number> {
 		return await this.pubSub
@@ -391,7 +411,8 @@ export class RedisConnection {
 			| 'channel-count'
 			| 'channel-updated'
 			| 'channel-deleted'
-			| 'broadcast-state',
+			| 'broadcast-state'
+			| 'cache-change',
 		callback: (data: string) => void,
 	): Promise<void> {
 		return this.pubSub
