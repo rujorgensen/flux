@@ -62,6 +62,18 @@ RUN bun run apps/backend/portal/build.js --projectRoot=apps/backend/portal
 RUN bunx nx run @flux/portal-ui:build:production --verbose --skip-nx-cache
 
 # ******************************************************************************
+# *** PRISMA CLI STAGE
+# ******************************************************************************
+# The Prisma CLI for `migrate deploy` at start, installed at build time: a start
+# must not download it (FLUX-65). Keep the version equal to the prisma catalog
+# in package.json.
+FROM base AS prisma-cli
+
+WORKDIR /prisma-cli
+
+RUN bun add prisma@7.10.1
+
+# ******************************************************************************
 # *** DEPLOY STAGE
 # ******************************************************************************
 # Copy production dependencies and source code into final image
@@ -71,6 +83,7 @@ COPY package.json ./
 COPY prisma ./prisma/
 COPY --from=build ./src/dist ./dist
 COPY --from=install ./src/@prisma-types/flux  ./@prisma-types/flux
+COPY --from=prisma-cli /prisma-cli/node_modules ./node_modules
 
 # Run the app as bun_user
 RUN addgroup -S app_group && adduser -S bun_user -G app_group

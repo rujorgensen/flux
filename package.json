@@ -20,7 +20,7 @@
 		"//-02c": "// ****************************************************************************",
 		"prisma:generate:portal": "rm -rf ./@prisma-types && bunx --bun prisma@7.10.1 generate --config=./prisma/prisma.config.ts",
 		"prisma:migrate:dev:portal": "bunx --bun prisma@7.10.1 migrate dev --config=./prisma/prisma.config.ts --name=rerun-better-auth",
-		"prisma:deploy": "bunx --bun prisma@7.10.1 migrate deploy --config=./prisma/prisma.config.ts",
+		"prisma:deploy": "bunx --bun prisma migrate deploy --config=./prisma/prisma.config.ts",
 		"prisma:studio": "bunx --bun prisma@7.10.1 studio --config=./prisma/prisma.config.ts",
 		"prisma:seed:portal": "bunx --bun prisma@7.10.1 db seed --config=./prisma/prisma.config.ts",
 		"//-03a": "// ****************************************************************************",
