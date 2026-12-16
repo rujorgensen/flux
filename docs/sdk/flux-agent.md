@@ -62,6 +62,56 @@ because Agents run on untrusted machines.
   - With the `secretKey` option, every Agent of the Broadcast encrypts the Frame payloads end to end (AES-GCM, a key per Broadcast). All Agents need the same `secretKey`. The Relay sees only the Frame header (Track, keyframe flag, timestamp, size).
   - A Broadcaster replaced by a newer one gets `removed` (`Seat taken`, or the Relay's reason). A handle that the Authority refuses when it renews its Relay ticket (every 2 minutes) or reconnects to the Relay also gets `removed` (or `deleted`). `agent.disconnect()` closes the Relay paths of all handles.
 
+## Live Cache — typed shared state (ADR-0007)
+
+A **Live Cache key** is a typed, network-scoped value: Flux stores the last value a Cache Writer
+set, pushes every change to every Cache Subscriber live, and answers a new subscriber with the
+current value at once. One contract holds the key name and the TypeBox schema together, so both
+ends derive their types from it — a wrong key-schema pairing does not compile.
+
+```ts
+import { defineLiveCache } from '@persistica/flux-agent';
+import { Type } from '@sinclair/typebox';
+
+// contracts/live-cache.ts — one definition, both ends import it
+const sensorCache = defineLiveCache('sensor-reading', Type.Object({
+    celsius: Type.Number(),
+    at: Type.Date(),          // exotic types need the superjson codec
+}), { codec: 'superjson' });
+
+// any member may read
+const cache = await connection.cache(sensorCache);
+cache.value((v) => {
+    // the current value at once, then every change; undefined = absent or deleted
+    console.log('sensor', v?.celsius, v?.at instanceof Date);
+});
+cache.onError((error) => { /* schema mismatch or refusal, with the raw value attached */ });
+
+// writes need the Authority's authorizeCacheWrite approval
+cache.set({ celsius: 21.4, at: new Date() });
+cache.delete();
+cache.leave();
+```
+
+- `defineLiveCache(key, schema, { codec })` — key rules as a Channel name (letters, numbers, dashes,
+  at most 100). `codec` is `'json'` (default) or `'superjson'` for `Date`, `BigInt`, `RegExp` and
+  `undefined` fields: Date in, Date out. A schema the codec cannot carry refuses to build, at
+  definition time.
+- `connection.cache(contract) → Promise<handle>` — the handle resolves with the stored value; a
+  second call gets the same handle. Rejects with `not-authorized` when the Mesh refuses the join.
+- `cache.value(cb)` — one stream: the current value on subscribe, then every change, and `undefined`
+  when the key is deleted or never existed. JSON cannot hold `undefined`, so the absent state cannot
+  collide with real data.
+- `cache.set(value)` — the contract's schema check runs first and throws at once on a bad shape.
+  The value feeds this handle's own stream (the Mesh never echoes to the writer).
+- `cache.onError(cb)` — loud, never a silent drop: a value that fails this build's schema (a newer
+  writer elsewhere), a payload the codec cannot read, or a Mesh refusal (`value-too-large`,
+  `not-authorized`, `quota-exceeded`). A rejected message is a report, not a death: the stream stays
+  alive.
+- Limits: one value is at most 32 MB. A network's storage quota and monthly transfer allowance
+  come from its subscription; above them a write answers `quota-exceeded`.
+- After a reconnect the SDK joins every key again and the streams refresh from the stored values.
+
 ## Network states — `TNetworkConnectionState`
 
 | State | Meaning |
