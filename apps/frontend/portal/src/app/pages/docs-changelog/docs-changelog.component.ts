@@ -29,6 +29,19 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.64',
+			date: '2026-12-16',
+			tag: 'major',
+			highlights: [
+				'Live Cache reads now need the Authority\'s approval: the new authorizeCacheSubscriber callback decides when an Agent opens a Cache Subscriber (FLUX-66).',
+			],
+			changed: [
+				'Breaking: the Authority option authorizeCacheWrite is renamed authorizeCacheWriter.',
+				'Breaking: without authorizeCacheSubscriber, every Cache Subscriber is refused. cacheSubscriber() rejects with not-authorized, and a refused subscriber gets no value.',
+				'The Mesh keeps an approval per socket per key, so a repeat join or a rejoin on the same socket does not ask again. A refused rejoin after a reconnect goes to the subscriber\'s onError.',
+			],
+		},
+		{
 			version: '0.0.63',
 			date: '2026-12-16',
 			tag: 'major',

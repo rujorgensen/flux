@@ -57,11 +57,19 @@ export const MAX_CACHE_VALUE_BYTES = 32 * 1024 * 1024;
 export type TCacheOperation = 'c-join' | 'c-leave' | 'c-wr' | 'c-set' | 'c-del';
 
 /**
- * Callback to authorize a Cache Writer (ADR-0007): the Authority answers for
- * each Cache Key when an Agent opens a writer. Same shape as the channel and Broadcast callbacks. Without
- * one, the Authority refuses every write.
+ * Callback to authorize a Cache Subscriber (ADR-0007): the Authority answers for
+ * each Cache Key when an Agent joins it. Without one, the Authority refuses every subscriber.
  */
-export type TCacheWriteAuthCallback<M> = (
+export type TCacheSubscriberAuthCallback<M> = (
+	keyName: TCacheKeyName,
+	identification: M,
+) => Promise<boolean>;
+
+/**
+ * Callback to authorize a Cache Writer (ADR-0007): the Authority answers for
+ * each Cache Key when an Agent opens a writer. Without one, the Authority refuses every write.
+ */
+export type TCacheWriterAuthCallback<M> = (
 	keyName: TCacheKeyName,
 	identification: M,
 ) => Promise<boolean>;

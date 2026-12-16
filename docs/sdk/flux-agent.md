@@ -79,8 +79,8 @@ const sensorCache = defineLiveCache('sensor-reading', Type.Object({
     at: Type.Date(),          // exotic types need the superjson codec
 }), { codec: 'superjson' });
 
-// Cache Subscriber: any member may read
-const reader = await connection.cacheSubscriber(sensorCache);
+// Cache Subscriber: the Authority's authorizeCacheSubscriber decides when it opens
+const reader = await connection.cacheSubscriber(sensorCache);   // rejects with not-authorized
 reader.value((v) => {
     // the current value at once, then every change; undefined = absent or deleted
     console.log('sensor', v?.celsius, v?.at instanceof Date);
@@ -88,7 +88,7 @@ reader.value((v) => {
 reader.onError((error) => { /* schema mismatch or decode failure, with the raw value attached */ });
 reader.leave();
 
-// Cache Writer: the Authority's authorizeCacheWrite decides when it opens
+// Cache Writer: the Authority's authorizeCacheWriter decides when it opens
 const writer = await connection.cacheWriter(sensorCache);   // rejects with not-authorized
 writer.set({ celsius: 21.4, at: new Date() });
 writer.delete();
@@ -99,8 +99,9 @@ writer.onError((error) => { /* value-too-large, quota-exceeded */ });
   at most 100). `codec` is `'json'` (default) or `'superjson'` for `Date`, `BigInt`, `RegExp` and
   `undefined` fields: Date in, Date out. A schema the codec cannot carry refuses to build, at
   definition time.
-- `connection.cacheSubscriber(contract) → Promise<FluxCacheSubscriber>` — resolves with the stored
-  value; a second call gets the same handle. It has `value`, `onError` and `leave`, and no write
+- `connection.cacheSubscriber(contract) → Promise<FluxCacheSubscriber>` — asks the Authority once,
+  when it opens, and rejects with `not-authorized` when it refuses. It resolves with the stored
+  value; a second call gets the same handle. A refused rejoin after a reconnect goes to `onError`. It has `value`, `onError` and `leave`, and no write
   methods.
 - `connection.cacheWriter(contract) → Promise<FluxCacheWriter>` — asks the Authority once, when it
   opens, and rejects with `not-authorized` when it refuses. The approval stands for the socket's

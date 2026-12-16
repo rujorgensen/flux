@@ -12,7 +12,7 @@ import type { TConnectedClientSocket } from '../../connected-client-socket.types
 import type { GlobalChannelPubsub } from '../../routing/global-channel/global-channel-pubsub.class';
 import type { CacheStore } from './cache-store.class';
 import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
-import { CacheService } from './cache.service';
+import { CacheService, type TCacheRole } from './cache.service';
 
 const NETWORK: TNetworkId_S = 'network' as TNetworkId_S;
 
@@ -28,9 +28,9 @@ interface IHarness {
 	calls: string[];
 	// The "Redis" store: key → payload.
 	store: Map<string, string>;
-	// Authorize answers by key; default allows everything.
-	authorize: (keyName: TCacheKeyName) => unknown;
-	// How often the Authority was asked.
+	// Authorize answers by role and key; default allows everything.
+	authorize: (role: TCacheRole, keyName: TCacheKeyName) => unknown;
+	// How often the Authority was asked, as `{role}:{key}`.
 	authorizeCalls: string[];
 	// The messages fanned out on a topic.
 	published: [string, string][];
@@ -142,10 +142,10 @@ function setup(): IHarness {
 				return Promise.resolve(1);
 			},
 		} as unknown as import('../../routing/redis/redis-connection.class').RedisConnection,
-		(_ws: TConnectedClientSocket, keyName: TCacheKeyName) => {
-			authorizeCalls.push(keyName);
+		(_ws: TConnectedClientSocket, role: TCacheRole, keyName: TCacheKeyName) => {
+			authorizeCalls.push(`${role}:${keyName}`);
 
-			return Promise.resolve(harness.authorize(keyName));
+			return Promise.resolve(harness.authorize(role, keyName));
 		},
 		usage,
 	);
@@ -233,13 +233,112 @@ describe('CacheService', () => {
 		expect(sent.filter((m: string) => m.startsWith('sub:'))).toEqual([`sub:${topic}`]);
 	});
 
+	it('asks the Authority on a join, and keeps the approval for the socket', async () => {
+		const { service, authorizeCalls } = setup();
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await service.handle(ws, CACHE_JOIN, KEY);
+		await service.handle(ws, CACHE_LEAVE, KEY);
+		await service.handle(ws, CACHE_JOIN, KEY);
+
+		expect(authorizeCalls).toEqual([`subscriber:${KEY}`]);
+		expect(sent.filter((m: string) => m.startsWith('c-cur'))).toEqual([`c-cur:${KEY}`, `c-cur:${KEY}`]);
+	});
+
+	it('refuses a join the Authority does not approve: no value, no subscription, and asks again next time', async () => {
+		const harness = setup();
+		harness.store.set(`${NETWORK}/${KEY}`, '{"v":1}');
+		harness.authorize = (): unknown => false;
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_JOIN, KEY);
+		await harness.service.handle(ws, CACHE_JOIN, KEY);
+
+		expect(sent).toEqual([
+			`c-err:c-join:${KEY}:not-authorized`,
+			`c-err:c-join:${KEY}:not-authorized`,
+		]);
+		expect(harness.calls).toEqual([]);
+		expect([...harness.listening]).toEqual([]);
+		expect(harness.authorizeCalls).toEqual([`subscriber:${KEY}`, `subscriber:${KEY}`]);
+	});
+
+	it('refuses a join when the Authority throws', async () => {
+		const harness = setup();
+		harness.authorize = (): unknown => {
+			throw new Error('down');
+		};
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_JOIN, KEY);
+
+		expect(sent).toEqual([`c-err:c-join:${KEY}:not-authorized`]);
+		expect([...harness.listening]).toEqual([]);
+	});
+
+	it('keeps both approvals and subscriptions when two keys open on one socket at once', async () => {
+		const { service, store, listening } = setup();
+		const other: TCacheKeyName = 'other' as TCacheKeyName;
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await Promise.all([
+			service.handle(ws, CACHE_WRITER_OPEN, KEY),
+			service.handle(ws, CACHE_WRITER_OPEN, other),
+			service.handle(ws, CACHE_JOIN, KEY),
+			service.handle(ws, CACHE_JOIN, other),
+		]);
+		await service.handle(ws, CACHE_SET, `${KEY}:{"v":1}`);
+		await service.handle(ws, CACHE_SET, `${other}:{"v":2}`);
+
+		expect(store.get(`${NETWORK}/${KEY}`)).toBe('{"v":1}');
+		expect(store.get(`${NETWORK}/${other}`)).toBe('{"v":2}');
+
+		// Both subscriptions are known, so a close releases both topics.
+		service.leaveAll(ws);
+		expect([...listening]).toEqual([]);
+	});
+
+	it('does not subscribe a socket that closed while its join waited for the Authority', async () => {
+		const harness = setup();
+		let approve: (value: boolean) => void = (): void => undefined;
+		harness.authorize = (): unknown =>
+			new Promise((resolve: (value: boolean) => void): void => {
+				approve = resolve;
+			});
+		const ws = socket('a');
+
+		const joining: Promise<void> = harness.service.handle(ws, CACHE_JOIN, KEY);
+		await Bun.sleep(0);
+		harness.service.leaveAll(ws);
+		approve(true);
+		await joining;
+
+		expect([...harness.listening]).toEqual([]);
+	});
+
+	it('keeps a subscriber approval apart from a writer approval', async () => {
+		const harness = setup();
+		harness.authorize = (role: TCacheRole): unknown => role === 'subscriber';
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_JOIN, KEY);
+		await harness.service.handle(ws, CACHE_WRITER_OPEN, KEY);
+
+		expect(sent).toEqual([`c-cur:${KEY}`, `sub:${topic}`, `c-err:c-wr:${KEY}:not-authorized`]);
+	});
+
 	it('asks the Authority when a writer opens, then writes through without asking again', async () => {
 		const { service, store, published, authorizeCalls } = setup();
 		const sent: string[] = [];
 		const ws = socket('a', sent);
 
 		await openWriter(service, ws, sent);
-		expect(authorizeCalls).toEqual([KEY]);
+		expect(authorizeCalls).toEqual([`writer:${KEY}`]);
 
 		await service.handle(ws, CACHE_SET, `${KEY}:{"celsius":22}`);
 		await service.handle(ws, CACHE_SET, `${KEY}:{"celsius":23}`);
@@ -249,12 +348,12 @@ describe('CacheService', () => {
 			[topic, `c-upd:${KEY}:{"celsius":22}`],
 			[topic, `c-upd:${KEY}:{"celsius":23}`],
 		]);
-		expect(authorizeCalls).toEqual([KEY]);
+		expect(authorizeCalls).toEqual([`writer:${KEY}`]);
 
 		// A repeat open answers c-wok again from the kept approval.
 		await service.handle(ws, CACHE_WRITER_OPEN, KEY);
 		expect(sent).toEqual([`c-wok:${KEY}`]);
-		expect(authorizeCalls).toEqual([KEY]);
+		expect(authorizeCalls).toEqual([`writer:${KEY}`]);
 	});
 
 	it('refuses a writer open when the Authority does not approve, and asks again on the next open', async () => {
@@ -270,7 +369,7 @@ describe('CacheService', () => {
 			`c-err:c-wr:${KEY}:not-authorized`,
 			`c-err:c-wr:${KEY}:not-authorized`,
 		]);
-		expect(harness.authorizeCalls).toEqual([KEY, KEY]);
+		expect(harness.authorizeCalls).toEqual([`writer:${KEY}`, `writer:${KEY}`]);
 	});
 
 	it('refuses a writer open when the Authority throws', async () => {

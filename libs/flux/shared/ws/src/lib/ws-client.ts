@@ -347,7 +347,8 @@ export class FluxWebSocketClientConnection extends WebSocketClient<
 	'authorizeAgentConnection'
 	| 'authorizeChannelAccess'
 	| 'authorizeBroadcastAccess'
-	| 'authorizeCacheWrite'
+	| 'authorizeCacheSubscriber'
+	| 'authorizeCacheWriter'
 
 	// ⬇️ For agents only ⬇️
 	| 'createOffer'

@@ -113,7 +113,8 @@ export class FluxAgentNetworkConnection {
 	/**
 	 * Opens a Cache Subscriber (ADR-0007). Its `value` stream answers with
 	 * the stored value at once, then pushes every change; `undefined` means
-	 * the key is absent or deleted. Every Agent of the Network may read.
+	 * the key is absent or deleted. The Authority's `authorizeCacheSubscriber`
+	 * decides when it opens; the promise rejects with `not-authorized` when it refuses.
 	 */
 	public cacheSubscriber<TValue>(
 		contract: ILiveCacheContract<TCacheKeyName, TValue>,
@@ -123,7 +124,7 @@ export class FluxAgentNetworkConnection {
 
 	/**
 	 * Opens a Cache Writer (ADR-0007): `set` and `delete`. The Authority's
-	 * `authorizeCacheWrite` decides when it opens; the promise rejects with
+	 * `authorizeCacheWriter` decides when it opens; the promise rejects with
 	 * `not-authorized` when it refuses.
 	 */
 	public cacheWriter<TValue>(

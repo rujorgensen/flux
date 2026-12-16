@@ -189,13 +189,13 @@ no expiry: it lives until it is overwritten or deleted.
 _Avoid_: cached property, cache topic
 
 **Cache Writer**:
-An Agent with Authority-approved write access to a Cache Key. Any member may read; only a Cache Writer
-may set or delete.
+An Agent with Authority-approved write access to a Cache Key. Only a Cache Writer may set or delete;
+reading needs its own approval (Cache Subscriber).
 _Avoid_: setter, cache owner
 
 **Cache Subscriber**:
-An Agent that reads a Cache Key. It receives the current value at once, then each new value. A deleted
-or never-written key reads as absent.
+An Agent with Authority-approved read access to a Cache Key. It receives the current value at once,
+then each new value. A deleted or never-written key reads as absent.
 _Avoid_: watcher, listener
 
 **Cache Schema**:
