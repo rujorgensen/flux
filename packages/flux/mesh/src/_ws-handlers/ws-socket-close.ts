@@ -10,6 +10,7 @@ export const onSocketClosed = (
 	networkAgentService: () => NetworkAgentService,
 	onChannelLeft: (networkId: TNetworkId_S, channelName: TChannelName) => void,
 	onBroadcastsLeft: (ws: TConnectedClientSocket) => Promise<void>,
+	onCacheLeft: (ws: TConnectedClientSocket) => void,
 ) =>
 	async (
 		ws: TConnectedClientSocket,
@@ -20,6 +21,10 @@ export const onSocketClosed = (
 		// Frees the Broadcaster seat, so the Receivers see the Broadcast go offline.
 		// Settled inside: it never rejects.
 		void onBroadcastsLeft(ws);
+	
+		// Releases the Live Cache topics of this socket, so the Redis
+		// subscriptions end with the last subscriber (ADR-0007).
+		onCacheLeft(ws);
 	
 		if (ws.data.isAuthority) {
 			PicoLogger.log(`🛑 Authority socket disconnecting ${code} ${ws.data.id}`, 'ws-disconnect'); // 1001

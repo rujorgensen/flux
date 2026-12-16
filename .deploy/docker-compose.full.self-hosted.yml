@@ -57,6 +57,25 @@ services:
     networks:
       - flux-internal-network-portal-dragonfly
 
+  # *** The Live Cache store (ADR-0007): user-space cache keys live in their
+  # *** own Dragonfly, so user writes cannot starve the coordination bus.
+  dragonfly-cache-sh:
+    image: 'docker.dragonflydb.io/dragonflydb/dragonfly'
+    restart: unless-stopped
+    container_name: flux-dragonfly-cache-full-selfhosted
+    ulimits:
+      memlock: -1
+    command: dragonfly --proactor_threads=2
+    volumes:
+      - dragonflycachedata:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - flux-internal-network-cache-dragonfly
+
   # *** PostgreSQL
   postgres-sh:
     image: 'postgres:18.7-alpine'
@@ -88,6 +107,8 @@ services:
     environment:
       - FLUX_DATABASE_URL=postgres://postgres_default_user:replace-with-password@postgres-sh:5432/mesh-db?schema=public
       - FLUX_MESH_REDIS_URL=redis://dragonfly-mesh-sh:6379
+      # The Live Cache store (ADR-0007). Its own Dragonfly, its own data.
+      - FLUX_CACHE_REDIS_URL=redis://dragonfly-cache-sh:6379
       # Signs the Mesh tickets. Set a long random value: `openssl rand -base64 48`.
       - FLUX_MESH_JWT_SECRET=${FLUX_MESH_JWT_SECRET:-}
       # The Media Relay (`relay-sh` below) needs no setup: it is at /relay/ on
@@ -108,10 +129,13 @@ services:
     depends_on:
       dragonfly-mesh-sh:
         condition: service_healthy
+      dragonfly-cache-sh:
+        condition: service_healthy
       postgres-sh:
         condition: service_healthy
     networks:
       - flux-internal-network-mesh-dragonfly
+      - flux-internal-network-cache-dragonfly
       - flux-internal-network-postgresql
       - flux-internal-network-mesh
 
@@ -211,6 +235,8 @@ networks:
     driver: bridge
   flux-internal-network-mesh-dragonfly:
     driver: bridge
+  flux-internal-network-cache-dragonfly:
+    driver: bridge
   flux-internal-network-postgresql:
     driver: bridge
   flux-internal-network-mesh:
@@ -221,6 +247,7 @@ networks:
 volumes:
   dragonflymeshdata:
   dragonflyportaldata:
+  dragonflycachedata:
   pg-data-mesh-full-sh:
   caddy_data:
   caddy_config:

@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'bun:test';
+import {
+	CACHE_DELETE,
+	CACHE_JOIN,
+	CACHE_LEAVE,
+	CACHE_SET,
+	type TCacheKeyName,
+	type TNetworkId_S,
+} from '@flux/shared/types';
+import type { TConnectedClientSocket } from '../../connected-client-socket.types';
+import type { GlobalChannelPubsub } from '../../routing/global-channel/global-channel-pubsub.class';
+import type { CacheStore } from './cache-store.class';
+import { CacheService } from './cache.service';
+
+const NETWORK: TNetworkId_S = 'network' as TNetworkId_S;
+
+interface IHarness {
+	service: CacheService;
+	// Everything the service told its collaborators, in order.
+	calls: string[];
+	// The "Redis" store: key → payload.
+	store: Map<string, string>;
+	// Authorize answers by key; default allows everything.
+	authorize: (keyName: TCacheKeyName) => unknown;
+	// How often the Authority was asked.
+	authorizeCalls: string[];
+	// The messages fanned out on a topic.
+	published: [string, string][];
+	// The network-wide metering events.
+	networkEvents: string[];
+	// The topics with a Redis subscription.
+	listening: Set<string>;
+}
+
+function setup(): IHarness {
+	const calls: string[] = [];
+	const store: Map<string, string> = new Map();
+	const authorizeCalls: string[] = [];
+	const published: [string, string][] = [];
+	const networkEvents: string[] = [];
+	const listening: Set<string> = new Set();
+
+	const cacheStore = {
+		read: (_networkId: string, keyName: string) => {
+			calls.push(`read ${keyName}`);
+
+			return Promise.resolve(store.get(`${NETWORK}/${keyName}`) ?? null);
+		},
+		write: (_networkId: string, keyName: string, payload: string) => {
+			calls.push(`write ${keyName}`);
+			store.set(`${NETWORK}/${keyName}`, payload);
+
+			return Promise.resolve();
+		},
+		remove: (_networkId: string, keyName: string) => {
+			calls.push(`remove ${keyName}`);
+			store.delete(`${NETWORK}/${keyName}`);
+
+			return Promise.resolve();
+		},
+	} as unknown as CacheStore;
+
+	const pubsub = {
+		listen: (topic: string) => {
+			listening.add(topic);
+
+			return Promise.resolve();
+		},
+		unlisten: (topic: string) => {
+			listening.delete(topic);
+
+			return Promise.resolve();
+		},
+		publish: (topic: string, message: string, _ws?: unknown) => {
+			published.push([topic, message]);
+
+			return Promise.resolve();
+		},
+	} as unknown as GlobalChannelPubsub;
+
+	const harness: IHarness = {
+		calls,
+		store,
+		authorizeCalls,
+		published,
+		networkEvents,
+		listening,
+		authorize: (): unknown => true,
+		service: undefined as unknown as CacheService,
+	};
+
+	harness.service = new CacheService(
+		cacheStore,
+		pubsub,
+		{
+			publishGlobal: (_networkId: string, _channel: string, message: string) => {
+				networkEvents.push(message);
+
+				return Promise.resolve(1);
+			},
+		} as unknown as import('../../routing/redis/redis-connection.class').RedisConnection,
+		(_ws: TConnectedClientSocket, keyName: TCacheKeyName) => {
+			authorizeCalls.push(keyName);
+
+			return Promise.resolve(harness.authorize(keyName));
+		},
+	);
+
+	return harness;
+}
+
+/** A socket that records what it is sent in `sent` and what it subscribed to. */
+function socket(
+	id: string,
+	sent: string[] = [],
+): TConnectedClientSocket {
+	return {
+		readyState: 1,
+		data: { id, networkId: NETWORK, address: `machine/1/${id}`, broadcasts: new Map(), isAuthority: false },
+		send: (message: string) => sent.push(message),
+		subscribe: (topic: string) => {
+			sent.push(`sub:${topic}`);
+
+			return undefined;
+		},
+		unsubscribe: (topic: string) => {
+			sent.push(`unsub:${topic}`);
+
+			return undefined;
+		},
+		close: () => undefined,
+	} as unknown as TConnectedClientSocket;
+}
+
+const KEY: TCacheKeyName = 'sensor' as TCacheKeyName;
+const topic: string = `networks/${NETWORK}/cache/${KEY}`;
+
+describe('CacheService', () => {
+	it('answers a join with the current value and subscribes to the topic', async () => {
+		const { service, store, listening } = setup();
+		store.set(`${NETWORK}/${KEY}`, '{"celsius":21.4}');
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await service.handle(ws, CACHE_JOIN, KEY);
+
+		expect(sent).toEqual([
+			`c-cur:${KEY}:{"celsius":21.4}`,
+			`sub:${topic}`,
+		]);
+		expect([...listening]).toEqual([topic]);
+	});
+
+	it('answers a join on an absent key with no payload segment', async () => {
+		const { service } = setup();
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await service.handle(ws, CACHE_JOIN, KEY);
+
+		expect(sent[0]).toBe(`c-cur:${KEY}`);
+	});
+
+	it('answers a repeat join with the current value again, without a second subscription', async () => {
+		const { service, store } = setup();
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await service.handle(ws, CACHE_JOIN, KEY);
+		store.set(`${NETWORK}/${KEY}`, '{"v":2}');
+		await service.handle(ws, CACHE_JOIN, KEY);
+
+		expect(sent.filter((m: string) => m.startsWith('c-cur'))).toEqual([
+			`c-cur:${KEY}`,
+			`c-cur:${KEY}:{"v":2}`,
+		]);
+		// One subscription, one topic member.
+		expect(sent.filter((m: string) => m.startsWith('sub:'))).toEqual([`sub:${topic}`]);
+	});
+
+	it('writes through and fans the value out when the Authority approves', async () => {
+		const { service, store, published, authorizeCalls } = setup();
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await service.handle(ws, CACHE_SET, `${KEY}:{"celsius":22}`);
+
+		expect(store.get(`${NETWORK}/${KEY}`)).toBe('{"celsius":22}');
+		expect(published).toEqual([[topic, `c-upd:${KEY}:{"celsius":22}`]]);
+		// The write approval is asked once and then cached.
+		expect(authorizeCalls).toEqual([KEY]);
+		await service.handle(ws, CACHE_SET, `${KEY}:{"celsius":23}`);
+		expect(authorizeCalls).toEqual([KEY]);
+	});
+
+	it('refuses a write when the Authority does not approve', async () => {
+		const harness = setup();
+		harness.authorize = (): unknown => false;
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_SET, `${KEY}:{"celsius":22}`);
+
+		expect(harness.store.get(`${NETWORK}/${KEY}`)).toBeUndefined();
+		expect(harness.published).toEqual([]);
+		expect(sent).toEqual([`c-err:c-set:${KEY}:not-authorized`]);
+	});
+
+	it('refuses a write above the 32 MB value cap', async () => {
+		const { service, store, published } = setup();
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+		const huge: string = 'x'.repeat(32 * 1024 * 1024 + 1);
+
+		await service.handle(ws, CACHE_SET, `${KEY}:${huge}`);
+
+		expect(store.get(`${NETWORK}/${KEY}`)).toBeUndefined();
+		expect(published).toEqual([]);
+		expect(sent).toEqual([`c-err:c-set:${KEY}:value-too-large`]);
+	});
+
+	it('deletes the key and fans c-gone out', async () => {
+		const { service, store, published } = setup();
+		store.set(`${NETWORK}/${KEY}`, '{"v":1}');
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await service.handle(ws, CACHE_DELETE, KEY);
+
+		expect(store.has(`${NETWORK}/${KEY}`)).toBe(false);
+		expect(published).toEqual([[topic, `c-gone:${KEY}`]]);
+	});
+
+	it('releases the topic when the last subscriber leaves or the socket closes', async () => {
+		const { service, listening } = setup();
+		const sentA: string[] = [];
+		const sentB: string[] = [];
+		const a = socket('a', sentA);
+		const b = socket('b', sentB);
+
+		await service.handle(a, CACHE_JOIN, KEY);
+		await service.handle(b, CACHE_JOIN, KEY);
+
+		await service.handle(a, CACHE_LEAVE, KEY);
+		expect(listening.has(topic)).toBe(true);
+
+		service.leaveAll(b);
+		expect(listening.has(topic)).toBe(false);
+	});
+});

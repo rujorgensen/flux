@@ -32,6 +32,7 @@ export {
 	type TCacheKeyName,
 	type TCacheOperation,
 	type TCacheErrorReason,
+	type TCacheWriteAuthCallback,
 	InvalidCacheKeyNameError,
 	validateCacheKeyNameOrThrow,
 	MAX_CACHE_VALUE_BYTES,
