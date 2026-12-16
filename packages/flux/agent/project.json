@@ -25,6 +25,9 @@
 			"options": {
 				"outputPath": "dist/packages/flux/agent",
 				"main": "packages/flux/agent/src/index.ts",
+				"additionalEntryPoints": [
+					"packages/flux/agent/src/index-bun.ts"
+				],
 				"tsConfig": "packages/flux/agent/tsconfig.lib.json",
 				"assets": [
 					"{projectRoot}/README.md"

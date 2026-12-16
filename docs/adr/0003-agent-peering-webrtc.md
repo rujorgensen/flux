@@ -63,8 +63,8 @@ the Mesh.
 ## Consequences
 
 - **Not browser-only.** Browsers have `RTCPeerConnection`. In Bun, werift supplies it: the Media
-  Relay uses werift directly, and a Bun Agent installs its polyfill (`installPolyfill` from
-  `werift/polyfill`). The Agent-to-Agent `ICEConnection` still checks for `RTCPeerConnection` and
+  Relay uses werift directly, and the Agent SDK installs werift's polyfill itself through a `bun`
+  export condition, so a Bun app needs no setup. The Agent-to-Agent `ICEConnection` still checks for `RTCPeerConnection` and
   warns when it is missing.
 - **Needs NAT traversal** (STUN/TURN) to connect Agents across networks. A Media Relay with a public
   address does not.

@@ -1,6 +1,6 @@
 {
 	"name": "@persistica/flux-agent",
-	"version": "0.0.60",
+	"version": "0.0.61",
 	"description": "Persistica Flux Agent",
 	"type": "module",
 	"keywords": [],
@@ -10,12 +10,14 @@
 	"exports": {
 		".": {
 			"types": "./src/index.d.ts",
+			"bun": "./index-bun.js",
 			"import": "./index.js",
 			"default": "./index.js"
 		}
 	},
 	"dependencies": {
-		"nanoid": "^6.0.2"
+		"nanoid": "^6.0.2",
+		"werift": "^0.29.4"
 	},
 	"main": "./index.js",
 	"types": "./src/index.d.ts",

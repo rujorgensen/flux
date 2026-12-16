@@ -95,7 +95,7 @@ chat is in scope as N Broadcasts, one per participant.
 ## Consequences
 
 - Server-side WebRTC in Bun is werift: the Relay uses it directly, Bun Agents through its
-  `RTCPeerConnection` polyfill. LAN-direct has its own multi-peer Peer Connections in the Broadcast
+  `RTCPeerConnection` polyfill, which the Agent SDK installs itself (FLUX-54). LAN-direct has its own multi-peer Peer Connections in the Broadcast
   handle; the generic Agent-to-Agent peering of ADR-0003 is still partial.
 - The Relay host must expose UDP ports for WebRTC (`FLUX_MEDIA_RELAY_UDP_PORTS`,
   `FLUX_MEDIA_RELAY_PUBLIC_IP`). Without them, the Relay stays on WebSocket. The Coolify proxy is built for HTTP and WebSocket.
