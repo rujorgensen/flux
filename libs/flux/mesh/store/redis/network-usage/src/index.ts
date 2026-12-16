@@ -12,3 +12,9 @@ export {
 	parseBroadcastLimits,
 	usageKey,
 } from './lib/broadcast-usage-redis.service';
+
+export {
+	type ICacheLimits,
+	type ICacheUsage,
+	CacheUsageRedisService,
+} from './lib/cache-usage-redis.service';

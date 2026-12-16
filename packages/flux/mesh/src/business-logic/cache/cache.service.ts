@@ -19,6 +19,7 @@ import {
 	CACHE_DELETE,
 	CACHE_ERROR,
 	CACHE_ERROR_NOT_AUTHORIZED,
+	CACHE_ERROR_QUOTA_EXCEEDED,
 	CACHE_ERROR_VALUE_TOO_LARGE,
 	CACHE_GONE,
 	CACHE_JOIN,
@@ -36,6 +37,7 @@ import type { TConnectedClientSocket } from '../../connected-client-socket.types
 import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
 import type { RedisConnection } from '../../routing/redis/redis-connection.class';
 import type { CacheStore } from './cache-store.class';
+import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 
 /** Asks the network's Authority whether this Agent may write this key. */
 export type TAuthorizeCacheWrite = (
@@ -65,6 +67,8 @@ export class CacheService {
 		// Publishes the network-wide cache events the Portal meters (FLUX-60).
 		private readonly _redisConnection: RedisConnection,
 		private readonly _authorizeCacheWrite: TAuthorizeCacheWrite,
+		// Storage quota and transfer allowance, in the Mesh's Redis (FLUX-60).
+		private readonly _usage: CacheUsageRedisService,
 	) {}
 
 	/**
@@ -249,13 +253,41 @@ export class CacheService {
 			return;
 		}
 
+		const payloadBytes: number = Buffer.byteLength(payload, 'utf8');
+
+		// The written bytes count toward the network's transfer allowance,
+		// shared with Broadcast egress (ADR-0007). Checked first, so a refused
+		// write changes nothing.
+		const transferLimit: number | undefined = await this._usage.readTransferBytesPerMonth(ws.data.networkId);
+
+		if (transferLimit !== undefined) {
+			const used: number = (await this._usage.readBroadcastEgressBytes(ws.data.networkId)) + (await this._usage.readWrittenBytes(ws.data.networkId));
+
+			if ((used + payloadBytes) > transferLimit) {
+				ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_QUOTA_EXCEEDED}`);
+
+				return;
+			}
+		}
+
+		// The storage quota: applied atomically, and a refusal changes nothing.
+		const { cacheStorageBytes } = await this._usage.readLimits(ws.data.networkId);
+		const total: number = await this._usage.applyWrite(ws.data.networkId, keyName, payloadBytes, cacheStorageBytes);
+
+		if (total < 0) {
+			ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_QUOTA_EXCEEDED}`);
+
+			return;
+		}
+
 		await this._cacheStore.write(ws.data.networkId, keyName, payload);
+		await this._usage.increaseWrittenBytes(ws.data.networkId, payloadBytes);
 
 		await this.publishChange(
 			ws,
 			keyName,
 			`${CACHE_UPDATE}:${keyName}:${payload}`,
-			Buffer.byteLength(payload, 'utf8'),
+			payloadBytes,
 		);
 	}
 
@@ -270,6 +302,7 @@ export class CacheService {
 		}
 
 		await this._cacheStore.remove(ws.data.networkId, keyName);
+		await this._usage.removeKey(ws.data.networkId, keyName);
 
 		await this.publishChange(
 			ws,

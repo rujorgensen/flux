@@ -10,12 +10,19 @@ import {
 import type { TConnectedClientSocket } from '../../connected-client-socket.types';
 import type { GlobalChannelPubsub } from '../../routing/global-channel/global-channel-pubsub.class';
 import type { CacheStore } from './cache-store.class';
+import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 import { CacheService } from './cache.service';
 
 const NETWORK: TNetworkId_S = 'network' as TNetworkId_S;
 
 interface IHarness {
 	service: CacheService;
+	// The usage "Redis": storage bytes per key, written bytes, and limits.
+	storage: Map<string, number>;
+	writtenBytes: number;
+	storageLimitBytes: number | undefined;
+	transferBytesPerMonth: number | undefined;
+	egressBytes: number;
 	// Everything the service told its collaborators, in order.
 	calls: string[];
 	// The "Redis" store: key → payload.
@@ -78,6 +85,7 @@ function setup(): IHarness {
 		},
 	} as unknown as GlobalChannelPubsub;
 
+	const storage: Map<string, number> = new Map();
 	const harness: IHarness = {
 		calls,
 		store,
@@ -85,9 +93,43 @@ function setup(): IHarness {
 		published,
 		networkEvents,
 		listening,
+		storage,
+		writtenBytes: 0,
+		storageLimitBytes: undefined,
+		transferBytesPerMonth: undefined,
+		egressBytes: 0,
 		authorize: (): unknown => true,
 		service: undefined as unknown as CacheService,
 	};
+
+	const usage = {
+		readLimits: (_networkId: string) => Promise.resolve({ cacheStorageBytes: harness.storageLimitBytes }),
+		applyWrite: (_networkId: string, keyName: string, bytes: number, limit: number | undefined): Promise<number> => {
+			const total: number = [...storage.values()].reduce((sum: number, value: number): number => sum + value, 0) - (storage.get(keyName) ?? 0) + bytes;
+
+			if ((limit !== undefined) && (total > limit)) {
+				return Promise.resolve(-1);
+			}
+
+			storage.set(keyName, bytes);
+
+			return Promise.resolve(total);
+		},
+		removeKey: (_networkId: string, keyName: string): Promise<void> => {
+			storage.delete(keyName);
+
+			return Promise.resolve();
+		},
+		increaseWrittenBytes: (_networkId: string, bytes: number): Promise<void> => {
+			harness.writtenBytes += bytes;
+
+			return Promise.resolve();
+		},
+		readStorageBytes: (): Promise<number> => Promise.resolve([...storage.values()].reduce((sum: number, value: number): number => sum + value, 0)),
+		readWrittenBytes: (): Promise<number> => Promise.resolve(harness.writtenBytes),
+		readBroadcastEgressBytes: (): Promise<number> => Promise.resolve(harness.egressBytes),
+		readTransferBytesPerMonth: (): Promise<number | undefined> => Promise.resolve(harness.transferBytesPerMonth),
+	} as unknown as CacheUsageRedisService;
 
 	harness.service = new CacheService(
 		cacheStore,
@@ -104,6 +146,7 @@ function setup(): IHarness {
 
 			return Promise.resolve(harness.authorize(keyName));
 		},
+		usage,
 	);
 
 	return harness;
@@ -229,6 +272,53 @@ describe('CacheService', () => {
 
 		expect(store.has(`${NETWORK}/${KEY}`)).toBe(false);
 		expect(published).toEqual([[topic, `c-gone:${KEY}`]]);
+	});
+
+	it('refuses a write above the storage quota and changes nothing', async () => {
+		const harness = setup();
+		harness.storageLimitBytes = 10;
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'x'.repeat(20)}`);
+
+		expect(harness.store.get(`${NETWORK}/${KEY}`)).toBeUndefined();
+		expect(harness.published).toEqual([]);
+		expect(sent).toEqual([`c-err:c-set:${KEY}:quota-exceeded`]);
+		expect(harness.writtenBytes).toBe(0);
+	});
+
+	it('counts written bytes toward the transfer allowance and refuses at the limit', async () => {
+		const harness = setup();
+		harness.transferBytesPerMonth = 30;
+		harness.egressBytes = 10;
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		// 15 bytes fit under the allowance of 30 with 10 used.
+		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'x'.repeat(15)}`);
+		expect(harness.writtenBytes).toBe(15);
+
+		// Another 15 would reach 40: refused, and nothing is stored.
+		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'y'.repeat(15)}`);
+		expect(harness.writtenBytes).toBe(15);
+		expect(sent).toEqual([`c-err:c-set:${KEY}:quota-exceeded`]);
+	});
+
+	it('releases the storage of a deleted key', async () => {
+		const harness = setup();
+		harness.storageLimitBytes = 10;
+		const sent: string[] = [];
+		const ws = socket('a', sent);
+
+		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'x'.repeat(10)}`);
+		await harness.service.handle(ws, CACHE_DELETE, KEY);
+		expect(harness.storage.get(KEY)).toBeUndefined();
+
+		// The freed bytes are available again.
+		await harness.service.handle(ws, CACHE_SET, `${KEY}:${'z'.repeat(10)}`);
+		const updates: boolean[] = harness.published.map(([, message]: [string, string]): boolean => message.startsWith(`c-upd:${KEY}`));
+		expect(updates.some((wasUpdate: boolean): boolean => wasUpdate)).toBe(true);
 	});
 
 	it('releases the topic when the last subscriber leaves or the socket closes', async () => {

@@ -16,7 +16,7 @@ import { betterAuth } from './_decorators/auth.decorator';
 import { networksController } from './api/networks/networks.controller';
 import { version } from '../package.json';
 import { networkTokenController } from './api/networks/tokens/tokens.controller';
-import { broadcastLimitsService, networkRepository, networkService } from './_decorators/network-service.decorator';
+import { broadcastLimitsService, cacheLimitsService, networkRepository, networkService } from './_decorators/network-service.decorator';
 import { ConnectionHistorySnapshotService } from './_services/connection-history-snapshot.service';
 import { DragonflyLoadHistoryService } from './_services/dragonfly-load-history.service';
 import { DragonflyLoadHistoryRepository } from './repository/dragonfly-load-history.repository';
@@ -107,6 +107,19 @@ Bun.cron('@hourly', async () => {
 });
 
 void broadcastLimitsService.syncAll().catch((error: unknown) => console.error('❌ Broadcast limits sync failed:', error));
+
+// ****************************************************************************
+// * Live Cache quotas (FLUX-60): at start, every hour, and after a network is created
+// ****************************************************************************
+Bun.cron('@hourly', async () => {
+	await cacheLimitsService
+		.syncAll()
+		.catch((error: unknown) => {
+			console.error('❌ Scheduled Live Cache limits sync failed:', error);
+		});
+});
+
+void cacheLimitsService.syncAll().catch((error: unknown) => console.error('❌ Live Cache limits sync failed:', error));
 
 // ****************************************************************************
 // * DragonFly Load History (cron job)

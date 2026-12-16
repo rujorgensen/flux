@@ -87,6 +87,12 @@ export class RedisConnection {
 	public readonly hash;
 	public readonly sortedSet;
 
+	/** The raw client, for store services that take one (FLUX-60). */
+	public get client(
+	): BunRedisClient['client'] {
+		return this.cacheClient.client;
+	}
+
 	constructor(
 		optionsOrURL: string | {
 			name?: string; // Optional name for the client to tell them apart in the logs

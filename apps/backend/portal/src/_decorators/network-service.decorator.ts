@@ -9,8 +9,10 @@ import { NetworkAgentRedisService } from '@flux/mesh/store/redis/network-agent';
 import { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
 import { getNetworkTokenServiceInstance } from '@backend/features/network';
 import { getMeshBunRedisConnection } from '@flux/mesh/core/redis';
-import { BroadcastUsageRedisService } from '@flux/mesh/store/redis/network-usage';
+import { BroadcastUsageRedisService, CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 import { BroadcastLimitsService } from '../_services/broadcast-limits.service';
+import { CacheLimitsService } from '../_services/cache-limits.service';
+import { CacheUsageService } from '../_services/cache-usage.service';
 
 // * Connection
 const redisConnection_: RedisConnection = getMeshRedisConnection();
@@ -45,12 +47,24 @@ export const broadcastLimitsService: BroadcastLimitsService = new BroadcastLimit
 	isSelfHosted,
 );
 
+export const cacheLimitsService: CacheLimitsService = new CacheLimitsService(
+	networkRepository,
+	new CacheUsageRedisService((await getMeshBunRedisConnection()).client),
+	isSelfHosted,
+);
+
+export const cacheUsageService: CacheUsageService = new CacheUsageService(
+	new CacheUsageRedisService((await getMeshBunRedisConnection()).client),
+);
+
 export const networkDecorator = new Elysia()
 	.decorate('serviceProviders', {
 		networkRepository,
 		broadcastLimitsService,
 		networkService,
 		networkTokenService: getNetworkTokenServiceInstance(),
+		cacheLimitsService,
+		cacheUsageService,
 		networkAgentService,
 		networkAuthorityService,
 	})
