@@ -4,7 +4,8 @@
  *
  *  networks/{networkId}/cache-limits              hash cacheStorageBytes, written by the Portal from
  *                                                 the network's subscription; a missing field is no limit
- *  networks/{networkId}/cache-storage             hash: {key} = bytes and totalBytes = the sum
+ *  networks/{networkId}/cache-storage             hash: {key} = bytes and `:total` = the sum. No key or
+ *                                                 `collection/{name}` holds a `:`, so none can overwrite the sum
  *  networks/{networkId}/cache-usage/{YYYY-MM}     hash writtenBytes, the bytes written this UTC month;
  *                                                 they count toward the network's transfer allowance
  */
@@ -31,20 +32,51 @@ const cacheUsageKey = (networkId: string, month: string): string => `networks/${
 // Keeps the usage hashes readable for a while after their month ends.
 const USAGE_TTL_S: number = 70 * 24 * 3_600;
 
+const TOTAL_FIELD: string = ':total';
+// Before FLUX-80 the sum sat in this field, where a cache key of the same name overwrote it.
+const LEGACY_TOTAL_FIELD: string = 'totalBytes';
+
+// Reads the sum into `total`. A hash from before FLUX-80 has no `:total`: sum its entries
+// again, without the old sum field, and replace that field. `KEYS[1]` = storage hash.
+const READ_TOTAL = [
+	`local total = redis.call("HGET", KEYS[1], "${TOTAL_FIELD}")`,
+	'if total then',
+	'	total = tonumber(total)',
+	'else',
+	'	total = 0',
+	'	local all = redis.call("HGETALL", KEYS[1])',
+	'	for i = 1, #all, 2 do',
+	`		if all[i] ~= "${LEGACY_TOTAL_FIELD}" then total = total + tonumber(all[i + 1]) end`,
+	'	end',
+	`	redis.call("HDEL", KEYS[1], "${LEGACY_TOTAL_FIELD}")`,
+	// Kept at once: a write the limit refuses must not leave the hash without a sum.
+	`	redis.call("HSET", KEYS[1], "${TOTAL_FIELD}", total)`,
+	'end',
+].join('\n');
+
 // Atomic check-and-apply: the sizes of one network never race. Sets the key's
 // size, moves the total, and refuses (returns -1) when the limit would be
 // exceeded. `KEYS[1]` = storage hash, `ARGV` = key, newBytes, limit (or 0).
 const APPLY_WRITE_SCRIPT = [
+	READ_TOTAL,
 	'local old = tonumber(redis.call("HGET", KEYS[1], ARGV[1]) or "0")',
-	'local total = tonumber(redis.call("HGET", KEYS[1], "totalBytes") or "0")',
 	'local newBytes = tonumber(ARGV[2])',
 	'local limit = tonumber(ARGV[3])',
 	'local newTotal = total - old + newBytes',
 	'if (limit > 0 and newTotal > limit) then',
 	'	return -1',
 	'end',
-	'redis.call("HSET", KEYS[1], ARGV[1], newBytes, "totalBytes", newTotal)',
+	`redis.call("HSET", KEYS[1], ARGV[1], newBytes, "${TOTAL_FIELD}", newTotal)`,
 	'return newTotal',
+].join('\n');
+
+// Removes a key's bytes and takes them off the total, in one step. `KEYS[1]` = storage hash, `ARGV[1]` = key.
+const REMOVE_SCRIPT = [
+	'if redis.call("HEXISTS", KEYS[1], ARGV[1]) == 0 then return 0 end',
+	READ_TOTAL,
+	'local old = tonumber(redis.call("HGET", KEYS[1], ARGV[1]) or "0")',
+	'redis.call("HDEL", KEYS[1], ARGV[1])',
+	`redis.call("HSET", KEYS[1], "${TOTAL_FIELD}", total - old)`,
 ].join('\n');
 
 export class CacheUsageRedisService {
@@ -104,29 +136,31 @@ export class CacheUsageRedisService {
 		networkId: string,
 		keyName: string,
 	): Promise<void> {
-		const key: string = storageKey(networkId);
-		const old: string | null = await this._client.hget(key, keyName);
-
-		if (old !== null) {
-			await this._client.hdel(key, keyName);
-			await this._client.hincrby(key, 'totalBytes', -Number(old));
-		}
+		await this._client.eval(REMOVE_SCRIPT, 1, storageKey(networkId), keyName);
 	}
 
 	/** The stored bytes per cache key and collection (`collection/{name}`), for display. */
 	public async readStorageEntries(
 		networkId: string,
 	): Promise<Record<string, number>> {
-		const { totalBytes: _total, ...entries } = await this._client.hgetall(storageKey(networkId));
+		const hash: Record<string, string> = await this._client.hgetall(storageKey(networkId));
+		// The old sum field is an entry only once the hash has the new one.
+		const sums: string[] = (TOTAL_FIELD in hash) ? [TOTAL_FIELD] : [LEGACY_TOTAL_FIELD];
 
-		return Object.fromEntries(Object.entries(entries).map(([name, bytes]): [string, number] => [name, Number(bytes)]));
+		return Object.fromEntries(
+			Object.entries(hash)
+				.filter(([name]): boolean => !sums.includes(name))
+				.map(([name, bytes]): [string, number] => [name, Number(bytes)]),
+		);
 	}
 
 	/** The stored bytes of the network, for display. */
 	public async readStorageBytes(
 		networkId: string,
 	): Promise<number> {
-		return Number((await this._client.hget(storageKey(networkId), 'totalBytes')) ?? 0);
+		const [total, legacyTotal] = await this._client.hmget(storageKey(networkId), [TOTAL_FIELD, LEGACY_TOTAL_FIELD]);
+
+		return Number(total ?? legacyTotal ?? 0);
 	}
 
 	/** Counts written bytes toward the network's transfer allowance. */
