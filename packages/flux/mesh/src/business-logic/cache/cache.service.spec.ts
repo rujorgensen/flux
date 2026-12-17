@@ -418,12 +418,12 @@ describe('CacheService', () => {
 		expect(sentB).toEqual([`c-err:c-set:${KEY}:not-authorized`]);
 	});
 
-	it('refuses a write above the 32 MB value cap', async () => {
+	it('refuses a write above the 1 MB value cap', async () => {
 		const { service, store, published } = setup();
 		const sent: string[] = [];
 		const ws = socket('a', sent);
 		await openWriter(service, ws, sent);
-		const huge: string = 'x'.repeat(32 * 1024 * 1024 + 1);
+		const huge: string = 'x'.repeat(1024 * 1024 + 1);
 
 		await service.handle(ws, CACHE_SET, `${KEY}:${huge}`);
 

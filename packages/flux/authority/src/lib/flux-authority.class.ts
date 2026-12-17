@@ -48,7 +48,7 @@ interface IRegisterAuthorityConfiguration<T, M> {
 	authorizeBroadcastAccess?: TBroadcastAuthCallback<M>; // Grants the Broadcaster seat or receive rights. Without it, Broadcasts refuse every Agent.
 	authorizeCacheSubscriber?: TCacheSubscriberAuthCallback<M>; // Approves Live Cache reads. Without it, the cache refuses every subscriber (ADR-0007).
 	authorizeCacheWriter?: TCacheWriterAuthCallback<M>; // Approves Live Cache writes. Without it, the cache refuses every writer (ADR-0007).
-	authorizeCollection?: TCollectionAuthCallback<M>; // Approves opening a synchronized collection. Without it, every Agent may open (ADR-0008).
+	authorizeCollection?: TCollectionAuthCallback<M>; // Approves opening a synchronized collection. Without it, every open is refused (ADR-0008).
 }
 
 export class FluxAuthority {

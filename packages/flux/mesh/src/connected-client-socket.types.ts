@@ -22,6 +22,8 @@ export type TConnectedClientSocket = Bun.ServerWebSocket<{
 	// Per-connection Channel sequence number; with the Client ID it names a frame for dedupe (ADR-0005).
 	sequence: number;
 	machineUID?: TFluxClientUID;
+	// Wakes a sender that waits for the socket's buffer to empty (a paged collection snapshot).
+	drained?: () => void;
 
 	// The amount of data sent
 	throughput: {

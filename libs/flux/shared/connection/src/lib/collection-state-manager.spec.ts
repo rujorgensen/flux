@@ -277,6 +277,48 @@ describe('CollectionStateManager', () => {
 		expect(list.items).toEqual(['a', 'b', 'new', 'c']);
 	});
 
+	it('loads a snapshot that comes in pages only after the last page', async () => {
+		const { manager } = setup();
+		const opening = manager.open(todos);
+		const elements: TSnapshotElement[] = [el('a', 'A', '"a"'), el('b', 'B', '"b"')];
+		const hash: string = hashElements(elements);
+
+		manager.onSnapshot(`todos:2:${hash}:+:${JSON.stringify(elements.slice(0, 1))}`);
+		manager.onSnapshot(`todos:2:${hash}:${JSON.stringify(elements.slice(1))}`);
+		const list = await opening as FluxSynchronizedList<string>;
+
+		expect(list.items).toEqual(['a', 'b']);
+	});
+
+	it('drops the pages of a snapshot that stopped half way', async () => {
+		const { list, manager } = await openList();
+		const elements: TSnapshotElement[] = [el('a', 'A', '"a"')];
+		list.onError(() => undefined);
+
+		manager.onSnapshot(`todos:2:x:+:${JSON.stringify([el('stale', 'S', '"stale"')])}`);
+		manager.onError('sc-read:todos:snapshot-too-large');
+		manager.onSnapshot(`todos:3:${hashElements(elements)}:${JSON.stringify(elements)}`);
+
+		expect(list.items).toEqual(['a']);
+	});
+
+	it('fails an open whose snapshot cannot be read, instead of waiting', async () => {
+		const { manager } = setup();
+		const opening = manager.open(todos).then(() => 'resolved', (error: Error) => error.message);
+
+		manager.onSnapshot('todos:0:h:not json');
+
+		expect(await opening).toContain('could not be read');
+	});
+
+	it('throws value-too-large before it sends an element above 1 MB', async () => {
+		const { list, sent } = await openList();
+		const before: number = sent.length;
+
+		expect(() => list.push('x'.repeat(1024 * 1024))).toThrow('value-too-large');
+		expect(sent.length).toBe(before);
+	});
+
 	it('refuses a bad collection name when the contract is defined', () => {
 		expect(() => defineSynchronizedList('my_todos', Type.String())).toThrow();
 	});

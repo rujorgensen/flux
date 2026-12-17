@@ -15,7 +15,7 @@
 import { type Static, type TSchema } from '@sinclair/typebox';
 import superjson from 'superjson';
 import { compileCheck } from './live-cache-codec.fn';
-import type { TCacheKeyName } from '@flux/shared/types';
+import { type TCacheKeyName, MAX_CACHE_VALUE_BYTES } from '@flux/shared/types';
 
 export type TLiveCacheCodec = 'json' | 'superjson';
 
@@ -51,7 +51,14 @@ export const defineLiveCache = <TKey extends TCacheKeyName, TSchemaType extends 
 				throw new Error(`Live Cache '${key}': the value does not match the schema of the contract`);
 			}
 
-			return encodeValue(value, codec);
+			const payload: string = encodeValue(value, codec);
+
+			// The Mesh closes a socket that sends a message above its limit: refuse here, loud.
+			if (new TextEncoder().encode(payload).length > MAX_CACHE_VALUE_BYTES) {
+				throw new RangeError(`Live Cache '${key}': value-too-large, the value is above ${MAX_CACHE_VALUE_BYTES} bytes`);
+			}
+
+			return payload;
 		},
 		decode: (payload: string): unknown => decodeValue(payload, codec),
 	} as ILiveCacheContract<TKey, Static<TSchemaType>>;

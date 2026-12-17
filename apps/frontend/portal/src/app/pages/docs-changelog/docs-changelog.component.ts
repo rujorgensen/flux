@@ -29,6 +29,19 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.67',
+			date: '2026-12-17',
+			tag: 'minor',
+			highlights: [
+				'One value, one collection element, and one message on the wire are at most 1 MB (FLUX-73). The docs said 32 MB, but the Mesh closed the socket above 1 MB.',
+			],
+			changed: [
+				'A Live Cache value or collection element above 1 MB throws value-too-large in the SDK, before it is sent. The Mesh refuses one that gets through.',
+				'A Synchronized List may hold many elements: the Mesh sends a big snapshot in pages of about 1 MB and waits for the socket to drain between pages. The SDK loads it after the last page. A snapshot that fits one page keeps the 0.0.66 format.',
+				'Breaking: without authorizeCollection, the Authority refuses every collection open, like the Live Cache. Add the callback to keep the 0.0.66 behaviour.',
+			],
+		},
+		{
 			version: '0.0.66',
 			date: '2026-12-16',
 			tag: 'minor',
@@ -52,7 +65,7 @@ export class DocsChangelogPageComponent {
 			added: [
 				'The Authority option authorizeCollection(name, identification) decides when an Agent opens a collection. Without it, every Agent may open.',
 				'The Mesh applies insert, update and delete ops to a snapshot in the cache Dragonfly, in one atomic step per op, so every applied op takes the next sequence number. It serves the snapshot and its hash on open and on request.',
-				'Limits reuse the Live Cache: one element is at most 32 MB, the snapshot counts toward the storage quota, and ops and snapshot serves count toward the transfer allowance.',
+				'Limits reuse the Live Cache: one element is at most 1 MB (32 MB before FLUX-73), the snapshot counts toward the storage quota, and ops and snapshot serves count toward the transfer allowance.',
 			],
 		},
 		{
@@ -92,7 +105,7 @@ export class DocsChangelogPageComponent {
 				'defineLiveCache(key, schema, { codec }) builds one contract from the key and the TypeBox schema, so both ends derive their types from it. The codec is json (default) or superjson for Date, BigInt and undefined fields: Date in, Date out. A schema the codec cannot carry refuses to build.',
 				'connection.cache(contract) opens the handle: the value stream answers with the stored value at once, then every change; undefined means the key is absent or deleted. set(value) checks the schema and throws at once on a bad shape; delete() answers undefined. Schema and decode failures fire onError with the raw payload and the stream stays alive.',
 				'The Mesh stores every value in a dedicated Dragonfly (FLUX_CACHE_REDIS_URL) and delivers the current value on join. Writes need the new authorizeCacheWrite callback on the Authority; without it every write is refused.',
-				'Quotas: one value is at most 32 MB; a network gets storage by subscription (FREE 1 GB, MEDIUM 10 GB, HIGH 100 GB) and written bytes count toward the transfer allowance shared with Broadcast egress. A write above either answers quota-exceeded. GET /api/networks/:id/cache-usage returns the usage.',
+				'Quotas: one value is at most 1 MB (32 MB before FLUX-73); a network gets storage by subscription (FREE 1 GB, MEDIUM 10 GB, HIGH 100 GB) and written bytes count toward the transfer allowance shared with Broadcast egress. A write above either answers quota-exceeded. GET /api/networks/:id/cache-usage returns the usage.',
 			],
 		},
 		{

@@ -88,7 +88,7 @@ const connection = await authority.registerAuthority({
 });
 ```
 
-- Without `authorizeCollection`, every Agent may open every collection.
+- Without `authorizeCollection`, every open is refused, as for the Live Cache.
 - After a reconnect the Agent opens the collection again, and you are asked again.
 
 ## Agent sessions

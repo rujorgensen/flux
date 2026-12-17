@@ -35,6 +35,7 @@ const NETWORK_ACCESS_TOKEN: string = 'synchronized-collections-network-access-to
 const todos = defineSynchronizedList('todos', Type.Object({ title: Type.String() }));
 const settings = defineSynchronizedObject('settings', Type.Number());
 const secret = defineSynchronizedList('secret', Type.String());
+const big = defineSynchronizedList('big', Type.String());
 
 describe('Synchronized collections across Processes', () => {
 	const ports: number[] = [generateRandomSafePort(), generateRandomSafePort()];
@@ -123,6 +124,23 @@ describe('Synchronized collections across Processes', () => {
 		alice.delete('speed');
 		await waitFor(() => !('speed' in bob.properties), 5_000, 'the delete arrives');
 		expect(bob.properties).toEqual({ volume: 7 });
+	});
+
+	it('sends a list above 1 MB to a late member in pages (FLUX-73)', async () => {
+		const writer: FluxSynchronizedList<string> = await (await connect('dave', 0)).synchronizedList(big);
+		// A writer shows its own writes at once; another member sees only what the Mesh applied.
+		const observer: FluxSynchronizedList<string> = await (await connect('frank', 1)).synchronizedList(big);
+		const element: string = 'x'.repeat(700 * 1024);
+
+		for (let i: number = 0; i < 3; i++) {
+			writer.push(`${i}${element}`);
+		}
+
+		await waitFor(() => observer.items.length === 3, 10_000, 'the Mesh applied the writes');
+
+		const late: FluxSynchronizedList<string> = await (await connect('erin', 1)).synchronizedList(big);
+		expect(late.items.map((item: string) => item.length)).toEqual([element.length + 1, element.length + 1, element.length + 1]);
+		expect(late.items.map((item: string) => item[0])).toEqual(['0', '1', '2']);
 	});
 
 	it('refuses an open the Authority does not allow', async () => {

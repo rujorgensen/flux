@@ -9,7 +9,9 @@
  *                  sc-read:{name}                              send the snapshot again (repair)
  *                  sc-hash:{name}                              send the snapshot hash (convergence check)
  *                  sc-op:{name}:{code}:{id}:{pos}:{payload}    one element op (needs an open collection)
- *   Mesh → Agent:  sc-snap:{name}:{seq}:{hash}:{elements}      the snapshot; elements = JSON [[id, pos, payload], …]
+ *   Mesh → Agent:  sc-snap:{name}:{seq}:{hash}:[+:]{elements}  one page of the snapshot; elements = JSON
+ *                                                              [[id, pos, payload], …], about 1 MB at most;
+ *                                                              `+:` when more pages follow
  *                  sc-hash:{name}:{seq}:{hash}                 the snapshot hash at that sequence number
  *                  sc-op:{name}:{seq}:{code}:{id}:{pos}:{payload}  an applied op, to every member, the writer too
  *                  sc-err:{op}:{name}:{reason}[:{id}]          a request failed; a refused op names its element
@@ -55,7 +57,7 @@ export const COLLECTION_ERROR_SNAPSHOT_TOO_LARGE: TCollectionErrorReason = 'snap
 
 /**
  * Callback to authorize a collection (ADR-0008): the Authority answers once per
- * Agent and collection, when it opens. Without one, every Agent may open.
+ * Agent and collection, when it opens. Without one, every open is refused.
  */
 export type TCollectionAuthCallback<M> = (
 	collectionName: TCollectionName,
