@@ -84,7 +84,8 @@ export const authorizeAgentConnection = async (
 					`${contentType === 'application/json' ? 'json' : 'text'}:${text}`,
 				);
 
-				return normalizeAuthorityClaimOrThrow(claim);
+				// No claim is a refusal: the end of this route answers 401.
+				return claim ? normalizeAuthorityClaimOrThrow(claim) : '';
 			},
 			(error: unknown) => {
 				if (
@@ -187,10 +188,22 @@ export const authorizeAgentConnection = async (
 				},
 			});
 		}
+
+		// The Authority refused the claim: its callback threw, and the RPC answer
+		// carries the message as a string. Every other error is a Mesh fault, so
+		// answer 500 and the Agent retries.
+		if (typeof error !== 'string') {
+			return new Response('Internal error', {
+				status: 500,
+				headers: {
+					'Access-Control-Allow-Origin': '*',
+				},
+			});
+		}
 	}
 
 	return new Response('Unauthorized', {
-		status: 500, // 500 'Internal error'
+		status: 401,
 		headers: {
 			'Access-Control-Allow-Origin': '*',
 		},
