@@ -51,5 +51,9 @@ instance, separate from the coordination bus, so user writes cannot starve autho
   environment variable, from the same compose file.
 - The Portal must sell and meter GB storage quota per network, and count cache bytes in the transfer
   allowance.
+- The Portal's Live Cache page shows each key and collection with its size and its listeners now
+  (FLUX-76). Each Mesh Process counts its own share in the coordination Dragonfly
+  (`networks/{id}/live-listeners`), and the share of a crashed Process is taken off with its other
+  orphans.
 - ADR-0002's "stateless beyond Dragonfly" line still holds, but the Mesh now owns two stores with
   different trust levels: coordination data it controls, and user cache data it only hosts.

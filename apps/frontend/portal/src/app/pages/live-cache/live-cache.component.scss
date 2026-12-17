@@ -1,0 +1,33 @@
+.card-section {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  background: var(--color-base-100);
+
+  h2 {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.note,
+.empty {
+  font-size: 0.875rem;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+
+.table {
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .name {
+    font-family: ui-monospace, monospace;
+    font-size: 0.8125rem;
+    overflow-wrap: break-word;
+  }
+}

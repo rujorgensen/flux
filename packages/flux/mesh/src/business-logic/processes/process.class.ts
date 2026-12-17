@@ -14,7 +14,7 @@ export class ProcessClass {
 		private readonly _redisConnection: RedisConnection,
 		private readonly _networkAgentService: NetworkAgentService,
 		private readonly _networkAuthorityCache: NetworkAuthorityCache,
-		// Frees the Broadcast seats and receive rights the Process held.
+		// Frees the Broadcast seats, receive rights and listener counts the Process held.
 		private readonly _releaseProcessBroadcasts: (processAddress: TProcessAddress) => Promise<void>,
 	) {}
 

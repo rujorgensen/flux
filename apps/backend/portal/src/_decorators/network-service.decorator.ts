@@ -9,7 +9,7 @@ import { NetworkAgentRedisService } from '@flux/mesh/store/redis/network-agent';
 import { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
 import { getNetworkTokenServiceInstance } from '@backend/features/network';
 import { getMeshBunRedisConnection } from '@flux/mesh/core/redis';
-import { BroadcastUsageRedisService, CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
+import { BroadcastUsageRedisService, CacheUsageRedisService, LiveListenersRedisService } from '@flux/mesh/store/redis/network-usage';
 import { BroadcastLimitsService } from '../_services/broadcast-limits.service';
 import { CacheLimitsService } from '../_services/cache-limits.service';
 import { UsageService } from '../_services/usage.service';
@@ -55,6 +55,7 @@ export const cacheLimitsService: CacheLimitsService = new CacheLimitsService(
 
 export const usageService: UsageService = new UsageService(
 	new CacheUsageRedisService((await getMeshBunRedisConnection()).client),
+	new LiveListenersRedisService((await getMeshBunRedisConnection()).client),
 );
 
 export const networkDecorator = new Elysia()

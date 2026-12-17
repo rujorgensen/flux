@@ -38,6 +38,8 @@ interface IHarness {
 	networkEvents: string[];
 	// The topics with a Redis subscription.
 	listening: Set<string>;
+	// The listener counts the Portal shows, as `{role}:{key}` = count.
+	listeners: Map<string, number>;
 }
 
 function setup(): IHarness {
@@ -94,6 +96,7 @@ function setup(): IHarness {
 		published,
 		networkEvents,
 		listening,
+		listeners: new Map(),
 		storage,
 		writtenBytes: 0,
 		storageLimitBytes: undefined,
@@ -149,6 +152,15 @@ function setup(): IHarness {
 			return Promise.resolve(harness.authorize(role, keyName));
 		},
 		usage,
+		(_ws: TConnectedClientSocket, role: string, name: string, delta: number) => {
+			const count: number = (harness.listeners.get(`${role}:${name}`) ?? 0) + delta;
+
+			if (count === 0) {
+				harness.listeners.delete(`${role}:${name}`);
+			} else {
+				harness.listeners.set(`${role}:${name}`, count);
+			}
+		},
 	);
 
 	return harness;
@@ -510,5 +522,30 @@ describe('CacheService', () => {
 
 		service.leaveAll(b);
 		expect(listening.has(topic)).toBe(false);
+	});
+
+	it('counts subscribers and writers until they leave or the socket closes', async () => {
+		const { service, listeners } = setup();
+		const sentA: string[] = [];
+		const sentB: string[] = [];
+		const a = socket('a', sentA);
+		const b = socket('b', sentB);
+
+		await service.handle(a, CACHE_JOIN, KEY);
+		await service.handle(a, CACHE_JOIN, KEY);
+		await service.handle(b, CACHE_JOIN, KEY);
+		sentB.length = 0;
+		await openWriter(service, b, sentB);
+		await service.handle(b, CACHE_WRITER_OPEN, KEY);
+
+		// A repeat join or writer open counts once.
+		expect(Object.fromEntries(listeners)).toEqual({ [`subscriber:${KEY}`]: 2, [`writer:${KEY}`]: 1 });
+
+		await service.handle(a, CACHE_LEAVE, KEY);
+		await service.handle(a, CACHE_LEAVE, KEY);
+		expect(Object.fromEntries(listeners)).toEqual({ [`subscriber:${KEY}`]: 1, [`writer:${KEY}`]: 1 });
+
+		service.leaveAll(b);
+		expect(Object.fromEntries(listeners)).toEqual({});
 	});
 });

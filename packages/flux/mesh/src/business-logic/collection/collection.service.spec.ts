@@ -29,6 +29,8 @@ interface IHarness {
 	storageLimitBytes: number | undefined;
 	transferAllowed: boolean;
 	storedBytes: Map<string, number>;
+	// The open handles the Portal shows, per collection.
+	handles: Map<string, number>;
 }
 
 function setup(
@@ -42,6 +44,7 @@ function setup(
 		published: [],
 		listening: new Set(),
 		listen: () => Promise.resolve(),
+		handles: new Map(),
 		storageLimitBytes: undefined,
 		transferAllowed: true,
 		storedBytes: new Map(),
@@ -111,6 +114,9 @@ function setup(
 			return Promise.resolve(harness.authorize());
 		},
 		usage,
+		(_ws: TConnectedClientSocket, _role: string, name: string, delta: number) => {
+			harness.handles.set(name, (harness.handles.get(name) ?? 0) + delta);
+		},
 	);
 
 	return harness;
@@ -324,6 +330,27 @@ describe('CollectionService', () => {
 		expect([...harness.listening]).toEqual([]);
 
 		await harness.service.handle(ws, 'sc-open', LIST);
+		expect([...harness.listening]).toEqual([]);
+	});
+
+	it('counts an open handle until close, and ignores a close of a collection that is not open', async () => {
+		const harness = setup();
+		const a = socket([]);
+		const b = socket([]);
+
+		await harness.service.handle(a, 'sc-open', LIST);
+		await harness.service.handle(a, 'sc-open', LIST);
+		await harness.service.handle(b, 'sc-open', LIST);
+		expect(harness.handles.get(LIST)).toBe(2);
+
+		// A stray close must not take the other socket's topic or count away.
+		await harness.service.handle(socket([]), 'sc-close', LIST);
+		expect(harness.handles.get(LIST)).toBe(2);
+		expect([...harness.listening]).toEqual([topic]);
+
+		await harness.service.handle(a, 'sc-close', LIST);
+		harness.service.leaveAll(b);
+		expect(harness.handles.get(LIST)).toBe(0);
 		expect([...harness.listening]).toEqual([]);
 	});
 });

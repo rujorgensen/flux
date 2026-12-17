@@ -43,4 +43,5 @@ const bridge = startRtspBridge({
   waits one frame interval (40 ms at 25 fps).
 - **LAN viewers.** The bridge runs on Bun, where `@persistica/flux-agent` supplies
   `RTCPeerConnection` itself. Then viewers on the camera's LAN get the Frames from the bridge
-  directly, and not through the Relay (LAN-direct).
+  directly, and not through the Relay (LAN-direct). In Docker, run the bridge with host networking (`--network host`): on a bridge network, viewers
+  cannot reach the container address, and their Frames go through the Relay.

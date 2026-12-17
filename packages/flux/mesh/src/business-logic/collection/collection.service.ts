@@ -45,6 +45,7 @@ import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usag
 import type { TConnectedClientSocket } from '../../connected-client-socket.types';
 import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
 import { SocketKeyQueue } from '../socket-key-queue.class';
+import type { TOnLiveListener } from '../cache/cache.service';
 import { type CollectionStore, type ISnapshot, appliedOpMessage } from './collection-store.class';
 
 export type TCollectionOperation =
@@ -87,6 +88,8 @@ export class CollectionService {
 		private readonly _authorize: TAuthorizeCollection,
 		// The storage quota and transfer allowance, shared with the Live Cache (ADR-0008).
 		private readonly _usage: CacheUsageRedisService,
+		// Counts the open handles for the Portal (FLUX-76).
+		private readonly _onListener: TOnLiveListener,
 	) {}
 
 	/**
@@ -216,6 +219,7 @@ export class CollectionService {
 		const names: Set<TCollectionName> = this.members.get(ws) ?? new Set();
 		names.add(name);
 		this.members.set(ws, names);
+		this._onListener(ws, 'handle', name, 1);
 
 		const topic: TGlobalChannel = collectionTopic(ws.data.networkId, name);
 		ws.subscribe(topic);
@@ -242,7 +246,12 @@ export class CollectionService {
 		ws: TConnectedClientSocket,
 		name: TCollectionName,
 	): void {
-		this.members.get(ws)?.delete(name);
+		// A close of a collection this socket has not open changes nothing.
+		if (!this.members.get(ws)?.delete(name)) {
+			return;
+		}
+
+		this._onListener(ws, 'handle', name, -1);
 
 		const topic: TGlobalChannel = collectionTopic(ws.data.networkId, name);
 		ws.unsubscribe(topic);

@@ -41,11 +41,19 @@ import type { TConnectedClientSocket } from '../../connected-client-socket.types
 import type { GlobalChannelPubsub, TGlobalChannel } from '../../routing/global-channel/global-channel-pubsub.class';
 import type { RedisConnection } from '../../routing/redis/redis-connection.class';
 import type { CacheStore } from './cache-store.class';
-import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
+import type { CacheUsageRedisService, TLiveListenerRole } from '@flux/mesh/store/redis/network-usage';
 import { SocketKeyQueue } from '../socket-key-queue.class';
 
 /** The two roles the Authority approves on a Cache Key. */
 export type TCacheRole = 'subscriber' | 'writer';
+
+/** One listener more (`delta` 1) or less (-1) on a key or collection, for the Portal (FLUX-76). */
+export type TOnLiveListener = (
+	ws: TConnectedClientSocket,
+	role: TLiveListenerRole,
+	name: string,
+	delta: number,
+) => void;
 
 /** Asks the network's Authority whether this Agent may take this role on this key. */
 export type TAuthorizeCache = (
@@ -82,6 +90,8 @@ export class CacheService {
 		private readonly _authorizeCache: TAuthorizeCache,
 		// Storage quota and transfer allowance, in the Mesh's Redis (FLUX-60).
 		private readonly _usage: CacheUsageRedisService,
+		// Counts the subscribers and writers for the Portal (FLUX-76).
+		private readonly _onListener: TOnLiveListener,
 	) {}
 
 	/**
@@ -109,6 +119,11 @@ export class CacheService {
 
 		for (const keyName of keys) {
 			this.unsubscribe(ws, keyName);
+		}
+
+		// A writer stays approved for the socket's life: a set queued before the close still runs.
+		for (const keyName of this.approvals.writer.get(ws) ?? []) {
+			this._onListener(ws, 'writer', keyName, -1);
 		}
 	}
 
@@ -215,6 +230,7 @@ export class CacheService {
 		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
 		keys.add(keyName);
 		this.subscriptions.set(ws, keys);
+		this._onListener(ws, 'subscriber', keyName, 1);
 	}
 
 	private leave(
@@ -237,6 +253,7 @@ export class CacheService {
 	): void {
 		const keys: Set<TCacheKeyName> = this.subscriptions.get(ws) ?? new Set();
 		keys.delete(keyName);
+		this._onListener(ws, 'subscriber', keyName, -1);
 
 		const topic: TGlobalChannel = cacheTopic(ws.data.networkId, keyName);
 		ws.unsubscribe(topic);
@@ -387,6 +404,11 @@ export class CacheService {
 		const approvals: Set<TCacheKeyName> = this.approvals[role].get(ws) ?? new Set();
 		approvals.add(keyName);
 		this.approvals[role].set(ws, approvals);
+
+		// Not after the socket closed: leaveAll() has already taken its writers off.
+		if ((role === 'writer') && !this.closed.has(ws)) {
+			this._onListener(ws, 'writer', keyName, 1);
+		}
 
 		return true;
 	}

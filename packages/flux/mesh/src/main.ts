@@ -108,8 +108,8 @@ import { ChannelDelivery } from './routing/channel-delivery/channel-delivery.cla
 import { BroadcastRepository } from './business-logic/broadcasts/broadcast.repository';
 import { BroadcastService } from './business-logic/broadcasts/broadcast.service';
 import { CacheStore } from './business-logic/cache/cache-store.class';
-import { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
-import { CacheService, type TCacheRole } from './business-logic/cache/cache.service';
+import { CacheUsageRedisService, LiveListenersRedisService, type TLiveListenerRole } from '@flux/mesh/store/redis/network-usage';
+import { CacheService, type TCacheRole, type TOnLiveListener } from './business-logic/cache/cache.service';
 import { CollectionStore } from './business-logic/collection/collection-store.class';
 import { CollectionService, type TCollectionOperation } from './business-logic/collection/collection.service';
 
@@ -905,6 +905,23 @@ export class FluxMeshServer {
 			this.channelManager,
 			processAddress,
 		);
+		// The listener counts the Portal shows (FLUX-76). A restart can reuse the address (the PID in a
+		// container): take the earlier run's share off first, and count only after that.
+		const liveListeners: LiveListenersRedisService = new LiveListenersRedisService(this.redisConnection.client);
+		const liveListenersReady: Promise<void> = liveListeners
+			.releaseProcess(processAddress)
+			.catch((error: unknown) => PicoLogger.warn(`Could not clear the earlier listener counts: ${String(error)}`, 'startup'));
+		const onLiveListener: TOnLiveListener = (
+			ws: TConnectedClientSocket,
+			role: TLiveListenerRole,
+			name: string,
+			delta: number,
+		): void => {
+			void liveListenersReady
+				.then(() => liveListeners.change(processAddress, ws.data.networkId, role, name, delta))
+				.catch((error: unknown) => PicoLogger.warn(`Could not count the ${role} of '${name}': ${String(error)}`, 'cache'));
+		};
+
 		this.cacheService = new CacheService(
 			new CacheStore(getCacheRedisConnection()),
 			this.globalChannelPubsub,
@@ -921,6 +938,7 @@ export class FluxMeshServer {
 					ws.data.claim,
 				),
 			new CacheUsageRedisService(this.redisConnection.client),
+			onLiveListener,
 		);
 		this.collectionService = new CollectionService(
 			new CollectionStore(getCacheRedisConnection().client),
@@ -936,6 +954,7 @@ export class FluxMeshServer {
 					ws.data.claim,
 				),
 			new CacheUsageRedisService(this.redisConnection.client),
+			onLiveListener,
 		);
 		this.networkAgentService = new NetworkAgentService(
 			networkAgentRedisCache,
@@ -968,7 +987,10 @@ export class FluxMeshServer {
 			this.redisConnection,
 			this.networkAgentService,
 			networkAuthorityRedisCache,
-			(processAddress: TProcessAddress) => this.broadcastService.releaseProcess(processAddress),
+			async (processAddress: TProcessAddress): Promise<void> => {
+				await this.broadcastService.releaseProcess(processAddress);
+				await liveListeners.releaseProcess(processAddress);
+			},
 		);
 
 		// Cleanup of processes that crashed, and of this Process's own Broadcast
