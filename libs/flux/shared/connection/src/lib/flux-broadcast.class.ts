@@ -84,6 +84,10 @@ const MIN_LAN_RETRY_DELAY_MS: number = 30_000;
 const MAX_LAN_RETRY_DELAY_MS: number = 600_000;
 // Above this, the LAN Receiver cannot keep up: drop to its next keyframe.
 const LAN_CONGESTED_BYTES: number = 1024 * 1024;
+// Above this on the Relay path (socket or data channel), the uplink cannot
+// keep up: the buffer holds a few seconds of a slow uplink, so the delay
+// stays bounded (FLUX-77).
+const RELAY_CONGESTED_BYTES: number = 1024 * 1024;
 const LAN_STATS_EVERY_MS: number = 5_000;
 // After a move back to the Relay, its Frames up to the last LAN Frame are
 // duplicates. Skip them for this long at most.
@@ -174,6 +178,8 @@ export class FluxBroadcast extends EventEmitter<{
 	private skipDuplicatesUntil: number = 0;
 	private readonly lanPeers: Map<string, ILanPeer> = new Map();
 	private lanStatsTimer: ReturnType<typeof setInterval> | undefined;
+	// Tracks dropped on the Relay path (FLUX-77); each continues at its next keyframe.
+	private readonly relayGated: Set<TTrack> = new Set();
 
 	constructor(
 		public readonly name: TBroadcastName,
@@ -228,7 +234,9 @@ export class FluxBroadcast extends EventEmitter<{
 
 	/**
 	 * Sends one encoded Frame. Without a path to the Relay the Frame is dropped:
-	 * live media does not queue. Start each Track with a keyframe.
+	 * live media does not queue. When the Relay path is congested, the video
+	 * Tracks drop to their next keyframe, the main Track first (FLUX-77).
+	 * Start each Track with a keyframe.
 	 */
 	public sendFrame(
 		frame: IMediaFrame,
@@ -239,11 +247,23 @@ export class FluxBroadcast extends EventEmitter<{
 
 		this.sendChain = this.sendChain
 			.then(async (): Promise<void> => {
+				// Before the encrypt: a dropped Frame costs nothing (FLUX-77).
+				const dropped: boolean = this.gateRelay(frame);
+
+				// No LAN Receiver wants the Frame: do not encrypt what no one gets.
+				if (dropped && (this.lanPeers.size === 0)) {
+					return;
+				}
+
 				const payload: Uint8Array = cipher ? await cipher.encrypt(frame, frame.data) : frame.data;
 				const bytes: Uint8Array<ArrayBuffer> = encodeFrame(frame, payload);
 				const channel: RTCDataChannel | undefined = this.rtc?.channel;
 
 				this.sendLan(frame, bytes);
+
+				if (dropped) {
+					return;
+				}
 
 				if (channel && this.rtc) {
 					for (const chunk of this.rtc.chunker.chunk(bytes)) {
@@ -327,6 +347,39 @@ export class FluxBroadcast extends EventEmitter<{
 	// ****************************************************************************
 	// *** Relay path
 	// ****************************************************************************
+
+	/**
+	 * Broadcaster: drops a Frame on the Relay path when the send buffer says
+	 * the uplink cannot keep up (FLUX-77). The main Track drops first, the
+	 * sub only while the congestion stays after that, audio never. A dropped
+	 * Track continues at its next keyframe, as `sendLan` does on the LAN.
+	 */
+	private gateRelay(
+		frame: IMediaFrame,
+	): boolean {
+		const channel: RTCDataChannel | undefined = this.rtc?.channel;
+		const socket: WebSocket | undefined = this.relaySocket;
+		const buffered: number = channel ? channel.bufferedAmount : ((socket?.readyState === WebSocket.OPEN) ? socket.bufferedAmount : 0);
+
+		if (buffered > RELAY_CONGESTED_BYTES) {
+			if ((frame.track === 'main') || ((frame.track === 'sub') && (this.relayGated.has('main') || !this._tracks.main))) {
+				this.relayGated.add(frame.track);
+			}
+		}
+
+		if (!this.relayGated.has(frame.track)) {
+			return false;
+		}
+
+		// A keyframe clears the gate: the Track continues from a clean decode.
+		if (this.isSwitchPoint(frame)) {
+			this.relayGated.delete(frame.track);
+
+			return false;
+		}
+
+		return true;
+	}
 
 	private connect(
 		access: IRelayAccess,

@@ -29,6 +29,17 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.71',
+			date: '2026-12-17',
+			tag: 'patch',
+			highlights: [
+				'A Broadcaster no longer queues Frames without limit on a slow uplink: the delay stays at a few seconds (FLUX-77).',
+			],
+			fixed: [
+				'flux-agent: when the send buffer to the Relay grows above 1 MiB, the video Tracks drop to their next keyframe, the main Track first, then the sub. Audio always flows, and a dropped Frame is not encrypted. The LAN path had this guard; the WebSocket and WebRTC paths did not (FLUX-77).',
+			],
+		},
+		{
 			version: '0.0.70',
 			date: '2026-12-17',
 			tag: 'patch',
