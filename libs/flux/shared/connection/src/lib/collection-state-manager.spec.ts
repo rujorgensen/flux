@@ -249,10 +249,13 @@ describe('CollectionStateManager', () => {
 
 	it('refuses to open one name as a list and an object at once', async () => {
 		const { manager } = setup();
-		void manager.open(todos);
+		const asList = manager.open(todos).catch(() => undefined);
 		const asObject = defineSynchronizedObject('todos', Type.String());
 
 		expect(await manager.open(asObject).then(() => 'resolved', (error: Error) => error.message)).toContain('already opening as a list');
+		// Finish the list open, so no timer fires after this test.
+		manager.onSnapshot(snapshot('todos', 0, []));
+		await asList;
 	});
 
 	it('takes no writes on a handle whose reopen the Authority refused', async () => {
