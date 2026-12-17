@@ -29,6 +29,20 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.68',
+			date: '2026-12-17',
+			tag: 'minor',
+			highlights: [
+				'The Portal has a Usage page: the transfer allowance this month and the storage quota, with the size of each Synchronized collection and Live Cache key (FLUX-64, FLUX-71).',
+			],
+			added: [
+				'Dashboard, Usage: Broadcast egress and Live Cache and collection traffic against the one monthly allowance, and stored bytes against the quota, per network. GET /api/networks/:id/usage replaces /cache-usage.',
+			],
+			changed: [
+				'Portal: every dashboard page has the same margins, usage bars are native meters that turn amber at 75 % and red at 90 %, charts use the page font, and the Broadcast card header is easier to read on a phone.',
+			],
+		},
+		{
 			version: '0.0.67',
 			date: '2026-12-17',
 			tag: 'minor',
