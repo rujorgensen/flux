@@ -95,6 +95,10 @@
   border-top: 3px solid #db2777;
 }
 
+.usage-panel {
+  border-top: 3px solid #0284c7;
+}
+
 .chart-header {
   display: flex;
   align-items: center;
@@ -157,6 +161,36 @@
   align-content: start;
   gap: 1rem;
   padding-top: 0.5rem;
+}
+
+.usage-badge {
+  background: rgb(2 132 199 / 0.12);
+  color: #0369a1;
+}
+
+.usage-meters {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding-top: 0.5rem;
+}
+
+.usage-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+
+  dt {
+    font-size: 0.75rem;
+    color: oklch(var(--bc) / 0.6);
+  }
+
+  dd {
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .channels-badge {

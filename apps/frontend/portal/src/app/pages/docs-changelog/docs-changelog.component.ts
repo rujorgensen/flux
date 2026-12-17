@@ -29,6 +29,17 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.70',
+			date: '2026-12-17',
+			tag: 'patch',
+			highlights: [
+				'Usage moves to the dashboard overview: one panel shows the transfer allowance and the storage quota of the network.',
+			],
+			changed: [
+				'Portal: the Usage page and its menu link are removed. The overview shows the plan, transfer this month split into Broadcast egress and Live Cache, and storage. The sizes per collection and Live Cache key move to a later Live Cache page (FLUX-76).',
+			],
+		},
+		{
 			version: '0.0.69',
 			date: '2026-12-17',
 			tag: 'patch',

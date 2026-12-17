@@ -20,8 +20,18 @@ import {
 import { NetworkIdComponent } from '../../components/network-id/network-id.component';
 import { FluxDomainComponent, resolveFluxDomain } from '../../components/flux-domain/flux-domain.component';
 import { NetworkStatsService } from '../../_services/sidebar-counts/sidebar-counts.service';
-import { type TPortalBroadcasts, BroadcastsService } from '../../_services/broadcasts.service';
+import { type TPortalBroadcasts, BroadcastsService, formatBytes } from '../../_services/broadcasts.service';
 import { UsageMeterComponent } from '../../components/usage-meter/usage-meter.component';
+import type { INetwork_S } from '@flux/shared/features/networks';
+import { type TUsageState, UsageService } from '../../_services/usage.service';
+import { InstanceService } from '../../_services/instance.service';
+
+// The names the Billing page shows for each subscription.
+const PLAN_NAMES: Record<INetwork_S['subscription'], string> = {
+	free: 'Spark',
+	medium: 'Surge',
+	high: 'Storm',
+};
 
 interface IChartConfig {
 	labels: string[];
@@ -100,12 +110,18 @@ export class DashboardHomePageComponent {
 	protected readonly totalDataUsage$;
 	protected readonly broadcasts$: Observable<TPortalBroadcasts | null>;
 	protected readonly liveBroadcastCount$: Observable<number | null>;
+	protected readonly usage$: Observable<TUsageState>;
+	protected readonly plan$: Observable<string | null>;
+	protected readonly selfHosted$: Observable<boolean>;
+	protected readonly bytes: (n: number) => string = formatBytes;
 
 	constructor(
 		private readonly networksService: NetworksService,
 		private readonly dashboardHistoryService: DashboardHistoryService,
 		private readonly sidebarCountsService: NetworkStatsService,
 		broadcastsService: BroadcastsService,
+		usageService: UsageService,
+		instanceService: InstanceService,
 	) {
 		this.networkId$ = this.networksService
 			.selectedNetwork$
@@ -161,6 +177,18 @@ export class DashboardHomePageComponent {
 		this.totalDataUsage$ = this.sidebarCountsService.totalDataUsage$$;
 		this.broadcasts$ = broadcastsService.broadcasts$;
 		this.liveBroadcastCount$ = broadcastsService.liveCount$;
+		this.usage$ = usageService.usage$;
+		this.selfHosted$ = instanceService.selfHosted$;
+		this.plan$ = this.networksService.selectedNetwork$.pipe(
+			map((network: INetwork_S | null): string | null => network && PLAN_NAMES[network.subscription]),
+		);
+	}
+
+	/** `2026-12` as "December 2026". */
+	protected monthName(
+		month: string,
+	): string {
+		return new Date(`${month}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 	}
 
 }

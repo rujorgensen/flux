@@ -11,6 +11,8 @@ import { buildChartConfig, DashboardHomePageComponent } from './dashboard-home.c
 import { NetworkStatsService } from '$lib/app/_services/sidebar-counts/sidebar-counts.service';
 import { BroadcastsService } from '$lib/app/_services/broadcasts.service';
 import { provideRouter } from '@angular/router';
+import { UsageService } from '$lib/app/_services/usage.service';
+import { InstanceService } from '$lib/app/_services/instance.service';
 
 describe('buildChartConfig', () => {
 	it('should plot the live count as the latest chart value', () => {
@@ -86,7 +88,7 @@ describe('DashboardHomePageComponent', () => {
 				{
 					provide: NetworksService,
 					useValue: {
-						selectedNetwork$: of({ id: 'network-1' }),
+						selectedNetwork$: of({ id: 'network-1', subscription: 'free' }),
 					},
 				},
 				{
@@ -124,6 +126,25 @@ describe('DashboardHomePageComponent', () => {
 							},
 						}),
 						liveCount$: of(1),
+					},
+				},
+				{
+					provide: UsageService,
+					useValue: {
+						usage$: of({
+							status: 'ready',
+							usage: {
+								month: '2026-12',
+								transfer: { broadcastBytes: 2_500_000_000, cacheBytes: 300_000_000, limitBytes: 10_000_000_000 },
+								storage: { usedBytes: 742_000_000, limitBytes: 1_000_000_000, cacheKeys: [], collections: [] },
+							},
+						}),
+					},
+				},
+				{
+					provide: InstanceService,
+					useValue: {
+						selfHosted$: of(false),
 					},
 				},
 				provideRouter([]),
@@ -191,5 +212,22 @@ describe('DashboardHomePageComponent', () => {
 		expect(text).toContain('1 of 2');
 		expect(meter?.value).toBe(141_000_000);
 		expect(meter?.max).toBe(10_000_000_000);
+	});
+
+	it('should show the transfer allowance and the storage quota in the Usage panel', async () => {
+		const fixture = TestBed.createComponent(DashboardHomePageComponent);
+		fixture.detectChanges();
+		await fixture.whenStable();
+		fixture.detectChanges();
+
+		const panel: HTMLElement | null = (fixture.nativeElement as HTMLElement).querySelector('[aria-labelledby="usage-heading"]');
+		const text: string = panel?.textContent ?? '';
+
+		expect(text).toContain('Spark plan');
+		expect(text).toContain('December 2026');
+		expect(text).toContain('2.8 GB of 10.0 GB');
+		expect(text).toContain('2.5 GB');
+		expect(text).toContain('300.0 MB');
+		expect(text).toContain('742.0 MB of 1.0 GB');
 	});
 });
