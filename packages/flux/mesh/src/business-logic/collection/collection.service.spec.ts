@@ -137,7 +137,7 @@ describe('CollectionService', () => {
 		await harness.service.handle(socket(sent), 'sc-open', LIST);
 
 		const hash: string = hashElements([['a', 'V', '"x"'] as TSnapshotElement]);
-		expect(sent).toEqual([`sub:${topic}`, `sc-snap:${LIST}:7:${hash}:1:[["a","V","\\"x\\""]]`]);
+		expect(sent).toEqual([`sub:${topic}`, `sc-snap:${LIST}:7:${hash}:[["a","V","\\"x\\""]]`]);
 		expect([...harness.listening]).toEqual([topic]);
 		expect(harness.authorizeCalls).toBe(1);
 	});
@@ -273,6 +273,30 @@ describe('CollectionService', () => {
 		await harness.service.handle(ws, 'sc-open', LIST);
 
 		expect(sent.at(-1)).toBe(`sc-err:sc-read:${LIST}:snapshot-too-large`);
+	});
+
+	it('sends a big snapshot in pages, and waits for the drain when the buffer is full', async () => {
+		const harness = setup();
+		const big: string = 'x'.repeat(700 * 1024);
+		harness.elements.set('a', ['A', big]);
+		harness.elements.set('b', ['B', big]);
+		const ws = socket([]);
+		const sent: string[] = [];
+		(ws as unknown as { send: (m: string) => number; }).send = (message: string): number => {
+			sent.push(message);
+
+			return -1;
+		};
+
+		const opening: Promise<void> = harness.service.handle(ws, 'sc-open', LIST);
+		await Bun.sleep(10);
+		expect(sent.map((m: string) => m.split(':')[4])).toEqual(['+']);
+
+		ws.data.drained?.();
+		await opening;
+
+		expect(sent.length).toBe(2);
+		expect(sent[1]!.split(':')[4]!.startsWith('[')).toBe(true);
 	});
 
 	it('answers a hash request with the sequence number and the snapshot hash', async () => {

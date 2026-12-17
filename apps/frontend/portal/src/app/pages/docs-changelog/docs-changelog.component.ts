@@ -37,8 +37,8 @@ export class DocsChangelogPageComponent {
 			],
 			changed: [
 				'A Live Cache value or collection element above 1 MB throws value-too-large in the SDK, before it is sent. The Mesh refuses one that gets through.',
-				'A Synchronized List may hold many elements: the Mesh sends a big snapshot in pages of about 1 MB, and the SDK loads it after the last page.',
-				'Without authorizeCollection, the Authority refuses every collection open, like the Live Cache.',
+				'A Synchronized List may hold many elements: the Mesh sends a big snapshot in pages of about 1 MB and waits for the socket to drain between pages. The SDK loads it after the last page. A snapshot that fits one page keeps the 0.0.66 format.',
+				'Breaking: without authorizeCollection, the Authority refuses every collection open, like the Live Cache. Add the callback to keep the 0.0.66 behaviour.',
 			],
 		},
 		{

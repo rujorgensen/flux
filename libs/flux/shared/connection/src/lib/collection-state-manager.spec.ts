@@ -19,7 +19,7 @@ const snapshot = (
 	name: string,
 	seq: number,
 	elements: TSnapshotElement[],
-): string => `${name}:${seq}:${hashElements(elements)}:1:${JSON.stringify(elements)}`;
+): string => `${name}:${seq}:${hashElements(elements)}:${JSON.stringify(elements)}`;
 
 const el = (
 	id: string,
@@ -283,11 +283,32 @@ describe('CollectionStateManager', () => {
 		const elements: TSnapshotElement[] = [el('a', 'A', '"a"'), el('b', 'B', '"b"')];
 		const hash: string = hashElements(elements);
 
-		manager.onSnapshot(`todos:2:${hash}:0:${JSON.stringify(elements.slice(0, 1))}`);
-		manager.onSnapshot(`todos:2:${hash}:1:${JSON.stringify(elements.slice(1))}`);
+		manager.onSnapshot(`todos:2:${hash}:+:${JSON.stringify(elements.slice(0, 1))}`);
+		manager.onSnapshot(`todos:2:${hash}:${JSON.stringify(elements.slice(1))}`);
 		const list = await opening as FluxSynchronizedList<string>;
 
 		expect(list.items).toEqual(['a', 'b']);
+	});
+
+	it('drops the pages of a snapshot that stopped half way', async () => {
+		const { list, manager } = await openList();
+		const elements: TSnapshotElement[] = [el('a', 'A', '"a"')];
+		list.onError(() => undefined);
+
+		manager.onSnapshot(`todos:2:x:+:${JSON.stringify([el('stale', 'S', '"stale"')])}`);
+		manager.onError('sc-read:todos:snapshot-too-large');
+		manager.onSnapshot(`todos:3:${hashElements(elements)}:${JSON.stringify(elements)}`);
+
+		expect(list.items).toEqual(['a']);
+	});
+
+	it('fails an open whose snapshot cannot be read, instead of waiting', async () => {
+		const { manager } = setup();
+		const opening = manager.open(todos).then(() => 'resolved', (error: Error) => error.message);
+
+		manager.onSnapshot('todos:0:h:not json');
+
+		expect(await opening).toContain('could not be read');
 	});
 
 	it('throws value-too-large before it sends an element above 1 MB', async () => {

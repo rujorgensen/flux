@@ -39,8 +39,8 @@ export class CollectionStateManager {
 
 	private readonly handles: Map<TCollectionName, THandle> = new Map();
 	private readonly opening: Map<TCollectionName, IOpening> = new Map();
-	// The snapshot pages received so far, per collection.
-	private readonly pages: Map<TCollectionName, TSnapshotElement[]> = new Map();
+	// The snapshot pages received so far, per collection, with their sequence number.
+	private readonly pages: Map<TCollectionName, { readonly seq: string; readonly elements: TSnapshotElement[]; }> = new Map();
 	private readonly transport: ICollectionTransport;
 
 	/** `send` reads the current socket each time: it changes on a reconnect. */
@@ -168,29 +168,40 @@ export class CollectionStateManager {
 	public onSnapshot(
 		message: string,
 	): void {
-		const [name, seq, hash, last] = message.split(':', 4) as [TCollectionName, string, string, string];
+		const [name, seq, hash] = message.split(':', 3) as [TCollectionName, string, string];
 		const handle: THandle | undefined = this.handles.get(name);
 
 		if (!handle) {
 			return;
 		}
 
+		// The Mesh sends a big snapshot in pages of about 1 MB (FLUX-73); `+:` marks a page that more follow.
+		const rest: string = message.slice(name.length + seq.length + hash.length + 3);
+		const more: boolean = rest.startsWith('+:');
 		let page: TSnapshotElement[];
 
 		try {
-			page = JSON.parse(message.slice(name.length + seq.length + hash.length + last.length + 4)) as TSnapshotElement[];
+			page = JSON.parse(more ? rest.slice(2) : rest) as TSnapshotElement[];
 		} catch (error) {
+			const failure: Error = new Error(`Collection '${name}': the snapshot could not be read: ${String(error)}`);
+
 			this.pages.delete(name);
-			handle.deliverError(new Error(`Collection '${name}': the snapshot could not be read: ${String(error)}`));
+
+			if (this.opening.has(name)) {
+				this.fail(name, failure, false);
+			} else {
+				handle.deliverError(failure);
+			}
 
 			return;
 		}
 
-		// The Mesh sends a big snapshot in pages of about 1 MB, all in a row (FLUX-73).
-		const elements: TSnapshotElement[] = [...(this.pages.get(name) ?? []), ...page];
+		// Pages of another snapshot (one that stopped half way) are not part of this one.
+		const earlier = this.pages.get(name);
+		const elements: TSnapshotElement[] = [...(earlier?.seq === seq ? earlier.elements : []), ...page];
 
-		if (last !== '1') {
-			this.pages.set(name, elements);
+		if (more) {
+			this.pages.set(name, { seq, elements });
 
 			return;
 		}
@@ -236,6 +247,9 @@ export class CollectionStateManager {
 		const reason: string = rest.join(':');
 		const collectionName: TCollectionName = name as TCollectionName;
 
+		// A snapshot that stopped half way never finishes.
+		this.pages.delete(collectionName);
+
 		// Any failure while it opens (refused, snapshot too large) fails the open with its reason.
 		if (this.opening.has(collectionName)) {
 			this.fail(collectionName, new Error(reason.split(':')[0]), false);
@@ -273,6 +287,7 @@ export class CollectionStateManager {
 	): void {
 		const handle: THandle | undefined = this.handles.get(name);
 		this.handles.delete(name);
+		this.pages.delete(name);
 		handle?.dispose();
 
 		if (report) {

@@ -861,8 +861,9 @@ export class FluxMeshServer {
 				),
 
 				// The socket is ready to receive more data
-				drain() {
+				drain(ws: TConnectedClientSocket) {
 					PicoLogger.log('Socket drained', 'ws-connection');
+					ws.data.drained?.();
 				},
 			},
 		});

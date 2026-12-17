@@ -116,6 +116,8 @@ export class CollectionService {
 		ws: TConnectedClientSocket,
 	): void {
 		this.closed.add(ws);
+		// A paged snapshot that waits for a drain stops now.
+		ws.data.drained?.();
 
 		for (const name of this.members.get(ws) ?? []) {
 			this.close(ws, name);
@@ -266,16 +268,33 @@ export class CollectionService {
 		const pages: string[] = snapshotPages(snapshot.elements);
 		let bytes: number = 0;
 
-		// One read, then every page in a row: the pages are one consistent snapshot.
+		// One read, then every page in order: the pages are one consistent snapshot. A page
+		// that more pages follow starts with `+:`; the last page has the format of a one-page
+		// snapshot, so an SDK from before the pages still reads a small collection.
 		for (const [index, page] of pages.entries()) {
-			// Bun drops a message when the socket's buffer is full (send answers 0). The
-			// member must know: it cannot read this collection until the snapshot fits.
-			if (ws.send(`${head}:${index === pages.length - 1 ? 1 : 0}:${page}`) === 0) {
+			const last: boolean = index === pages.length - 1;
+			const sent: number = ws.send(`${head}:${last ? '' : '+:'}${page}`);
+
+			// Bun answers 0 when it drops the message. The member must know.
+			if (sent === 0) {
 				this.refuse(ws, COLLECTION_READ, name, COLLECTION_ERROR_SNAPSHOT_TOO_LARGE);
 				break;
 			}
 
 			bytes += Buffer.byteLength(page, 'utf8');
+
+			// -1: queued behind a full buffer. Wait for the drain before the next page, so a
+			// big list never fills the buffer to the drop limit. A close wakes the wait too.
+			if ((sent === -1) && !last) {
+				await new Promise<void>((resolve: () => void) => {
+					ws.data.drained = resolve;
+				});
+				ws.data.drained = undefined;
+
+				if (this.closed.has(ws)) {
+					break;
+				}
+			}
 		}
 
 		await this._usage.increaseWrittenBytes(ws.data.networkId, bytes);
