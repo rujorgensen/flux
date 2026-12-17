@@ -134,6 +134,7 @@ export class DashboardLayoutComponent implements OnInit {
 				'/dashboard/connected-agents',
 				'/dashboard/active-channels',
 				'/dashboard/broadcasts',
+				'/dashboard/usage',
 			].some((path) => url.startsWith(path));
 		});
 

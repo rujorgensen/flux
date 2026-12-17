@@ -113,6 +113,15 @@ export class CacheUsageRedisService {
 		}
 	}
 
+	/** The stored bytes per cache key and collection (`collection/{name}`), for display. */
+	public async readStorageEntries(
+		networkId: string,
+	): Promise<Record<string, number>> {
+		const { totalBytes: _total, ...entries } = await this._client.hgetall(storageKey(networkId));
+
+		return Object.fromEntries(Object.entries(entries).map(([name, bytes]): [string, number] => [name, Number(bytes)]));
+	}
+
 	/** The stored bytes of the network, for display. */
 	public async readStorageBytes(
 		networkId: string,
