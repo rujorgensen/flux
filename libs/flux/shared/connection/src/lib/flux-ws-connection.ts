@@ -41,6 +41,10 @@ import {
 	CACHE_GONE,
 	CACHE_WRITER_OK,
 	CACHE_ERROR,
+	COLLECTION_ERROR,
+	COLLECTION_HASH,
+	COLLECTION_OP,
+	COLLECTION_SNAPSHOT,
 } from '@flux/shared/types';
 import {
 	type RPCRequest,
@@ -61,6 +65,9 @@ import { LiveCacheStateManager } from './live-cache-state-manager';
 import type { ILiveCacheContract } from './live-cache-contract';
 import type { FluxCacheSubscriber } from './flux-cache-subscriber.class';
 import type { FluxCacheWriter } from './flux-cache-writer.class';
+import { CollectionStateManager } from './collection-state-manager';
+import type { FluxSynchronizedList, FluxSynchronizedObject } from './flux-synchronized-collection.class';
+import type { ISynchronizedCollectionContract } from './synchronized-collection-contract';
 import type { FluxBroadcast } from './flux-broadcast.class';
 
 /**
@@ -136,6 +143,7 @@ export class FluxWebSocketConnection {
 	private readonly channelStateManager: ChannelStateManager = new ChannelStateManager();
 	private readonly broadcastStateManager: BroadcastStateManager;
 	private readonly liveCacheStateManager: LiveCacheStateManager;
+	private readonly collectionStateManager: CollectionStateManager;
 	// With a `secretKey`, Channel Message payloads are encrypted end to end.
 	private readonly messageCipher: MessageCipher | undefined;
 	// Encryption and decryption are async: chain them so Messages keep their order.
@@ -186,13 +194,14 @@ export class FluxWebSocketConnection {
 			this.options.secretKey,
 		);
 		this.messageCipher = this.options.secretKey ? new MessageCipher(this.options.secretKey) : undefined;
-		this.liveCacheStateManager = new LiveCacheStateManager(
-			() => {
-				const webSocketClient: FluxWebSocketClientConnection | undefined = this.webSocketClient;
+		const currentSend = (
+		): ((message: string) => void) | undefined => {
+			const webSocketClient: FluxWebSocketClientConnection | undefined = this.webSocketClient;
 
-				return webSocketClient && ((message: string): void => webSocketClient.send(message as TFluxWebSocketClientMessage));
-			},
-		);
+			return webSocketClient && ((message: string): void => webSocketClient.send(message as TFluxWebSocketClientMessage));
+		};
+		this.liveCacheStateManager = new LiveCacheStateManager(currentSend);
+		this.collectionStateManager = new CollectionStateManager(currentSend);
 
 		this.socket = this.createSocket(this.token);
 
@@ -467,6 +476,24 @@ export class FluxWebSocketConnection {
 	}
 
 	/**
+	 * Opens a Synchronized List (ADR-0008): resolves with the handle when the
+	 * snapshot arrives, and rejects with `not-authorized` when the Authority
+	 * refuses (`authorizeCollection`). A second call gets the same handle.
+	 */
+	public synchronizedList<TElement>(
+		contract: ISynchronizedCollectionContract<'list', TElement>,
+	): Promise<FluxSynchronizedList<TElement>> {
+		return this.collectionStateManager.open(contract) as Promise<FluxSynchronizedList<TElement>>;
+	}
+
+	/** Opens a Synchronized Object (ADR-0008), like `synchronizedList`. */
+	public synchronizedObject<TElement>(
+		contract: ISynchronizedCollectionContract<'object', TElement>,
+	): Promise<FluxSynchronizedObject<TElement>> {
+		return this.collectionStateManager.open(contract) as Promise<FluxSynchronizedObject<TElement>>;
+	}
+
+	/**
 	 * Leaves a Broadcast.
 	 */
 	public leaveBroadcast(
@@ -662,6 +689,7 @@ export class FluxWebSocketConnection {
 		this.channelStateManager.resubscribeJoinedChannels(this.socket);
 		this.broadcastStateManager.rejoin();
 		this.liveCacheStateManager.rejoin();
+		this.collectionStateManager.rejoin();
 
 		// Same for the authority-side channel-change subscription.
 		if (this.subscribedToChannelChanges) {
@@ -685,6 +713,7 @@ export class FluxWebSocketConnection {
 		this.webSocketClient = undefined;
 		this.broadcastStateManager.rejectPending();
 		this.liveCacheStateManager.rejectPending();
+		this.collectionStateManager.rejectPending();
 
 		PicoLogger.log(
 			reason === 'kicked'
@@ -711,6 +740,7 @@ export class FluxWebSocketConnection {
 		this.webSocketClient = undefined;
 		this.broadcastStateManager.rejectPending();
 		this.liveCacheStateManager.rejectPending();
+		this.collectionStateManager.rejectPending();
 
 		// Nothing can resolve the pending `connect()` any more — drop it, so a later
 		// call dials a fresh socket instead of awaiting a promise no one will settle.
@@ -865,6 +895,30 @@ export class FluxWebSocketConnection {
 
 			case CACHE_ERROR: {
 				this.liveCacheStateManager.onError(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case COLLECTION_SNAPSHOT: {
+				this.collectionStateManager.onSnapshot(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case COLLECTION_OP: {
+				this.collectionStateManager.onOp(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case COLLECTION_HASH: {
+				this.collectionStateManager.onHash(message_.substring(message_.indexOf(':') + 1));
+
+				return;
+			}
+
+			case COLLECTION_ERROR: {
+				this.collectionStateManager.onError(message_.substring(message_.indexOf(':') + 1));
 
 				return;
 			}

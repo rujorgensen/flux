@@ -1,6 +1,6 @@
 # Synchronized collections: id-keyed ops over a stored snapshot
 
-**Status: accepted, not implemented.**
+**Status: accepted, implemented.**
 
 Flux adds user-space **Synchronized Lists and Objects**: typed, network-scoped collections that many
 Agents write at once. The Mesh fans out element-level operations and keeps a snapshot of each

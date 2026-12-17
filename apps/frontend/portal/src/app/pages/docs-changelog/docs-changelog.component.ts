@@ -29,6 +29,20 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.66',
+			date: '2026-12-16',
+			tag: 'minor',
+			highlights: [
+				'Synchronized Lists and Objects in the Agent SDK: typed collections that many Agents write at once, and every member ends with the same collection (ADR-0008, FLUX-69, FLUX-70).',
+			],
+			added: [
+				'defineSynchronizedList(name, elementSchema) and defineSynchronizedObject(name, valueSchema) build the contract, with the Live Cache codecs.',
+				'connection.synchronizedList(contract) opens one handle that reads (value stream, items) and writes (push, insertAt, updateAt, removeAt). connection.synchronizedObject(contract) has properties, set and delete. A local write shows at once and is confirmed when the Mesh sends it back.',
+				'Convergence checks: ops apply in sequence order; a gap that stays open for 1 s, or a hash mismatch, reads the snapshot again. The hash check runs every hashCheckMs (60 s) or hashCheckOps (100), set on the contract.',
+				'After a reconnect every collection opens again, the Authority is asked again, and the snapshot is read again.',
+			],
+		},
+		{
 			version: '0.0.65',
 			date: '2026-12-16',
 			tag: 'minor',

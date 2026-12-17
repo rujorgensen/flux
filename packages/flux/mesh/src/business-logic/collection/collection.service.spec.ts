@@ -220,8 +220,8 @@ describe('CollectionService', () => {
 		expect(sent).toEqual([
 			`sc-err:sc-op:${LIST}:invalid-op`,
 			`sc-err:sc-op:${LIST}:invalid-op`,
-			`sc-err:sc-op:${LIST}:quota-exceeded`,
-			`sc-err:sc-op:${LIST}:quota-exceeded`,
+			`sc-err:sc-op:${LIST}:quota-exceeded:a`,
+			`sc-err:sc-op:${LIST}:quota-exceeded:a`,
 		]);
 		expect(harness.published).toEqual([]);
 	});

@@ -122,6 +122,56 @@ writer.onError((error) => { /* value-too-large, quota-exceeded */ });
 - After a reconnect the SDK opens every subscriber and writer again; the streams refresh from the
   stored values, and the Authority is asked again for each writer.
 
+## Synchronized collections — lists and objects many Agents write (ADR-0008)
+
+A Synchronized List or Object is a typed collection that every member of the Network reads and
+writes at once. The Mesh orders every op and keeps a snapshot, so all members end with the same
+collection, and a new member reads it at once.
+
+```ts
+import { FluxAgent, defineSynchronizedList, defineSynchronizedObject } from '@persistica/flux-agent';
+import { Type } from '@sinclair/typebox';
+
+// One contract per collection, shared by every Agent. The schema is for one element.
+export const todos = defineSynchronizedList('todos', Type.Object({ title: Type.String(), done: Type.Boolean() }));
+export const settings = defineSynchronizedObject('settings', Type.Number());
+
+const list = await connection.synchronizedList(todos);   // rejects with not-authorized
+list.value((items) => render(items));                     // the current list at once, then every change
+list.push({ title: 'Feed the fish', done: false });
+list.insertAt(0, { title: 'First', done: false });
+list.updateAt(1, { title: 'Feed the fish', done: true });
+list.removeAt(0);
+list.onError((error) => { /* a refused write, or an element this build cannot read */ });
+
+const object = await connection.synchronizedObject(settings);
+object.set('volume', 7);
+object.delete('volume');
+console.log(object.properties);                           // { speed: 2, ... }
+```
+
+- One handle per collection reads and writes. The Authority's `authorizeCollection` decides when
+  it opens; without the callback every Agent may open. A second call gets the same handle.
+- A local write shows at once and is confirmed when the Mesh sends it back. A write the Mesh
+  refuses (`value-too-large`, `quota-exceeded`) leaves the view and goes to `onError`.
+- **Indexes race on intent.** `updateAt(1, …)` addresses the element at index 1 in this member's
+  view. When another member inserts at the same time, index 1 can be a different element on
+  their side. The collection still converges: every member ends with the same list. Read the
+  element from `list.items` just before you write when the intent matters.
+- An update or delete of an element that another member deleted first does nothing.
+- A write while the connection is down throws (`not connected`): nothing is sent, so nothing is
+  lost silently. Write again after the reconnect.
+- About 6,000 inserts at one place (always `insertAt(0, …)`, for example) fill that place, and the
+  next insert there throws.
+- **Hash check.** Every member compares its copy with the Mesh's snapshot hash every
+  `hashCheckMs` (default 60 s) or `hashCheckOps` (default 100) ops, and reads the snapshot again on
+  a mismatch. A missing sequence number that stays missing for 1 s also reads the snapshot again.
+  Set both on the contract: `defineSynchronizedList(name, schema, { hashCheckMs, hashCheckOps })`.
+- Limits: the Live Cache limits. One element is at most 32 MB, the snapshot counts toward the
+  storage quota, and ops and snapshot reads count toward the transfer allowance.
+- After a reconnect the SDK opens every collection again, asks the Authority again, and reads the
+  snapshot. A write that was in flight when the socket dropped is in the snapshot or lost.
+
 ## Network states — `TNetworkConnectionState`
 
 | State | Meaning |

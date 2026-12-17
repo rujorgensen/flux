@@ -12,7 +12,7 @@
  *   Mesh → Agent:  sc-snap:{name}:{seq}:{hash}:{elements}      the snapshot; elements = JSON [[id, pos, payload], …]
  *                  sc-hash:{name}:{seq}:{hash}                 the snapshot hash at that sequence number
  *                  sc-op:{name}:{seq}:{code}:{id}:{pos}:{payload}  an applied op, to every member, the writer too
- *                  sc-err:{op}:{name}:{reason}                 a request failed
+ *                  sc-err:{op}:{name}:{reason}[:{id}]          a request failed; a refused op names its element
  *
  * The Mesh reads the op envelope (code, id, position) and never parses the payload.
  * An empty segment is an absent value: `pos` on an update or delete, `payload` on a delete.
@@ -83,10 +83,13 @@ export const isElementId = (
 	id: string,
 ): id is TElementId => /^[A-Za-z0-9_-]{1,100}$/.test(id);
 
-/** A list position: digits and letters only, so it sorts as a plain string. */
+/**
+ * A list position: digits and letters only, so it sorts as a plain string. At most 1,000
+ * characters: about 6,000 inserts at one place before that place is full.
+ */
 export const isElementPosition = (
 	pos: string,
-): boolean => /^[0-9A-Za-z]{0,200}$/.test(pos);
+): boolean => /^[0-9A-Za-z]{0,1000}$/.test(pos);
 
 // ****************************************************************************
 // *** Snapshot hash

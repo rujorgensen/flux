@@ -202,3 +202,19 @@ _Avoid_: watcher, listener
 The TypeBox definition that pins the shape of a Cache Key's value. The Cache Writer and each Cache
 Subscriber hold their own copy; a mismatch fails loud, never silent.
 _Avoid_: type contract, codec
+
+**Synchronized List**:
+A typed, network-scoped ordered collection that many Agents write at once. The Mesh stores its
+snapshot and fans out each Element op with a sequence number, so every member ends with the same
+list. See ADR-0008.
+_Avoid_: shared array, live list, CRDT list
+
+**Synchronized Object**:
+A typed, network-scoped set of named properties that many Agents write at once, like a Synchronized
+List without order. The last write to a property wins. See ADR-0008.
+_Avoid_: shared map, live object
+
+**Element**:
+One entry of a Synchronized List, or one property of a Synchronized Object. An op inserts, updates or
+deletes one Element; its payload is opaque to the Mesh.
+_Avoid_: item, row, entry
