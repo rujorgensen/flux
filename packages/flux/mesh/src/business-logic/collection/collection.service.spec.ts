@@ -9,7 +9,7 @@ import type { CacheUsageRedisService } from '@flux/mesh/store/redis/network-usag
 import type { TConnectedClientSocket } from '../../connected-client-socket.types';
 import type { GlobalChannelPubsub } from '../../routing/global-channel/global-channel-pubsub.class';
 import type { CollectionStore } from './collection-store.class';
-import { CollectionService } from './collection.service';
+import { CollectionService, snapshotPages } from './collection.service';
 
 const NETWORK: TNetworkId_S = 'network' as TNetworkId_S;
 const LIST: TCollectionName = 'todos' as TCollectionName;
@@ -137,7 +137,7 @@ describe('CollectionService', () => {
 		await harness.service.handle(socket(sent), 'sc-open', LIST);
 
 		const hash: string = hashElements([['a', 'V', '"x"'] as TSnapshotElement]);
-		expect(sent).toEqual([`sub:${topic}`, `sc-snap:${LIST}:7:${hash}:[["a","V","\\"x\\""]]`]);
+		expect(sent).toEqual([`sub:${topic}`, `sc-snap:${LIST}:7:${hash}:1:[["a","V","\\"x\\""]]`]);
 		expect([...harness.listening]).toEqual([topic]);
 		expect(harness.authorizeCalls).toBe(1);
 	});
@@ -301,5 +301,22 @@ describe('CollectionService', () => {
 
 		await harness.service.handle(ws, 'sc-open', LIST);
 		expect([...harness.listening]).toEqual([]);
+	});
+});
+
+describe('snapshotPages', () => {
+	it('splits a big snapshot into pages of about 1 MB, and keeps every element whole', () => {
+		const big: string = 'x'.repeat(600 * 1024);
+		const elements: TSnapshotElement[] = [['a', 'A', big], ['b', 'B', big], ['c', 'C', '1']];
+
+		const pages: string[] = snapshotPages(elements);
+
+		expect(pages.length).toBe(2);
+		expect(pages.flatMap((page: string) => JSON.parse(page) as TSnapshotElement[])).toEqual(elements);
+		expect(pages.every((page: string) => Buffer.byteLength(page) <= (1024 * 1024) + 2)).toBe(true);
+	});
+
+	it('sends an empty snapshot as one empty page', () => {
+		expect(snapshotPages([])).toEqual(['[]']);
 	});
 });

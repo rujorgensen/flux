@@ -47,6 +47,8 @@ import {
 	type TCollectionName,
 	type TCacheKeyName,
 	type TCacheOperation,
+	MAX_CACHE_VALUE_BYTES,
+	MESSAGE_ENVELOPE_BYTES,
 } from '@flux/shared/types';
 import * as Bun from 'bun';
 import { nanoid } from 'nanoid';
@@ -369,7 +371,8 @@ export class FluxMeshServer {
 				// Specify the type of ws.data
 				data: {} as TConnectedClientSocket,
 				perMessageDeflate: true,
-				maxPayloadLength: 1024 * 1024, // 1 MB
+				// A 1 MB value plus its prefix; a bigger message closes the socket, so the SDK checks first.
+				maxPayloadLength: MAX_CACHE_VALUE_BYTES + MESSAGE_ENVELOPE_BYTES,
 				// publishToSelf: true,
 
 				// Server-side liveness (#488, the symmetric half of the client heartbeat):

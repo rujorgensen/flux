@@ -390,9 +390,9 @@ export class FluxWebSocketConnection {
 			.registerMethod('authorizeCacheWriter', authorizeCacheWriter ?? ((): Promise<false> => Promise.resolve(false)));
 
 		// * 5 Register function for authorizing a synchronized collection. Without a
-		// callback, every Agent may open (ADR-0008).
+		// callback, every open is refused, like the Live Cache (ADR-0008).
 		webSocketClient
-			.registerMethod('authorizeCollection', authorizeCollection ?? ((): Promise<true> => Promise.resolve(true)));
+			.registerMethod('authorizeCollection', authorizeCollection ?? ((): Promise<false> => Promise.resolve(false)));
 
 		// TODO: WAIT FOR CONNECTION TO BE ACCEPTED
 		return Promise.resolve(void 0);

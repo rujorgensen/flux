@@ -34,6 +34,7 @@ import {
 	type TCollectionErrorReason,
 	type TCollectionName,
 	type TNetworkId_S,
+	type TSnapshotElement,
 	MAX_CACHE_VALUE_BYTES,
 	hashElements,
 	parseElementOp,
@@ -261,17 +262,23 @@ export class CollectionService {
 		name: TCollectionName,
 	): Promise<void> {
 		const snapshot: ISnapshot = await this._store.read(ws.data.networkId, name);
-		const elements: string = JSON.stringify(snapshot.elements);
+		const head: string = `${COLLECTION_SNAPSHOT}:${name}:${snapshot.seq}:${hashElements(snapshot.elements)}`;
+		const pages: string[] = snapshotPages(snapshot.elements);
+		let bytes: number = 0;
 
-		// Bun drops a message above the socket's backpressure limit (send answers 0). The
-		// member must know: it cannot read this collection until the snapshot fits.
-		if (ws.send(`${COLLECTION_SNAPSHOT}:${name}:${snapshot.seq}:${hashElements(snapshot.elements)}:${elements}`) === 0) {
-			this.refuse(ws, COLLECTION_READ, name, COLLECTION_ERROR_SNAPSHOT_TOO_LARGE);
+		// One read, then every page in a row: the pages are one consistent snapshot.
+		for (const [index, page] of pages.entries()) {
+			// Bun drops a message when the socket's buffer is full (send answers 0). The
+			// member must know: it cannot read this collection until the snapshot fits.
+			if (ws.send(`${head}:${index === pages.length - 1 ? 1 : 0}:${page}`) === 0) {
+				this.refuse(ws, COLLECTION_READ, name, COLLECTION_ERROR_SNAPSHOT_TOO_LARGE);
+				break;
+			}
 
-			return;
+			bytes += Buffer.byteLength(page, 'utf8');
 		}
 
-		await this._usage.increaseWrittenBytes(ws.data.networkId, Buffer.byteLength(elements, 'utf8'));
+		await this._usage.increaseWrittenBytes(ws.data.networkId, bytes);
 	}
 
 	private async applyOp(
@@ -347,3 +354,33 @@ export class CollectionService {
 	}
 
 }
+
+/**
+ * The snapshot as JSON pages of about 1 MB each, so no message passes the transfer
+ * cap (FLUX-73). An element alone always fits one page; an empty snapshot is one page.
+ */
+export const snapshotPages = (
+	elements: readonly TSnapshotElement[],
+): string[] => {
+	const pages: string[] = [];
+	let page: string[] = [];
+	let pageBytes: number = 0;
+
+	for (const element of elements) {
+		const json: string = JSON.stringify(element);
+		const bytes: number = Buffer.byteLength(json, 'utf8');
+
+		if ((page.length > 0) && (pageBytes + bytes > MAX_CACHE_VALUE_BYTES)) {
+			pages.push(`[${page.join(',')}]`);
+			page = [];
+			pageBytes = 0;
+		}
+
+		page.push(json);
+		pageBytes += bytes + 1;
+	}
+
+	pages.push(`[${page.join(',')}]`);
+
+	return pages;
+};

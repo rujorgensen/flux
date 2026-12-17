@@ -11,7 +11,7 @@ version at once.
 
 - **Model.** One collection per name, scoped to a Network and hard-isolated like a Channel. Elements
   are typed by a TypeBox contract, like a Live Cache key. Any member may open a collection; the
-  Authority answers once at open (default allow), and the one handle then reads and writes freely.
+  Authority answers once at open (default refuse, like the Live Cache), and the one handle then reads and writes freely.
   A second call gets the same handle.
 - **Op set.** Insert, update, delete. The wire op addresses an element by an internal, SDK-owned id;
   the consumer never sees one. The consumer API stays positional (`updateAt`, `removeAt`): the SDK
@@ -25,7 +25,7 @@ version at once.
   gap re-reads the snapshot at once. Each member hashes its local copy and compares it with the
   Mesh's snapshot hash on join, on reconnect, and periodically (default about 60 s or 100 ops,
   adjustable on the contract); a mismatch triggers one full re-read.
-- **Limits.** An element obeys the cache value cap (32 MB). The snapshot bills against the GB
+- **Limits.** An element obeys the cache value cap (1 MB). A list may hold many elements; its snapshot goes to a member in pages of about 1 MB, so no message passes the cap. The snapshot bills against the GB
   storage quota; op traffic and snapshot serves count toward the monthly transfer allowance. No new
   limit types.
 

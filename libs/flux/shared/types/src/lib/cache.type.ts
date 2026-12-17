@@ -6,7 +6,7 @@
  *   Agent → Mesh:  c-join:{key}              subscribe: current value, then updates
  *                  c-leave:{key}             unsubscribe
  *                  c-wr:{key}                open a Cache Writer: the Authority approves once
- *                  c-set:{key}:{json}        write a value (32 MB at most; needs a writer)
+ *                  c-set:{key}:{json}        write a value (1 MB at most; needs a writer)
  *                  c-del:{key}               delete the key (needs a writer)
  *   Mesh → Agent:  c-cur:{key}:{json|}       the current value on join; no payload = absent
  *                  c-wok:{key}               the writer is approved
@@ -50,8 +50,14 @@ export const validateCacheKeyNameOrThrow = (
 	return true;
 };
 
-/** One value may not be larger than 32 MB (ADR-0007). */
-export const MAX_CACHE_VALUE_BYTES = 32 * 1024 * 1024;
+/**
+ * One value, one collection element, and one message on the wire are at most 1 MB
+ * (ADR-0007, FLUX-73). The Mesh's socket limit adds MESSAGE_ENVELOPE_BYTES for the prefix.
+ */
+export const MAX_CACHE_VALUE_BYTES = 1024 * 1024;
+
+/** Room for a message's prefix (type, key, element id and position) on top of the value. */
+export const MESSAGE_ENVELOPE_BYTES = 8 * 1024;
 
 /** The requests a Client sends to the Mesh. */
 export type TCacheOperation = 'c-join' | 'c-leave' | 'c-wr' | 'c-set' | 'c-del';

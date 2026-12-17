@@ -19,7 +19,7 @@ const snapshot = (
 	name: string,
 	seq: number,
 	elements: TSnapshotElement[],
-): string => `${name}:${seq}:${hashElements(elements)}:${JSON.stringify(elements)}`;
+): string => `${name}:${seq}:${hashElements(elements)}:1:${JSON.stringify(elements)}`;
 
 const el = (
 	id: string,
@@ -275,6 +275,27 @@ describe('CollectionStateManager', () => {
 		list.insertAt(1, 'new');
 
 		expect(list.items).toEqual(['a', 'b', 'new', 'c']);
+	});
+
+	it('loads a snapshot that comes in pages only after the last page', async () => {
+		const { manager } = setup();
+		const opening = manager.open(todos);
+		const elements: TSnapshotElement[] = [el('a', 'A', '"a"'), el('b', 'B', '"b"')];
+		const hash: string = hashElements(elements);
+
+		manager.onSnapshot(`todos:2:${hash}:0:${JSON.stringify(elements.slice(0, 1))}`);
+		manager.onSnapshot(`todos:2:${hash}:1:${JSON.stringify(elements.slice(1))}`);
+		const list = await opening as FluxSynchronizedList<string>;
+
+		expect(list.items).toEqual(['a', 'b']);
+	});
+
+	it('throws value-too-large before it sends an element above 1 MB', async () => {
+		const { list, sent } = await openList();
+		const before: number = sent.length;
+
+		expect(() => list.push('x'.repeat(1024 * 1024))).toThrow('value-too-large');
+		expect(sent.length).toBe(before);
 	});
 
 	it('refuses a bad collection name when the contract is defined', () => {

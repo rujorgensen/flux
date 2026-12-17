@@ -117,7 +117,8 @@ writer.onError((error) => { /* value-too-large, quota-exceeded */ });
   (a newer writer elsewhere) or a payload the codec cannot read; the stream stays alive. On a
   writer: a Mesh refusal (`value-too-large`, `quota-exceeded`, or `not-authorized` when the
   Authority refuses the writer again after a reconnect).
-- Limits: one value is at most 32 MB. A network's storage quota and monthly transfer allowance
+- Limits: one value is at most 1 MB. A bigger value throws `value-too-large` in `set`, before
+  it is sent. A network's storage quota and monthly transfer allowance
   come from its subscription; above them a write answers `quota-exceeded`.
 - After a reconnect the SDK opens every subscriber and writer again; the streams refresh from the
   stored values, and the Authority is asked again for each writer.
@@ -151,7 +152,7 @@ console.log(object.properties);                           // { speed: 2, ... }
 ```
 
 - One handle per collection reads and writes. The Authority's `authorizeCollection` decides when
-  it opens; without the callback every Agent may open. A second call gets the same handle.
+  it opens; without the callback every open is refused. A second call gets the same handle.
 - A local write shows at once and is confirmed when the Mesh sends it back. A write the Mesh
   refuses (`value-too-large`, `quota-exceeded`) leaves the view and goes to `onError`.
 - **Indexes race on intent.** `updateAt(1, …)` addresses the element at index 1 in this member's
@@ -167,7 +168,9 @@ console.log(object.properties);                           // { speed: 2, ... }
   `hashCheckMs` (default 60 s) or `hashCheckOps` (default 100) ops, and reads the snapshot again on
   a mismatch. A missing sequence number that stays missing for 1 s also reads the snapshot again.
   Set both on the contract: `defineSynchronizedList(name, schema, { hashCheckMs, hashCheckOps })`.
-- Limits: the Live Cache limits. One element is at most 32 MB, the snapshot counts toward the
+- Limits: the Live Cache limits. One element is at most 1 MB (a bigger one throws
+  `value-too-large` at once). A list may hold many elements: the Mesh sends a big snapshot in pages
+  of about 1 MB. The snapshot counts toward the
   storage quota, and ops and snapshot reads count toward the transfer allowance.
 - After a reconnect the SDK opens every collection again, asks the Authority again, and reads the
   snapshot. A write that was in flight when the socket dropped is in the snapshot or lost.

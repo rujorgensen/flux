@@ -256,7 +256,7 @@ export class CacheService {
 		keyName: TCacheKeyName,
 		payload: string,
 	): Promise<void> {
-		// One value may not exceed 32 MB (ADR-0007).
+		// One value may not exceed 1 MB (ADR-0007).
 		if (Buffer.byteLength(payload, 'utf8') > MAX_CACHE_VALUE_BYTES) {
 			ws.send(`${CACHE_ERROR}:${CACHE_SET}:${keyName}:${CACHE_ERROR_VALUE_TOO_LARGE}`);
 

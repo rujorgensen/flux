@@ -39,6 +39,8 @@ export class CollectionStateManager {
 
 	private readonly handles: Map<TCollectionName, THandle> = new Map();
 	private readonly opening: Map<TCollectionName, IOpening> = new Map();
+	// The snapshot pages received so far, per collection.
+	private readonly pages: Map<TCollectionName, TSnapshotElement[]> = new Map();
 	private readonly transport: ICollectionTransport;
 
 	/** `send` reads the current socket each time: it changes on a reconnect. */
@@ -134,6 +136,8 @@ export class CollectionStateManager {
 	/** The socket is new: every handle waits for a new snapshot, and the Authority is asked again. */
 	public rejoin(
 	): void {
+		// Pages from the old socket never finish.
+		this.pages.clear();
 		const send: TSend | undefined = this._send();
 
 		if (!send) {
@@ -164,23 +168,34 @@ export class CollectionStateManager {
 	public onSnapshot(
 		message: string,
 	): void {
-		const [name, seq, hash] = message.split(':', 3) as [TCollectionName, string, string];
+		const [name, seq, hash, last] = message.split(':', 4) as [TCollectionName, string, string, string];
 		const handle: THandle | undefined = this.handles.get(name);
 
 		if (!handle) {
 			return;
 		}
 
-		let elements: TSnapshotElement[];
+		let page: TSnapshotElement[];
 
 		try {
-			elements = JSON.parse(message.slice(name.length + seq.length + hash.length + 3)) as TSnapshotElement[];
+			page = JSON.parse(message.slice(name.length + seq.length + hash.length + last.length + 4)) as TSnapshotElement[];
 		} catch (error) {
+			this.pages.delete(name);
 			handle.deliverError(new Error(`Collection '${name}': the snapshot could not be read: ${String(error)}`));
 
 			return;
 		}
 
+		// The Mesh sends a big snapshot in pages of about 1 MB, all in a row (FLUX-73).
+		const elements: TSnapshotElement[] = [...(this.pages.get(name) ?? []), ...page];
+
+		if (last !== '1') {
+			this.pages.set(name, elements);
+
+			return;
+		}
+
+		this.pages.delete(name);
 		handle.loadSnapshot(Number(seq), hash, elements);
 
 		const opening: IOpening | undefined = this.opening.get(name);

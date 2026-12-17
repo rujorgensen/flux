@@ -27,7 +27,7 @@ instance, separate from the coordination bus, so user writes cannot starve autho
 - **Types.** TypeBox is the only schema tool. The Cache Writer validates on `set`; each Cache
   Subscriber validates on receive. Both failures are loud, never silent. The Mesh never parses
   payloads — it stays transport-only (ADR-0002).
-- **Limits.** One value may not exceed 32 MB. Keys have no expiry. Networks buy storage quota in GB,
+- **Limits.** One value may not exceed 1 MB, the cap for one message on the wire (FLUX-73). Keys have no expiry. Networks buy storage quota in GB,
   and cache traffic counts toward the network's data transfer allowance, like Broadcast transfer
   (ADR-0006).
 
