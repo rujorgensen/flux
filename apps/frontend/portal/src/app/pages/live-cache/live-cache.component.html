@@ -1,0 +1,155 @@
+<div class="p-6 max-w-5xl space-y-6">
+	@let state = usage$ | async;
+
+	@switch (state?.status) {
+		@case ('ready') {
+			@if (state?.status === 'ready') {
+				@let storage = state.usage.storage;
+				<section
+					class="stats stats-vertical sm:stats-horizontal border border-base-300"
+					aria-label="Live Cache and collections of the network"
+				>
+					<div class="stat">
+						<div class="stat-title">Live Cache keys</div>
+						<div class="stat-value text-2xl">{{ storage.cacheKeys.length | number }}</div>
+					</div>
+					<div class="stat">
+						<div class="stat-title">Synchronized collections</div>
+						<div class="stat-value text-2xl">{{ storage.collections.length | number }}</div>
+					</div>
+				</section>
+
+				<section
+					class="card-section"
+					aria-labelledby="storage-heading"
+				>
+					<h2 id="storage-heading">Storage</h2>
+					<app-usage-meter
+						label="Stored of the quota"
+						[value]="storage.usedBytes"
+						[limit]="storage.limitBytes"
+						unit="bytes"
+					/>
+					<p class="note">
+						Live Cache keys and collection snapshots share the quota. Above it, a write answers <code>quota-exceeded</code>.
+					</p>
+				</section>
+
+				<section
+					class="card-section"
+					aria-labelledby="keys-heading"
+				>
+					<h2 id="keys-heading">Live Cache keys</h2>
+					@if (storage.cacheKeys.length > 0) {
+						<div class="overflow-x-auto">
+							<table
+								class="table table-sm"
+								aria-labelledby="keys-heading"
+							>
+								<thead>
+									<tr>
+										<th scope="col">Key</th>
+										<th
+											scope="col"
+											class="num"
+										>
+											Size
+										</th>
+										<th
+											scope="col"
+											class="num"
+										>
+											Subscribers
+										</th>
+										<th
+											scope="col"
+											class="num"
+										>
+											Writers
+										</th>
+									</tr>
+								</thead>
+								<tbody>
+									@for (entry of storage.cacheKeys; track entry.name) {
+										<tr>
+											<td class="name">{{ entry.name }}</td>
+											<td class="num">{{ bytes(entry.bytes) }}</td>
+											<td class="num">{{ entry.subscribers | number }}</td>
+											<td class="num">{{ entry.writers | number }}</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					} @else {
+						<p class="empty">No Live Cache key holds a value or has a listener yet.</p>
+					}
+				</section>
+
+				<section
+					class="card-section"
+					aria-labelledby="collections-heading"
+				>
+					<h2 id="collections-heading">Synchronized collections</h2>
+					@if (storage.collections.length > 0) {
+						<div class="overflow-x-auto">
+							<table
+								class="table table-sm"
+								aria-labelledby="collections-heading"
+							>
+								<thead>
+									<tr>
+										<th scope="col">Collection</th>
+										<th
+											scope="col"
+											class="num"
+										>
+											Snapshot
+										</th>
+										<th
+											scope="col"
+											class="num"
+										>
+											Open handles
+										</th>
+									</tr>
+								</thead>
+								<tbody>
+									@for (entry of storage.collections; track entry.name) {
+										<tr>
+											<td class="name">{{ entry.name }}</td>
+											<td class="num">{{ bytes(entry.bytes) }}</td>
+											<td class="num">{{ entry.handles | number }}</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					} @else {
+						<p class="empty">No collection holds data or is open yet. A Synchronized List or Object shows here when an Agent opens it.</p>
+					}
+				</section>
+
+				<p class="note">Listeners are the count when the page loaded. A Cache Writer counts until its Agent disconnects.</p>
+			}
+		}
+		@case ('error') {
+			<p
+				class="alert alert-error alert-soft"
+				role="alert"
+			>
+				The Live Cache could not be read. Reload the page to try again.
+			</p>
+		}
+		@default {
+			<div
+				class="space-y-6"
+				aria-busy="true"
+				aria-label="Loading the Live Cache"
+			>
+				<div class="skeleton h-24 w-full"></div>
+				<div class="skeleton h-72 w-full"></div>
+			</div>
+		}
+	}
+</div>

@@ -29,6 +29,24 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.72',
+			date: '2026-12-17',
+			tag: 'minor',
+			highlights: [
+				'The Portal has a Live Cache page: each Live Cache key and Synchronized collection, its size, and who listens to it now (FLUX-76).',
+			],
+			added: [
+				'Portal: Dashboard → Live Cache shows how many keys and collections the network has, the size of each, the Cache Subscribers and Cache Writers of each key, and the open handles of each collection. The usage totals stay on the overview (FLUX-76).',
+				'Mesh: each Process counts the listeners of each key and collection in the coordination Dragonfly. The share of a crashed or restarted Process is taken off (FLUX-76).',
+			],
+			fixed: [
+				'Mesh: a collection close from a socket that did not open the collection no longer releases the topic of the other members.',
+			],
+			changed: [
+				'Docs: LAN-direct needs host networking when the Broadcaster runs in a container (for example docker run --network host). On a bridge network, LAN viewers cannot reach the container address and stay on the Relay.',
+			],
+		},
+		{
 			version: '0.0.71',
 			date: '2026-12-17',
 			tag: 'patch',

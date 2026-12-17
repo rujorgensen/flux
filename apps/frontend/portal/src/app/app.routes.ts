@@ -53,6 +53,11 @@ export const appRoutes: Route[] = [
 						loadComponent: () => import('./pages/broadcasts/broadcasts.component').then(m => m.BroadcastsPageComponent),
 					},
 					{
+						path: 'live-cache',
+						data: { title: 'Live Cache' },
+						loadComponent: () => import('./pages/live-cache/live-cache.component').then(m => m.LiveCachePageComponent),
+					},
+					{
 						path: 'active-channels',
 						data: { title: 'Channels' },
 						loadComponent: () => import('./pages/active-channels/active-channels.component').then(m => m.ActiveChannelsPageComponent),

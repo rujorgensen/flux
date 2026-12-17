@@ -1,6 +1,6 @@
 {
 	"name": "@persistica/flux-agent",
-	"version": "0.0.71",
+	"version": "0.0.72",
 	"description": "Persistica Flux Agent",
 	"type": "module",
 	"keywords": [],

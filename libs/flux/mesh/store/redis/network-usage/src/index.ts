@@ -18,3 +18,9 @@ export {
 	type ICacheUsage,
 	CacheUsageRedisService,
 } from './lib/cache-usage-redis.service';
+
+export {
+	type ILiveListeners,
+	type TLiveListenerRole,
+	LiveListenersRedisService,
+} from './lib/live-listeners-redis.service';

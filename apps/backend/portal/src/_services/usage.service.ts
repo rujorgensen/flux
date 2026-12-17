@@ -1,5 +1,7 @@
 import {
 	type CacheUsageRedisService,
+	type ILiveListeners,
+	type LiveListenersRedisService,
 	currentMonth,
 } from '@flux/mesh/store/redis/network-usage';
 import type { TNetworkId_S } from '@flux/shared/types';
@@ -8,6 +10,17 @@ import type { TNetworkId_S } from '@flux/shared/types';
 export interface IStoredEntry {
 	readonly name: string;
 	readonly bytes: number;
+}
+
+/** A Live Cache key: its bytes (0 before the first write), and its listeners now (FLUX-76). */
+export interface ICacheKeyEntry extends IStoredEntry {
+	readonly subscribers: number;
+	readonly writers: number;
+}
+
+/** A Synchronized collection: its snapshot bytes, and its open handles now (FLUX-76). */
+export interface ICollectionEntry extends IStoredEntry {
+	readonly handles: number;
 }
 
 /** The usage of one network this month, as the Portal API returns it (FLUX-64, FLUX-71). */
@@ -27,9 +40,9 @@ export interface IUsageResponse {
 		/** Undefined when the network has no limit. */
 		readonly limitBytes?: number;
 		/** Largest first. */
-		readonly cacheKeys: IStoredEntry[];
+		readonly cacheKeys: ICacheKeyEntry[];
 		/** Largest first. */
-		readonly collections: IStoredEntry[];
+		readonly collections: ICollectionEntry[];
 	};
 }
 
@@ -41,22 +54,36 @@ export class UsageService {
 
 	constructor(
 		private readonly _usage: CacheUsageRedisService,
+		private readonly _listeners: LiveListenersRedisService,
 	) {}
 
 	public async readUsage(
 		networkId: TNetworkId_S,
 	): Promise<IUsageResponse> {
-		const [broadcastBytes, cacheBytes, transferLimit, usedBytes, limits, entries] = await Promise.all([
+		const [broadcastBytes, cacheBytes, transferLimit, usedBytes, limits, entries, listeners] = await Promise.all([
 			this._usage.readBroadcastEgressBytes(networkId),
 			this._usage.readWrittenBytes(networkId),
 			this._usage.readTransferBytesPerMonth(networkId),
 			this._usage.readStorageBytes(networkId),
 			this._usage.readLimits(networkId),
 			this._usage.readStorageEntries(networkId),
+			this._listeners.read(networkId),
 		]);
 
 		const byBytes = (a: IStoredEntry, b: IStoredEntry): number => b.bytes - a.bytes;
-		const all: [string, number][] = Object.entries(entries);
+		// Maps, as a name can be `constructor`.
+		const keyBytes: Map<string, number> = new Map();
+		const collectionBytes: Map<string, number> = new Map();
+
+		for (const [name, bytes] of Object.entries(entries)) {
+			if (name.startsWith(COLLECTION_PREFIX)) {
+				collectionBytes.set(name.slice(COLLECTION_PREFIX.length), bytes);
+			} else {
+				keyBytes.set(name, bytes);
+			}
+		}
+
+		const { cacheKeys, collections }: ILiveListeners = listeners;
 
 		return {
 			month: currentMonth(),
@@ -64,13 +91,12 @@ export class UsageService {
 			storage: {
 				usedBytes,
 				limitBytes: limits.cacheStorageBytes,
-				cacheKeys: all
-					.filter(([name]) => !name.startsWith(COLLECTION_PREFIX))
-					.map(([name, bytes]): IStoredEntry => ({ name, bytes }))
+				// A name with listeners but no stored value shows too.
+				cacheKeys: [...new Set([...keyBytes.keys(), ...cacheKeys.keys()])]
+					.map((name: string): ICacheKeyEntry => ({ name, bytes: keyBytes.get(name) ?? 0, subscribers: cacheKeys.get(name)?.subscribers ?? 0, writers: cacheKeys.get(name)?.writers ?? 0 }))
 					.sort(byBytes),
-				collections: all
-					.filter(([name]) => name.startsWith(COLLECTION_PREFIX))
-					.map(([name, bytes]): IStoredEntry => ({ name: name.slice(COLLECTION_PREFIX.length), bytes }))
+				collections: [...new Set([...collectionBytes.keys(), ...collections.keys()])]
+					.map((name: string): ICollectionEntry => ({ name, bytes: collectionBytes.get(name) ?? 0, handles: collections.get(name)?.handles ?? 0 }))
 					.sort(byBytes),
 			},
 		};

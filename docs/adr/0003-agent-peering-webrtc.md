@@ -38,6 +38,9 @@ practice means one LAN. All the others stay on the Relay.
 - **Outlives the Relay socket.** An open LAN path keeps working while the Relay socket reconnects.
 - **Browsers hide host addresses** behind mDNS names. This still works between Chrome and a Bun
   Broadcaster: Chrome reaches the address in the Bun answer.
+- **Host networking in a container.** With no STUN, the Broadcaster offers only its interface
+  addresses. On a container bridge network, that is the container address, which the LAN cannot
+  reach (PRIVA-806). A containerised Broadcaster needs host networking.
 
 ## Agent-to-Agent peering
 

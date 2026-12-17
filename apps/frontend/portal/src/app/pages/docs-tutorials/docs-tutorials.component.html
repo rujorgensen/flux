@@ -343,7 +343,7 @@ Bob's browser    ──▶  FluxAgent  ──connect──▶  FluxMesh  ──v
 		<h2>Step 2 — Publish the camera</h2>
 
 		<p>
-			Run the bridge in Bun on the camera's network. It needs <code>ffmpeg</code> and <code>ffprobe</code>. It copies the camera's H.264 or H.265 video and AAC audio as they are. Bun gets WebRTC from the SDK with no setup, so viewers on the same network get the video directly.
+			Run the bridge in Bun on the camera's network. It needs <code>ffmpeg</code> and <code>ffprobe</code>. It copies the camera's H.264 or H.265 video and AAC audio as they are. Bun gets WebRTC from the SDK with no setup, so viewers on the same network get the video directly. In Docker, use host networking (<code>--network host</code>): on a bridge network, viewers cannot reach the container.
 		</p>
 
 		<div class="not-prose my-6">
