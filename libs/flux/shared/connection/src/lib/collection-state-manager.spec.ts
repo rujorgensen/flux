@@ -128,12 +128,12 @@ describe('CollectionStateManager', () => {
 	});
 
 	it('drops a refused write and reports it', async () => {
-		const { list, manager } = await openList();
+		const { list, manager, sent } = await openList();
 		const errors: string[] = [];
 		list.onError((error) => errors.push(error.message));
 
 		list.push('big');
-		manager.onError('sc-op:todos:quota-exceeded');
+		manager.onError(`sc-op:todos:quota-exceeded:${sent.at(-1)!.split(':')[3]}`);
 
 		expect(list.items).toEqual([]);
 		expect(errors).toEqual(['quota-exceeded']);
@@ -198,6 +198,84 @@ describe('CollectionStateManager', () => {
 
 		expect(object.properties).toEqual({ speed: 2 });
 		expect(() => object.set('bad name', 1)).toThrow('not a valid property name');
+	});
+
+	it('drops the local writes a re-read snapshot covers, even when another member changed the element since', async () => {
+		const { list, manager, sent } = await openList([el('a', 'V', '"a"')], 1);
+
+		list.updateAt(0, 'mine');
+		// A gap: seq 2 (this write) never arrives, seq 3 (another member's update) does.
+		manager.onOp('todos:3:u:a::"theirs"');
+		await Bun.sleep(1_100);
+		expect(sent.at(-1)).toBe('sc-read:todos');
+
+		manager.onSnapshot(snapshot('todos', 3, [el('a', 'V', '"theirs"')]));
+		expect(list.items).toEqual(['theirs']);
+		manager.onOp('todos:4:u:a::"later"');
+		expect(list.items).toEqual(['later']);
+	});
+
+	it('drops the refused write by its element id, not by order', async () => {
+		const { list, manager, sent } = await openList();
+
+		list.push('accepted');
+		const accepted: string = echo(sent, 1);
+		list.push('refused');
+		manager.onError(`sc-op:todos:value-too-large:${sent.at(-1)!.split(':')[3]}`);
+		expect(list.items).toEqual(['accepted']);
+		manager.onOp(accepted);
+		expect(list.items).toEqual(['accepted']);
+	});
+
+	it('refuses a write while offline instead of losing it at the reconnect', async () => {
+		let online: boolean = true;
+		const manager = new CollectionStateManager(() => (online ? (): void => undefined : undefined));
+		const opening = manager.open(todos);
+		manager.onSnapshot(snapshot('todos', 0, []));
+		const list = await opening as FluxSynchronizedList<string>;
+
+		online = false;
+		expect(() => list.push('lost')).toThrow('not connected');
+		expect(list.items).toEqual([]);
+	});
+
+	it('fails an open with the Mesh reason, also for a snapshot too large to send', async () => {
+		const { manager } = setup();
+		const opening = manager.open(todos).then(() => 'resolved', (error: Error) => error.message);
+		manager.onError('sc-read:todos:snapshot-too-large');
+
+		expect(await opening).toBe('snapshot-too-large');
+	});
+
+	it('refuses to open one name as a list and an object at once', async () => {
+		const { manager } = setup();
+		void manager.open(todos);
+		const asObject = defineSynchronizedObject('todos', Type.String());
+
+		expect(await manager.open(asObject).then(() => 'resolved', (error: Error) => error.message)).toContain('already opening as a list');
+	});
+
+	it('takes no writes on a handle whose reopen the Authority refused', async () => {
+		const { list, manager } = await openList();
+		list.onError(() => undefined);
+
+		manager.rejoin();
+		manager.onError('sc-open:todos:not-authorized');
+
+		expect(() => list.push('x')).toThrow('closed');
+	});
+
+	it('inserts next to twins, not at the end of the list', async () => {
+		const { list } = await openList([el('a', 'V', '"a"'), el('b', 'V', '"b"'), el('c', 'X', '"c"')], 1);
+
+		// Between two elements with one position there is no position: it goes right after them.
+		list.insertAt(1, 'new');
+
+		expect(list.items).toEqual(['a', 'b', 'new', 'c']);
+	});
+
+	it('refuses a bad collection name when the contract is defined', () => {
+		expect(() => defineSynchronizedList('my_todos', Type.String())).toThrow();
 	});
 
 	it('closes with sc-close and forgets the handle', async () => {

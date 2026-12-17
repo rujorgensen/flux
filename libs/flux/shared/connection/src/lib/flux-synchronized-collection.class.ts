@@ -28,6 +28,7 @@ import {
 	type TSnapshotElement,
 	hashElements,
 	isElementId,
+	isElementPosition,
 } from '@flux/shared/types';
 import { nanoid } from 'nanoid';
 import { positionBetween } from './fractional-position.utils';
@@ -43,13 +44,15 @@ interface IElement {
 }
 
 // A local write keeps its decoded value, so the view does not decode it again.
-type TOp = Omit<IAppliedElementOp, 'seq'> & { readonly value?: unknown; };
+// `sent` counts the local writes, so a snapshot can tell which ones it covers.
+type TOp = Omit<IAppliedElementOp, 'seq'> & { readonly value?: unknown; readonly sent: number; };
 
 export type TCollectionErrorListener = (error: Error) => void;
 
 /** What a handle needs from the connection: send a message on the current socket, and forget the handle. */
 export interface ICollectionTransport {
-	send(message: string): void;
+	/** False when no socket is open: nothing was sent. */
+	send(message: string): boolean;
 	close(name: TCollectionName): void;
 }
 
@@ -60,6 +63,11 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 	private loaded: boolean = false;
 	private readonly early: Map<number, IAppliedElementOp> = new Map();
 	private pending: TOp[] = [];
+	private sentCount: number = 0;
+	// One entry per sc-read in flight: the writes sent before it. The Mesh runs a
+	// socket's requests on a collection in order, so its snapshot covers them all.
+	private readonly readMarkers: number[] = [];
+	private closed: boolean = false;
 	private gapTimer: ReturnType<typeof setTimeout> | undefined;
 	private readonly hashTimer: ReturnType<typeof setInterval>;
 	private opsSinceHashCheck: number = 0;
@@ -123,8 +131,10 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 		this.seq = seq;
 		this.loaded = true;
 
-		// Drop the local writes the snapshot already shows: their op is older than the snapshot.
-		this.pending = this.pending.filter((op: TOp): boolean => !this.showsOp(op));
+		// Drop the local writes sent before this read: the snapshot holds their effect,
+		// or the Mesh refused or dropped them. An open snapshot has no marker.
+		const covered: number = this.readMarkers.shift() ?? 0;
+		this.pending = this.pending.filter((op: TOp): boolean => op.sent >= covered);
 
 		this.drain();
 		this.emit();
@@ -152,18 +162,32 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 		hash: string,
 	): void {
 		if ((seq === this.seq) && (hash !== hashElements(this.snapshotElements()))) {
-			this._transport.send(`${COLLECTION_READ}:${this.contract.name}`);
+			this.requestRead();
 		}
 	}
 
-	/** @internal A request failed. A refused op is the oldest local write, as the Mesh answers in order. */
+	/**
+	 * @internal A request failed. A refused op names its element (`{reason}:{id}`), so
+	 * the right local write leaves the view; without an id, the oldest one does.
+	 */
 	public receiveError(
 		operation: string,
-		reason: string,
+		reasonAndId: string,
 	): void {
+		const colon: number = reasonAndId.indexOf(':');
+		const reason: string = colon === -1 ? reasonAndId : reasonAndId.slice(0, colon);
+
 		if (operation === COLLECTION_OP) {
-			this.pending.shift();
-			this.emit();
+			const index: number = colon === -1 ? 0 : this.pending.findIndex((op: TOp): boolean => op.id === reasonAndId.slice(colon + 1));
+
+			if (index !== -1) {
+				this.pending.splice(index, 1);
+				this.emit();
+			}
+		}
+
+		if (operation === COLLECTION_READ) {
+			this.readMarkers.shift();
 		}
 
 		this.deliverError(new Error(reason));
@@ -175,12 +199,14 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 		this.loaded = false;
 		this.early.clear();
 		this.pending = [];
+		this.readMarkers.length = 0;
 		clearTimeout(this.gapTimer);
 	}
 
-	/** @internal Stops the timers. */
+	/** @internal Stops the timers; the handle takes no more writes. */
 	public dispose(
 	): void {
+		this.closed = true;
 		clearInterval(this.hashTimer);
 		clearTimeout(this.gapTimer);
 	}
@@ -225,10 +251,22 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 		pos: string,
 		value: TElement | undefined,
 	): void {
+		if (this.closed) {
+			throw new Error(`Collection '${this.contract.name}' is closed`);
+		}
+
+		if (!isElementPosition(pos)) {
+			throw new Error(`Collection '${this.contract.name}': no position is left at this index; too many inserts at one place`);
+		}
+
 		const payload: string = value === undefined ? '' : this.contract.encode(value);
 
-		this._transport.send(`${COLLECTION_OP}:${this.contract.name}:${code}:${id}:${pos}:${payload}`);
-		this.pending.push({ code, id, pos, payload, value });
+		// Offline, a write would vanish at the reconnect: refuse it loud instead.
+		if (!this._transport.send(`${COLLECTION_OP}:${this.contract.name}:${code}:${id}:${pos}:${payload}`)) {
+			throw new Error(`Collection '${this.contract.name}': not connected, the write was not sent`);
+		}
+
+		this.pending.push({ code, id, pos, payload, value, sent: this.sentCount++ });
 		this.emit();
 	}
 
@@ -263,7 +301,7 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 		this.gapTimer = undefined;
 
 		if (this.early.size > 0) {
-			this.gapTimer = setTimeout(() => this._transport.send(`${COLLECTION_READ}:${this.contract.name}`), GAP_WAIT_MS);
+			this.gapTimer = setTimeout(() => this.requestRead(), GAP_WAIT_MS);
 		}
 	}
 
@@ -298,6 +336,13 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 		}
 	}
 
+	private requestRead(
+	): void {
+		if (this._transport.send(`${COLLECTION_READ}:${this.contract.name}`)) {
+			this.readMarkers.push(this.sentCount);
+		}
+	}
+
 	private checkHash(
 	): void {
 		this.opsSinceHashCheck = 0;
@@ -305,20 +350,6 @@ abstract class FluxSynchronizedCollection<TKind extends TCollectionKind, TElemen
 		if (this.loaded) {
 			this._transport.send(`${COLLECTION_HASH}:${this.contract.name}`);
 		}
-	}
-
-	// Whether the confirmed state already shows the effect of a local write.
-	private showsOp(
-		op: TOp,
-	): boolean {
-		const current: IElement | undefined = this.confirmed.get(op.id);
-
-		if (op.code === ELEMENT_INSERT) {
-			return (current?.pos === op.pos) && (current.payload === op.payload);
-		}
-
-		// An update shows when its payload is there, or when the element is gone (the Mesh drops it).
-		return (current === undefined) || ((op.code === ELEMENT_UPDATE) && (current.payload === op.payload));
 	}
 
 	private snapshotElements(
@@ -370,7 +401,7 @@ const INVALID: unique symbol = Symbol('invalid');
 // position and needs the element, delete removes.
 const applyTo = (
 	elements: Map<TElementId, IElement>,
-	op: TOp,
+	op: Omit<IAppliedElementOp, 'seq'>,
 	element: IElement,
 ): void => {
 	const current: IElement | undefined = elements.get(op.id);
@@ -415,12 +446,8 @@ export class FluxSynchronizedList<TElement> extends FluxSynchronizedCollection<'
 		this.assertIndex(index, entries.length + 1);
 
 		const before: string = entries[index - 1]?.[1].pos ?? '';
-		let after: string = entries[index]?.[1].pos ?? '';
-
-		// Two neighbors share a position after a race: the new element goes after the first.
-		if ((after !== '') && (after <= before)) {
-			after = '';
-		}
+		// Neighbors can share a position after a race: the bound is the next position above `before`.
+		const after: string = entries.slice(index).find(([, element]) => (before === '') || (element.pos > before))?.[1].pos ?? '';
 
 		this.write(ELEMENT_INSERT, this.newId(), positionBetween(before, after), value);
 	}

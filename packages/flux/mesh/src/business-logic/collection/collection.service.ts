@@ -291,7 +291,7 @@ export class CollectionService {
 
 		// One element may not exceed the cache value cap (ADR-0008).
 		if (payloadBytes > MAX_CACHE_VALUE_BYTES) {
-			this.refuse(ws, COLLECTION_OP, name, CACHE_ERROR_VALUE_TOO_LARGE);
+			this.refuse(ws, COLLECTION_OP, name, `${CACHE_ERROR_VALUE_TOO_LARGE}:${op.id}`);
 
 			return;
 		}
@@ -303,7 +303,7 @@ export class CollectionService {
 		// an update frees, and ops that race can pass the quota. Move it into the apply
 		// script when a network runs at its quota.
 		if ((op.code !== ELEMENT_DELETE) && !(await this.withinLimits(networkId, payloadBytes))) {
-			this.refuse(ws, COLLECTION_OP, name, CACHE_ERROR_QUOTA_EXCEEDED);
+			this.refuse(ws, COLLECTION_OP, name, `${CACHE_ERROR_QUOTA_EXCEEDED}:${op.id}`);
 
 			return;
 		}
@@ -340,7 +340,8 @@ export class CollectionService {
 		ws: TConnectedClientSocket,
 		operation: TCollectionOperation,
 		name: TCollectionName,
-		reason: TCollectionErrorReason,
+		// A refused op appends its element id: `{reason}:{id}`.
+		reason: TCollectionErrorReason | `${TCollectionErrorReason}:${string}`,
 	): void {
 		ws.send(`${COLLECTION_ERROR}:${operation}:${name}:${reason}`);
 	}

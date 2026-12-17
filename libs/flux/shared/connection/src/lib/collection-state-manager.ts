@@ -27,6 +27,7 @@ type TSend = (message: string) => void;
 type THandle = FluxSynchronizedList<unknown> | FluxSynchronizedObject<unknown>;
 
 interface IOpening {
+	readonly kind: TCollectionKind;
 	readonly promise: Promise<THandle>;
 	resolve(): void;
 	reject(error: Error): void;
@@ -45,7 +46,12 @@ export class CollectionStateManager {
 		private readonly _send: () => TSend | undefined,
 	) {
 		this.transport = {
-			send: (message: string): void => this._send()?.(message),
+			send: (message: string): boolean => {
+				const send: TSend | undefined = this._send();
+				send?.(message);
+
+				return send !== undefined;
+			},
 			close: (name: TCollectionName): void => {
 				if (this.handles.delete(name)) {
 					this._send()?.(`${COLLECTION_CLOSE}:${name}`);
@@ -66,7 +72,9 @@ export class CollectionStateManager {
 		const inFlight: IOpening | undefined = this.opening.get(name);
 
 		if (inFlight) {
-			return inFlight.promise;
+			return inFlight.kind === contract.kind
+				? inFlight.promise
+				: Promise.reject(new Error(`Collection '${name}' is already opening as a ${inFlight.kind}`));
 		}
 
 		const existing: THandle | undefined = this.handles.get(name);
@@ -97,11 +105,16 @@ export class CollectionStateManager {
 			reject = reject_;
 		});
 		const timeout: ReturnType<typeof setTimeout> = setTimeout(
-			() => this.fail(name, new Error(`Collection '${name}' did not open in time`), false),
+			() => {
+				// The Mesh may still add the member late: leave, so it sends no ops to a forgotten handle.
+				this._send()?.(`${COLLECTION_CLOSE}:${name}`);
+				this.fail(name, new Error(`Collection '${name}' did not open in time`), false);
+			},
 			OPEN_TIMEOUT_MS,
 		);
 
 		this.opening.set(name, {
+			kind: contract.kind,
 			promise,
 			resolve: (): void => {
 				clearTimeout(timeout);
@@ -208,10 +221,16 @@ export class CollectionStateManager {
 		const reason: string = rest.join(':');
 		const collectionName: TCollectionName = name as TCollectionName;
 
+		// Any failure while it opens (refused, snapshot too large) fails the open with its reason.
+		if (this.opening.has(collectionName)) {
+			this.fail(collectionName, new Error(reason.split(':')[0]), false);
+
+			return;
+		}
+
+		// A refused reopen after a reconnect: the handle is dead.
 		if (operation === COLLECTION_OPEN) {
-			// A refused open, or a refused reopen after a reconnect: the handle is dead.
-			const opening: boolean = this.opening.has(collectionName);
-			this.fail(collectionName, new Error(reason), !opening);
+			this.fail(collectionName, new Error(reason), true);
 
 			return;
 		}

@@ -8,7 +8,7 @@
  */
 
 import type { Static, TSchema } from '@sinclair/typebox';
-import type { TCacheKeyName, TCollectionName } from '@flux/shared/types';
+import { type TCacheKeyName, type TCollectionName, validateCollectionNameOrThrow } from '@flux/shared/types';
 import { type ILiveCacheContract, type ILiveCacheOptions, defineLiveCache } from './live-cache-contract';
 
 export type TCollectionKind = 'list' | 'object';
@@ -33,6 +33,9 @@ const define = <TKind extends TCollectionKind, TSchemaType extends TSchema>(
 	schema: TSchemaType,
 	options: ISynchronizedCollectionOptions | undefined,
 ): ISynchronizedCollectionContract<TKind, Static<TSchemaType>> => {
+	// A bad name fails here, at definition time, not as a far-away refusal.
+	validateCollectionNameOrThrow(name);
+
 	const { key: _key, ...element } = defineLiveCache(name as TCacheKeyName, schema, options);
 
 	return {

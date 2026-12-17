@@ -159,6 +159,10 @@ console.log(object.properties);                           // { speed: 2, ... }
   their side. The collection still converges: every member ends with the same list. Read the
   element from `list.items` just before you write when the intent matters.
 - An update or delete of an element that another member deleted first does nothing.
+- A write while the connection is down throws (`not connected`): nothing is sent, so nothing is
+  lost silently. Write again after the reconnect.
+- About 6,000 inserts at one place (always `insertAt(0, …)`, for example) fill that place, and the
+  next insert there throws.
 - **Hash check.** Every member compares its copy with the Mesh's snapshot hash every
   `hashCheckMs` (default 60 s) or `hashCheckOps` (default 100) ops, and reads the snapshot again on
   a mismatch. A missing sequence number that stays missing for 1 s also reads the snapshot again.
