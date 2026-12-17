@@ -141,6 +141,33 @@ describe('persistica-flux-mesh', () => {
 			expect(fluxAgentNetworkConnection).toBeTruthy();
 		});
 
+		it('answers 401 when the Authority refuses the claim (FLUX-75)', async () => {
+			const response: Response = await fetch(`${fluxDomain}/auth/network-client?networkId=${NETWORK_ID}`, {
+				method: 'POST',
+				body: 'bad-claim',
+			});
+
+			expect(response.status).toBe(401);
+		});
+
+		it('emits auth-error and stops when the Authority refuses the claim (FLUX-75)', async () => {
+			const refusedAgent: FluxAgent = new FluxAgent(
+				NETWORK_ID,
+				{
+					domain: fluxDomain,
+				},
+			);
+			const states: string[] = [];
+			refusedAgent.onNetworkState((state: string): void => {
+				states.push(state);
+			});
+
+			const error: unknown = await refusedAgent.connect('bad-claim', 'refused-agent').catch((e: unknown) => e);
+			expect(String(error)).toContain('401');
+			expect(states).toContain('auth-error');
+			expect(states).not.toContain('waiting-for-authority');
+		});
+
 		it('should allow network agents to connect to channels', async () => {
 			// * Connect to network
 			fluxAgentNetworkConnection = await fluxAgent

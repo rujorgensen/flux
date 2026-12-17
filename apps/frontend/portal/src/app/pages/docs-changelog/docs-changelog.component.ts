@@ -29,6 +29,17 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.69',
+			date: '2026-12-17',
+			tag: 'patch',
+			highlights: [
+				'The Mesh answers 401 for a refused Agent claim, so flux-agent emits auth-error (FLUX-75).',
+			],
+			fixed: [
+				'Mesh: when the Authority refuses an Agent claim, the Mesh answers 401, not 500. flux-agent then emits auth-error and stops, so the app can sign on again with a new claim. Mesh faults still answer 500, and the Agent retries them. No SDK update is necessary (FLUX-75).',
+			],
+		},
+		{
 			version: '0.0.68',
 			date: '2026-12-17',
 			tag: 'minor',
