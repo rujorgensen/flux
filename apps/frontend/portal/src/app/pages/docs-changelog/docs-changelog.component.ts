@@ -29,6 +29,17 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.73',
+			date: '2026-12-17',
+			tag: 'patch',
+			highlights: [
+				'A Live Cache key named totalBytes no longer resets the storage total of the network (FLUX-80).',
+			],
+			fixed: [
+				'Mesh: the storage total sat in the same hash field as a key named totalBytes, so a write to that key reset the total and let a network store past its quota. The total now has a field no key name can take. The first write to a network after the update sums its stored entries again. A key delete is now one atomic step (FLUX-80).',
+			],
+		},
+		{
 			version: '0.0.72',
 			date: '2026-12-17',
 			tag: 'minor',
