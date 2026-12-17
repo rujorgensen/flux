@@ -1,0 +1,175 @@
+<div class="p-6 max-w-5xl space-y-6">
+	@let state = usage$ | async;
+	@let selfHosted = selfHosted$ | async;
+	@let plan = plan$ | async;
+
+	<header>
+		<h2>Usage</h2>
+		<p class="mt-1 text-base-content/70">
+			@if (state?.status === 'ready') {
+				{{ monthName(state.usage.month) }}, UTC.
+			}
+			@if (selfHosted) {
+				Self-hosted: no plan limits apply.
+			} @else if (plan) {
+				The limits come from the {{ plan }} plan. <a
+					class="link"
+					routerLink="/settings/billing"
+				>Compare plans</a>
+			}
+		</p>
+	</header>
+
+	@switch (state?.status) {
+		@case ('ready') {
+			@if (state?.status === 'ready') {
+				@let usage = state.usage;
+				<section
+					class="usage-card"
+					aria-labelledby="transfer-heading"
+				>
+					<h3 id="transfer-heading">Transfer this month</h3>
+					<app-usage-meter
+						label="Used of the allowance"
+						[value]="usage.transfer.broadcastBytes + usage.transfer.cacheBytes"
+						[limit]="usage.transfer.limitBytes"
+						unit="bytes"
+					/>
+					<dl class="split">
+						<div>
+							<dt>Broadcast egress</dt>
+							<dd>{{ bytes(usage.transfer.broadcastBytes) }}</dd>
+						</div>
+						<div>
+							<dt>Live Cache and collections</dt>
+							<dd>{{ bytes(usage.transfer.cacheBytes) }}</dd>
+						</div>
+					</dl>
+					<p class="note">
+						One allowance covers both. Above it, a write answers <code>quota-exceeded</code>.
+					</p>
+				</section>
+
+				<section
+					class="usage-card"
+					aria-labelledby="storage-heading"
+				>
+					<h3 id="storage-heading">Storage</h3>
+					<app-usage-meter
+						label="Stored of the quota"
+						[value]="usage.storage.usedBytes"
+						[limit]="usage.storage.limitBytes"
+						unit="bytes"
+					/>
+					<p class="note">
+						Collection snapshots and Live Cache keys share the quota. Above it, a write answers <code>quota-exceeded</code>.
+					</p>
+
+					<h4 id="collections-heading">Synchronized collections</h4>
+					@if (usage.storage.collections.length > 0) {
+						<div class="overflow-x-auto">
+							<table
+								class="table table-sm"
+								aria-labelledby="collections-heading"
+							>
+								<thead>
+									<tr>
+										<th scope="col">Collection</th>
+										<th
+											scope="col"
+											class="num"
+										>
+											Snapshot
+										</th>
+										@if (usage.storage.limitBytes) {
+											<th
+												scope="col"
+												class="num"
+											>
+												Of the quota
+											</th>
+										}
+									</tr>
+								</thead>
+								<tbody>
+									@for (entry of usage.storage.collections; track entry.name) {
+										<tr>
+											<td class="name">{{ entry.name }}</td>
+											<td class="num">{{ bytes(entry.bytes) }}</td>
+											@if (usage.storage.limitBytes; as limit) {
+												<td class="num">{{ share(entry.bytes, limit) }}</td>
+											}
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					} @else {
+						<p class="empty">No collection holds data yet. A Synchronized List or Object shows here after its first write.</p>
+					}
+
+					<h4 id="keys-heading">Live Cache keys</h4>
+					@if (usage.storage.cacheKeys.length > 0) {
+						<div class="overflow-x-auto">
+							<table
+								class="table table-sm"
+								aria-labelledby="keys-heading"
+							>
+								<thead>
+									<tr>
+										<th scope="col">Key</th>
+										<th
+											scope="col"
+											class="num"
+										>
+											Size
+										</th>
+										@if (usage.storage.limitBytes) {
+											<th
+												scope="col"
+												class="num"
+											>
+												Of the quota
+											</th>
+										}
+									</tr>
+								</thead>
+								<tbody>
+									@for (entry of usage.storage.cacheKeys; track entry.name) {
+										<tr>
+											<td class="name">{{ entry.name }}</td>
+											<td class="num">{{ bytes(entry.bytes) }}</td>
+											@if (usage.storage.limitBytes; as limit) {
+												<td class="num">{{ share(entry.bytes, limit) }}</td>
+											}
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					} @else {
+						<p class="empty">No Live Cache key holds a value yet.</p>
+					}
+				</section>
+			}
+		}
+		@case ('error') {
+			<p
+				class="alert alert-error alert-soft"
+				role="alert"
+			>
+				The usage could not be read. Reload the page to try again.
+			</p>
+		}
+		@default {
+			<div
+				class="space-y-6"
+				aria-busy="true"
+				aria-label="Loading the usage"
+			>
+				<div class="skeleton h-44 w-full"></div>
+				<div class="skeleton h-72 w-full"></div>
+			</div>
+		}
+	}
+</div>

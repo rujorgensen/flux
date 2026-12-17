@@ -12,7 +12,7 @@ import { getMeshBunRedisConnection } from '@flux/mesh/core/redis';
 import { BroadcastUsageRedisService, CacheUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 import { BroadcastLimitsService } from '../_services/broadcast-limits.service';
 import { CacheLimitsService } from '../_services/cache-limits.service';
-import { CacheUsageService } from '../_services/cache-usage.service';
+import { UsageService } from '../_services/usage.service';
 
 // * Connection
 const redisConnection_: RedisConnection = getMeshRedisConnection();
@@ -53,7 +53,7 @@ export const cacheLimitsService: CacheLimitsService = new CacheLimitsService(
 	isSelfHosted,
 );
 
-export const cacheUsageService: CacheUsageService = new CacheUsageService(
+export const usageService: UsageService = new UsageService(
 	new CacheUsageRedisService((await getMeshBunRedisConnection()).client),
 );
 
@@ -64,7 +64,7 @@ export const networkDecorator = new Elysia()
 		networkService,
 		networkTokenService: getNetworkTokenServiceInstance(),
 		cacheLimitsService,
-		cacheUsageService,
+		usageService,
 		networkAgentService,
 		networkAuthorityService,
 	})

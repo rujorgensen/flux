@@ -99,7 +99,7 @@ export class ChartComponent implements AfterViewInit, OnChanges, OnDestroy {
 							ticks: {
 								maxTicksLimit: 8,
 								font: {
-									family: 'Atkinson',
+									family: 'Nunito, sans-serif',
 									size: 12,
 								},
 								color: 'gray',
@@ -113,7 +113,7 @@ export class ChartComponent implements AfterViewInit, OnChanges, OnDestroy {
 							beginAtZero: true,
 							ticks: {
 								font: {
-									family: 'Atkinson',
+									family: 'Nunito, sans-serif',
 									size: 12,
 								},
 								color: 'gray',

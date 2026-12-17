@@ -183,7 +183,8 @@ describe('DashboardHomePageComponent', () => {
 		fixture.detectChanges();
 
 		const text: string = fixture.nativeElement.textContent;
-		const meter: HTMLProgressElement | null = fixture.nativeElement.querySelector('progress[aria-label^="Relay egress"]');
+		const egress: HTMLElement | undefined = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('app-usage-meter')].find((el: HTMLElement) => el.textContent.includes('Relay egress'));
+		const meter: HTMLMeterElement | null | undefined = egress?.querySelector('meter');
 
 		expect(text).toContain('1 live');
 		expect(text).toContain('141.0 MB of 10.0 GB');

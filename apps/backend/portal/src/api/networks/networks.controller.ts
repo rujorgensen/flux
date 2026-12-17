@@ -128,22 +128,23 @@ export const networksController = apiRoutes
 	)
 
 	/**
-	 * Reads the Live Cache usage of the network: stored bytes, the storage
-	 * quota, and the bytes written this month (ADR-0007, FLUX-60).
+	 * Reads the usage of the network this month: the transfer allowance (Broadcast
+	 * egress plus Live Cache and collection traffic), and the storage of each Live
+	 * Cache key and collection against the quota (FLUX-64, FLUX-71).
 	 *
-	 * '/api/networks/:networkId/cache-usage'
+	 * '/api/networks/:networkId/usage'
 	 */
 	.get(
-		':networkId/cache-usage',
+		':networkId/usage',
 		async ({
 			params,
 			serviceProviders,
 			user,
 		}) => {
-			console.log('Reading network cache usage for user:', user.id);
+			console.log('Reading network usage for user:', user.id);
 
 			return await serviceProviders
-				.cacheUsageService
+				.usageService
 				.readUsage(params.networkId as TNetworkId_S);
 		},
 
