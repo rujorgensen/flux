@@ -53,11 +53,6 @@ export const appRoutes: Route[] = [
 						loadComponent: () => import('./pages/broadcasts/broadcasts.component').then(m => m.BroadcastsPageComponent),
 					},
 					{
-						path: 'usage',
-						data: { title: 'Usage' },
-						loadComponent: () => import('./pages/usage/usage.component').then(m => m.UsagePageComponent),
-					},
-					{
 						path: 'active-channels',
 						data: { title: 'Channels' },
 						loadComponent: () => import('./pages/active-channels/active-channels.component').then(m => m.ActiveChannelsPageComponent),
