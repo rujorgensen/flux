@@ -35,7 +35,7 @@ export const compileCheck = (
 		const exotic: string | undefined = findKind(schema, JSON_BLIND_KINDS);
 
 		if (exotic !== undefined) {
-			throw new Error(`The schema uses Type.${exotic}(), which plain JSON cannot carry: set codec: 'superjson'`);
+			throw new Error(`The schema uses Type.${exotic}(), which plain JSON cannot carry: set codec: 'rich'`);
 		}
 	}
 

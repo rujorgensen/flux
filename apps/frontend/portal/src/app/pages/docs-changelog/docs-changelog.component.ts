@@ -29,6 +29,17 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.75',
+			date: '2026-12-18',
+			tag: 'minor',
+			highlights: [
+				'Breaking: the Live Cache codec superjson is now rich, an in-repo codec. Flux no longer depends on superjson (FLUX-82).',
+			],
+			changed: [
+				'Breaking: defineLiveCache takes { codec: \'rich\' } instead of { codec: \'superjson\' }. rich carries Date, Map, Set, BigInt, RegExp, undefined fields and NaN or Infinity. Values stored with the superjson codec do not read back: write them again (FLUX-82).',
+			],
+		},
+		{
 			version: '0.0.74',
 			date: '2026-12-18',
 			tag: 'patch',

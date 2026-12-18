@@ -23,14 +23,14 @@ describe('defineLiveCache', () => {
 				'sensor' as const,
 				Type.Object({ at: Type.Date() }),
 			),
-		).toThrowError('which plain JSON cannot carry: set codec: \'superjson\'');
+		).toThrowError('which plain JSON cannot carry: set codec: \'rich\'');
 	});
 
-	it('carries Date and BigInt with the superjson codec: in the same type, out the same type', () => {
+	it('carries Date and BigInt with the rich codec: in the same type, out the same type', () => {
 		const contract = defineLiveCache(
 			'sensor' as const,
 			Type.Object({ at: Type.Date(), id: Type.BigInt() }),
-			{ codec: 'superjson' },
+			{ codec: 'rich' },
 		);
 
 		const value = { at: new Date(0), id: 10n };
@@ -65,18 +65,18 @@ describe('defineLiveCache', () => {
 			defineLiveCache(
 				'empty' as const,
 				Type.Undefined(),
-				{ codec: 'superjson' },
+				{ codec: 'rich' },
 			),
 		).toThrowError('undefined means the key is absent');
 	});
 
-	it('accepts undefined fields inside an object with superjson', () => {
+	it('accepts undefined fields inside an object with rich', () => {
 		const contract = defineLiveCache(
 			'sensor' as const,
 			Type.Object({ note: Type.Optional(Type.String()) }),
-			{ codec: 'superjson' },
+			{ codec: 'rich' },
 		);
 
-		expect(contract.codec).toBe('superjson');
+		expect(contract.codec).toBe('rich');
 	});
 });
