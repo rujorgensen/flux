@@ -13,7 +13,7 @@ import type { NetworkAuthorityCache } from '../../register/network-authority-cac
 import { authorizeAgentConnection } from './network-client.post.route';
 
 const NETWORK_ID: TNetworkId_S = 'network-a' as TNetworkId_S;
-const AUTHORITY_ADDRESS: TAddress = 'machine/process/authority' as TAddress;
+const AUTHORITY_ADDRESS: TAddress = 'machine/1/authority' as TAddress;
 
 type TCacheCalls = {
 	removed: TAddress[];
@@ -22,6 +22,7 @@ type TCacheCalls = {
 
 const fakeCache = (
 	calls: TCacheCalls,
+	isOwnerProcessAlive: boolean,
 ): NetworkAuthorityCache =>
 	({
 		resolveAuthorityAddressOrThrow: (): Promise<TAddress> => Promise.resolve(AUTHORITY_ADDRESS),
@@ -33,6 +34,7 @@ const fakeCache = (
 
 			return Promise.resolve(true);
 		},
+		isOwnerProcessAlive: (): Promise<boolean> => Promise.resolve(isOwnerProcessAlive),
 		forgetCachedAddress: (
 			_networkId: TNetworkId_S,
 			address: TAddress,
@@ -63,7 +65,7 @@ describe('Agent sign-on when the Authority RPC fails (FLUX-83)', () => {
 
 		const response: Response = await authorizeAgentConnection(
 			signOnRequest(),
-			fakeCache(calls),
+			fakeCache(calls, true),
 			failingRPC(new GlobalRPCTimeoutError('authorizeAgentConnection')),
 		);
 
@@ -75,13 +77,25 @@ describe('Agent sign-on when the Authority RPC fails (FLUX-83)', () => {
 		expect(response.status).toBe(500);
 	});
 
+	it('removes an address after a timeout when its Process is dead, because nothing else answers for it', async () => {
+		const calls: TCacheCalls = { removed: [], forgotten: [] };
+
+		await authorizeAgentConnection(
+			signOnRequest(),
+			fakeCache(calls, false),
+			failingRPC(new GlobalRPCTimeoutError('authorizeAgentConnection')),
+		);
+
+		expect(calls.removed).toContain(AUTHORITY_ADDRESS);
+	});
+
 	it('removes the Authority when this Process does not know its socket', async () => {
 		const calls: TCacheCalls = { removed: [], forgotten: [] };
 
 		await authorizeAgentConnection(
 			signOnRequest(),
-			fakeCache(calls),
-			failingRPC(new UnknownClientError('authority' as TClientId, 'machine/process' as TProcessAddress)),
+			fakeCache(calls, true),
+			failingRPC(new UnknownClientError('authority' as TClientId, 'machine/1' as TProcessAddress)),
 		);
 
 		expect(calls.removed).toContain(AUTHORITY_ADDRESS);

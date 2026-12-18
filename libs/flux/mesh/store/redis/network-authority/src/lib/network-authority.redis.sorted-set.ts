@@ -181,6 +181,25 @@ export class NetworkAuthorityRedisSortedSet {
 		return null;
 	}
 
+	/**
+	 * True while the Process that owns the address is in the live Process list.
+	 * The orphan reaper takes a dead Process out of that list.
+	 */
+	public async isOwnerProcessListed(
+		address: TAddress,
+	): Promise<boolean> {
+		const [machineAddress, processId] = splitAddressOrThrow(address);
+
+		const score: number | null = await this._redisConnection
+			.sortedSet
+			.zscore(
+				'~machines/processes',
+				`${machineAddress}/${processId}`,
+			);
+
+		return score !== null;
+	}
+
 	// ****************************************************************************
 	// *** Update
 	// ****************************************************************************

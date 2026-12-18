@@ -1,5 +1,7 @@
 import {
+	type TAddress,
 	type TClientId,
+	type TNetworkId_S,
 	type TProcessAddress,
 	type TMachineAddress,
 	splitProcessAddress,
@@ -50,9 +52,21 @@ export class ProcessClass {
 
 			for (const clientId of disconnectedProcessAuthorityIds) {
 				try {
+					const networkId: string | null = await this
+						._redisConnection
+						.hash
+						.hget('~/clients', clientId);
+
+					if (!networkId) {
+						continue;
+					}
+
+					// The address of the dead Process: `unregister()` builds the
+					// address of this Process, so it missed the entry (FLUX-83).
 					await this._networkAuthorityCache
-						.unregister(
-							clientId as TClientId,
+						.removeUnresponsiveClient(
+							networkId as TNetworkId_S,
+							`${disconnectedProcess}/${clientId}` as TAddress,
 						);
 				} catch (err) {
 					console.error(`Error unregistering authority ${clientId} for process ${disconnectedProcess}:`, err);
