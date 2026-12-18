@@ -88,10 +88,8 @@ export const authorizeAgentConnection = async (
 				return claim ? normalizeAuthorityClaimOrThrow(claim) : '';
 			},
 			(error: unknown) => {
-				if (
-					(error instanceof UnknownClientError)
-					|| (error instanceof GlobalRPCTimeoutError)
-				) {
+				// This Process does not know the socket: the Authority is gone.
+				if (error instanceof UnknownClientError) {
 					void networkAuthorityManager
 						.removeUnresponsiveClient(
 							networkId,
@@ -107,6 +105,18 @@ export const authorizeAgentConnection = async (
 						;
 
 					return true;
+				}
+
+				// A timeout means a slow answer, not a gone Authority (FLUX-83). The
+				// socket close and the orphan cleanup unregister a gone Authority.
+				// Forget only the local copy, which can be stale when the Authority
+				// moved to another Process, and fail this sign-on: the Agent retries.
+				if (error instanceof GlobalRPCTimeoutError) {
+					networkAuthorityManager
+						.forgetCachedAddress(
+							networkId,
+							networkAuthorityAddress,
+						);
 				}
 
 				return false;
