@@ -7,7 +7,9 @@ import {
 	UnknownClientError,
 	validateAgentUIDOrThrow,
 	validateNetworkIdOrThrow,
+	type TProcessAddress,
 	NetworkAuthorityNotFoundError,
+	splitAddressOrThrow,
 } from '@flux/shared/types';
 import {
 	generateToken,
@@ -78,11 +80,26 @@ export const authorizeAgentConnection = async (
 						networkId,
 					);
 
-				const claim = await globalRPCClient.call(
-					networkAuthorityAddress,
-					'authorizeAgentConnection',
-					`${contentType === 'application/json' ? 'json' : 'text'}:${text}`,
-				);
+				const claim = await globalRPCClient
+					.call(
+						networkAuthorityAddress,
+						'authorizeAgentConnection',
+						`${contentType === 'application/json' ? 'json' : 'text'}:${text}`,
+					)
+					.catch(async (error: unknown) => {
+						// No answer from a dead Process: the address is left over from
+						// it, so remove it like an unknown client and try another one.
+						if (
+							(error instanceof GlobalRPCTimeoutError)
+							&& !(await networkAuthorityManager.isOwnerProcessAlive(networkAuthorityAddress))
+						) {
+							const [machineAddress, processId, clientId] = splitAddressOrThrow(networkAuthorityAddress);
+
+							throw new UnknownClientError(clientId, `${machineAddress}/${processId}` as TProcessAddress);
+						}
+
+						throw error;
+					});
 
 				// No claim is a refusal: the end of this route answers 401.
 				return claim ? normalizeAuthorityClaimOrThrow(claim) : '';
@@ -107,8 +124,9 @@ export const authorizeAgentConnection = async (
 					return true;
 				}
 
-				// A timeout means a slow answer, not a gone Authority (FLUX-83). The
-				// socket close and the orphan cleanup unregister a gone Authority.
+				// A timeout from a live Process means a slow answer, not a gone
+				// Authority (FLUX-83). The socket close and the orphan cleanup
+				// unregister a gone Authority.
 				// Forget only the local copy, which can be stale when the Authority
 				// moved to another Process, and fail this sign-on: the Agent retries.
 				if (error instanceof GlobalRPCTimeoutError) {

@@ -118,6 +118,20 @@ export class NetworkAuthorityCache {
 	}
 
 	/**
+	 * True while the Process that owns the address is alive.
+	 *
+	 * @param { TAddress } networkAuthorityAddress
+	 */
+	public isOwnerProcessAlive(
+		networkAuthorityAddress: TAddress,
+	): Promise<boolean> {
+		return this.redisConnection
+			.isOwnerProcessListed(
+				networkAuthorityAddress,
+			);
+	}
+
+	/**
 	 * Removes an address from the local cache only. The Redis registration stays,
 	 * so the next resolve reads it again.
 	 *
