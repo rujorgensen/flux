@@ -118,15 +118,16 @@ export class NetworkAuthorityCache {
 	}
 
 	/**
-	 * Removes a client from the cache and unregisters it globally.
+	 * Removes an address from the local cache only. The Redis registration stays,
+	 * so the next resolve reads it again.
 	 *
 	 * @param { TNetworkId_S } networkId
-	 * @param { TAddress } networkAuthorityAddress - The address of the unresponsive client
+	 * @param { TAddress } networkAuthorityAddress
 	 */
-	public removeUnresponsiveClient(
+	public forgetCachedAddress(
 		networkId: TNetworkId_S,
 		networkAuthorityAddress: TAddress,
-	): Promise<boolean> {
+	): void {
 		const cached: Set<TAddress> | undefined = this.cache.get(networkId);
 		if (cached) {
 			cached.delete(networkAuthorityAddress);
@@ -137,6 +138,22 @@ export class NetworkAuthorityCache {
 
 		const [_machineAddress, _processId, clientId] = splitAddressOrThrow(networkAuthorityAddress);
 		this.clientCache.delete(clientId);
+	}
+
+	/**
+	 * Removes a client from the cache and unregisters it globally.
+	 *
+	 * @param { TNetworkId_S } networkId
+	 * @param { TAddress } networkAuthorityAddress - The address of the unresponsive client
+	 */
+	public removeUnresponsiveClient(
+		networkId: TNetworkId_S,
+		networkAuthorityAddress: TAddress,
+	): Promise<boolean> {
+		this.forgetCachedAddress(
+			networkId,
+			networkAuthorityAddress,
+		);
 
 		return this.redisConnection
 			.unregisterGlobal(
