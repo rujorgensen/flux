@@ -27,6 +27,11 @@ export interface IRtspBridgeOptions {
 	readonly sub?: string;
 	/** The ffmpeg executable. Default: `ffmpeg` on the PATH. */
 	readonly ffmpeg?: string;
+	/**
+	 * How long ffmpeg waits for the camera before it stops, in milliseconds. A camera that goes away without closing the
+	 * connection (a pulled cable, a power loss) sends nothing more, and without this ffmpeg waits for ever. Default: 10 s.
+	 */
+	readonly timeoutMs?: number;
 	/** Called when ffmpeg stops or a stream cannot be used. The bridge starts ffmpeg again. */
 	readonly onError?: (error: Error) => void;
 }
@@ -38,6 +43,7 @@ export interface IRtspBridge {
 
 const MIN_RETRY_MS: number = 1_000;
 const MAX_RETRY_MS: number = 30_000;
+const TIMEOUT_MS: number = 10_000;
 
 /**
  * Publishes an IP camera as a Broadcast (ADR-0006). ffmpeg reads the streams
@@ -115,7 +121,7 @@ class Source {
 			'-hide_banner',
 			'-loglevel',
 			'error',
-			...(this.url.startsWith('rtsp') ? ['-rtsp_transport', 'tcp'] : []),
+			...this.rtspOptions(),
 			'-i',
 			this.url,
 			'-map',
@@ -153,6 +159,14 @@ class Source {
 		this.timer = setTimeout((): void => void this.run(), this.retryMs);
 	}
 
+	/** TCP, and a socket timeout in microseconds: ffmpeg's default is none, so a silent camera holds it for ever. */
+	private rtspOptions(
+	): string[] {
+		const timeoutUs: string = String((this.options.timeoutMs ?? TIMEOUT_MS) * 1_000);
+
+		return this.url.startsWith('rtsp') ? ['-rtsp_transport', 'tcp', '-timeout', timeoutUs] : [];
+	}
+
 	/** True when the first audio stream is AAC, the only audio codec that MPEG-TS and WebCodecs both take. */
 	private async hasAac(
 		ffmpeg: string,
@@ -162,7 +176,7 @@ class Source {
 			ffprobe,
 			'-v',
 			'error',
-			...(this.url.startsWith('rtsp') ? ['-rtsp_transport', 'tcp'] : []),
+			...this.rtspOptions(),
 			'-select_streams',
 			'a:0',
 			'-show_entries',
