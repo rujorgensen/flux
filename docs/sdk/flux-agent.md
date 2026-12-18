@@ -76,8 +76,8 @@ import { Type } from '@sinclair/typebox';
 // contracts/live-cache.ts — one definition, both ends import it
 const sensorCache = defineLiveCache('sensor-reading', Type.Object({
     celsius: Type.Number(),
-    at: Type.Date(),          // exotic types need the superjson codec
-}), { codec: 'superjson' });
+    at: Type.Date(),          // exotic types need the rich codec
+}), { codec: 'rich' });
 
 // Cache Subscriber: the Authority's authorizeCacheSubscriber decides when it opens
 const reader = await connection.cacheSubscriber(sensorCache);   // rejects with not-authorized
@@ -96,7 +96,7 @@ writer.onError((error) => { /* value-too-large, quota-exceeded */ });
 ```
 
 - `defineLiveCache(key, schema, { codec })` — key rules as a Channel name (letters, numbers, dashes,
-  at most 100). `codec` is `'json'` (default) or `'superjson'` for `Date`, `BigInt`, `RegExp` and
+  at most 100). `codec` is `'json'` (default) or `'rich'` for `Date`, `BigInt`, `RegExp` and
   `undefined` fields: Date in, Date out. A schema the codec cannot carry refuses to build, at
   definition time.
 - `connection.cacheSubscriber(contract) → Promise<FluxCacheSubscriber>` — asks the Authority once,

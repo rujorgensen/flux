@@ -5,19 +5,19 @@
  *
  * The codec decides how a value travels:
  * - `json` (default): plain JSON. Fast, and enough for plain data.
- * - `superjson`: Date, Map, Set, BigInt, RegExp and undefined fields survive
- *   the round trip.
+ * - `rich`: Date, Map, Set, BigInt, RegExp, undefined fields and non-finite
+ *   numbers survive the round trip (`rich-json.fn.ts`).
  *
  * `defineLiveCache` refuses a schema with types the codec cannot carry, at
  * definition time — in the build, not at runtime on a far-away subscriber.
  */
 
 import { type Static, type TSchema } from '@sinclair/typebox';
-import superjson from 'superjson';
 import { compileCheck } from './live-cache-codec.fn';
+import { parseRich, stringifyRich } from './rich-json.fn';
 import { type TCacheKeyName, MAX_CACHE_VALUE_BYTES } from '@flux/shared/types';
 
-export type TLiveCacheCodec = 'json' | 'superjson';
+export type TLiveCacheCodec = 'json' | 'rich';
 
 export interface ILiveCacheOptions {
 	codec?: TLiveCacheCodec;
@@ -72,25 +72,17 @@ const encodeValue = (
 	value: unknown,
 	codec: TLiveCacheCodec,
 ): string =>
-	codec === 'superjson'
-		? encodeWithSuperjson(value)
+	codec === 'rich'
+		? stringifyRich(value)
 		: JSON.stringify(value);
 
 const decodeValue = (
 	payload: string,
 	codec: TLiveCacheCodec,
 ): unknown =>
-	codec === 'superjson'
-		? decodeWithSuperjson(payload)
+	codec === 'rich'
+		? parseRich(payload)
 		: parseJson(payload);
-
-const encodeWithSuperjson = (
-	value: unknown,
-): string => superjson.stringify(value);
-
-const decodeWithSuperjson = (
-	payload: string,
-): unknown => superjson.parse(payload);
 
 const parseJson = (
 	payload: string,

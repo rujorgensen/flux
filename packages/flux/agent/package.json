@@ -1,6 +1,6 @@
 {
 	"name": "@persistica/flux-agent",
-	"version": "0.0.74",
+	"version": "0.0.75",
 	"description": "Persistica Flux Agent",
 	"type": "module",
 	"keywords": [],
@@ -18,7 +18,6 @@
 	"dependencies": {
 		"@sinclair/typebox": "0.34.49",
 		"nanoid": "^6.0.2",
-		"superjson": "2.2.7",
 		"werift": "^0.29.4"
 	},
 	"main": "./index.js",
