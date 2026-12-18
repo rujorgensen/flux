@@ -29,6 +29,17 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.74',
+			date: '2026-12-18',
+			tag: 'patch',
+			highlights: [
+				'flux-agent and flux-authority declare every package they import, so they install outside the Flux workspace (FLUX-81).',
+			],
+			fixed: [
+				'flux-agent and flux-authority imported superjson and @sinclair/typebox without declaring them, so a project that installed them alone failed to resolve both. A publish check now fails on an undeclared import (FLUX-81).',
+			],
+		},
+		{
 			version: '0.0.73',
 			date: '2026-12-17',
 			tag: 'patch',
