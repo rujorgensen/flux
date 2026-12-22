@@ -50,11 +50,11 @@ pre-push:
       glob: "*.{json,jsonc}"
       run: bun tools/fmt-json.ts --check {push_files}
 
-    - name: Run affected tests
-        # Tests only projects affected by what we're pushing, diffing against
+    - name: Run affected tests and lint
+        # Tests and lints only projects affected by what we're pushing, diffing against
         # origin/main. Pre-push runs less often than pre-commit, so the full
         # nx affected graph computation is an acceptable cost here.
-      run: bunx nx affected -t bun-test --base=origin/main --head=HEAD
+      run: bunx nx affected -t bun-test lint --base=origin/main --head=HEAD
 
     - name: Typecheck
         # Typechecks every lib / publishable package with tsgo (no nx), ~5s.
