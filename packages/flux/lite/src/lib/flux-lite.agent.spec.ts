@@ -114,7 +114,9 @@ describe('createFluxLiteAgent', () => {
 			last++;
 			delays.push(waited);
 		}
-		expect(delays).toEqual([2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000]);
+		// Each delay is a random 50-100 % of the backoff, so devices do not all come back at the same moment.
+		const backoff: number[] = [2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000];
+		expect(delays.map((ms: number, i: number) => (ms >= (backoff[i] as number) / 2) && (ms <= (backoff[i] as number)))).toEqual(backoff.map(() => true));
 	});
 
 	test('waits 30 minutes before it signs on again after a kick', () => {

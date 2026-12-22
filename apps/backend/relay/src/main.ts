@@ -5,6 +5,7 @@
  * the same FLUX_MEDIA_RELAY_SECRET on both, and FLUX_MEDIA_RELAY_URL on the Mesh.
  */
 import { RedisClient } from 'bun';
+import { isIP } from 'node:net';
 import type { IBroadcastStats } from '@flux/shared/media';
 import { BroadcastUsageRedisService } from '@flux/mesh/store/redis/network-usage';
 import { type IMediaRelayWebRtcOptions, MediaRelay, resolveRelaySecret } from '@flux/relay';
@@ -23,12 +24,17 @@ const secret: string = await resolveRelaySecret(override, redisUrl ?? '');
 // host, and the address Members reach them at. Without them, Frames stay on
 // the WebSocket.
 const udpPorts: number[] = (process.env['FLUX_MEDIA_RELAY_UDP_PORTS'] ?? '').split('-').map(Number);
-const publicAddress: string | undefined = process.env['FLUX_MEDIA_RELAY_PUBLIC_IP'];
+// One address, or an IPv4 and an IPv6 address with a comma between them.
+const publicAddresses: string[] = (process.env['FLUX_MEDIA_RELAY_PUBLIC_IP'] ?? '').split(',').map((ip: string) => ip.trim()).filter(Boolean);
+const invalidAddress: string | undefined = publicAddresses.find((ip: string) => isIP(ip) === 0);
+if (invalidAddress) {
+	throw new Error(`FLUX_MEDIA_RELAY_PUBLIC_IP has an invalid IP address: '${invalidAddress}'`);
+}
 let webrtc: IMediaRelayWebRtcOptions | undefined;
 
-if (publicAddress && (udpPorts.length === 2) && udpPorts.every(Number.isInteger) && ((udpPorts[0] as number) < (udpPorts[1] as number))) {
-	webrtc = { portRange: [udpPorts[0] as number, udpPorts[1] as number], publicAddress };
-} else if (publicAddress || process.env['FLUX_MEDIA_RELAY_UDP_PORTS']) {
+if ((publicAddresses.length > 0) && (udpPorts.length === 2) && udpPorts.every(Number.isInteger) && ((udpPorts[0] as number) < (udpPorts[1] as number))) {
+	webrtc = { portRange: [udpPorts[0] as number, udpPorts[1] as number], publicAddresses };
+} else if ((publicAddresses.length > 0) || process.env['FLUX_MEDIA_RELAY_UDP_PORTS']) {
 	throw new Error('Set both FLUX_MEDIA_RELAY_UDP_PORTS (for example 50000-50100) and FLUX_MEDIA_RELAY_PUBLIC_IP, or neither');
 }
 

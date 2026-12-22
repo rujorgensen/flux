@@ -111,6 +111,8 @@ services:
       - FLUX_CACHE_REDIS_URL=redis://dragonfly-cache-sh:6379
       # Signs the Mesh tickets. Set a long random value: `openssl rand -base64 48`.
       - FLUX_MESH_JWT_SECRET=${FLUX_MESH_JWT_SECRET:-}
+      # `log` only logs what the limits against abuse would refuse. Default: refuse it.
+      - FLUX_MESH_LIMITS=${FLUX_MESH_LIMITS:-enforce}
       # The Media Relay (`relay-sh` below) needs no setup: it is at /relay/ on
       # this host, and shares its ticket secret through Dragonfly. Only for a
       # Relay on another host, set both, and the same secret on that Relay:
@@ -152,6 +154,7 @@ services:
       # Optional, WebRTC: Frames on UDP. Set both, and publish the same UDP
       # range under `ports`. Without them, Frames go over the WebSocket.
       # - FLUX_MEDIA_RELAY_UDP_PORTS=50000-50100
+      # One address, or an IPv4 and an IPv6 address: 203.0.113.10,2001:db8::10
       # - FLUX_MEDIA_RELAY_PUBLIC_IP=203.0.113.10
     build:
       context: ../

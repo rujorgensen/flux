@@ -46,8 +46,8 @@ export interface IMediaRelayOptions {
 export interface IMediaRelayWebRtcOptions {
 	/** The UDP ports for ICE, open on the host. */
 	readonly portRange: readonly [number, number];
-	/** The address Members reach the Relay at, given as an ICE host candidate. */
-	readonly publicAddress: string;
+	/** The addresses Members reach the Relay at (IPv4, IPv6), given as ICE host candidates. */
+	readonly publicAddresses: readonly string[];
 }
 
 /**
@@ -606,7 +606,7 @@ export class MediaRelay {
 		const rtc: IRelayRtc = {
 			pc: new RTCPeerConnection({
 				icePortRange: [webrtc.portRange[0], webrtc.portRange[1]],
-				iceAdditionalHostAddresses: [webrtc.publicAddress],
+				iceAdditionalHostAddresses: [...webrtc.publicAddresses],
 				// The Member's checks reach the public address: no STUN needed.
 				iceUseDefaultStunServer: false,
 			}),

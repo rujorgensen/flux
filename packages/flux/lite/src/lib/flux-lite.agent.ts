@@ -75,7 +75,7 @@ export const createFluxLiteAgent = (
 	): void => {
 		failures++;
 		h.state('auth-error', detail);
-		signOnLater(Math.min(MAX_RETRY_MS, RECONNECT_MS * Math.pow(2, failures - 1)));
+		signOnLater(Math.min(MAX_RETRY_MS, RECONNECT_MS * Math.pow(2, failures - 1)) * (0.5 + (Math.random() * 0.5)));
 	};
 
 	const dropped = (

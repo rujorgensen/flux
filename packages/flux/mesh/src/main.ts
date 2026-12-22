@@ -97,7 +97,8 @@ import { resolveRelaySecret } from '@flux/relay';
 import { TConnectedClientSocket } from './connected-client-socket.types';
 import { AgentManager } from './_managers/agent.manager';
 import { AuthorityManager } from './_managers/authority.manager';
-import { interactWithNpc } from './_routes/npc-interact.get.route';
+import { clientKeyOf } from './protection/client-ip.utils';
+import { DEFAULT_MESH_LIMITS, type IMeshLimits, MeshLimits, type TMessageVerdict } from './protection/mesh-limits.class';
 import { truncateString } from '@flux/shared/utils';
 import { ProcessClass } from './business-logic/processes/process.class';
 import { onSocketClosed } from './_ws-handlers/ws-socket-close';
@@ -128,6 +129,24 @@ const machineAddress: TMachineAddress = readMachineAddress();
 const processAddress: TProcessAddress = readProcessAddress();
 
 const UPDATE_INTERVAL = 3_000;
+
+// A sign-on is the only request with a body, and a claim is small.
+const MAX_REQUEST_BODY_BYTES: number = 64 * 1024;
+
+const tooManyRequests = (
+): Response =>
+	new Response('Too many requests', {
+		status: 429,
+		headers: {
+			'Access-Control-Allow-Origin': '*',
+			'Retry-After': '5',
+		},
+	});
+
+const clientKeyOfRequest = (
+	request: Request,
+	server: Bun.Server<unknown>,
+): string | undefined => clientKeyOf(server.requestIP(request)?.address, request.headers.get('x-forwarded-for'));
 
 const clientRPCResponseCallbacks: Map<
 	TClientId,
@@ -165,6 +184,7 @@ type TOptions = {
 	port?: number;
 	redisConnectionString?: string;
 	hardcodedNetworkCredentials?: Map<TNetworkId_S, string>;
+	limits?: Partial<IMeshLimits>;
 };
 
 export class FluxMeshServer {
@@ -258,8 +278,15 @@ export class FluxMeshServer {
 				.publish(agentEventsChannel(networkId), message)
 				.catch((error: unknown) => PicoLogger.error(`Could not publish an Agent event: ${String(error)}`, 'agent-events'));
 
+		const limits: MeshLimits = new MeshLimits(
+			{ ...DEFAULT_MESH_LIMITS, ...(optionsOrPort instanceof Object ? optionsOrPort.limits : undefined) },
+			process.env['FLUX_MESH_LIMITS'] === 'log',
+		);
+		this.timers.push(setInterval(() => limits.sweep(), 60_000));
+
 		this.bunServer = Bun.serve({
 			port,
+			maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
 			idleTimeout: 0, // deactivate timeout
 			routes: {
 				// ****************************************************************************
@@ -267,11 +294,13 @@ export class FluxMeshServer {
 				// ****************************************************************************
 				'/auth/network-authority': {
 					OPTIONS: OPTIONS_RESPONSE,
-					POST: (request: Bun.BunRequest) =>
-						authorizeNetworkAuthority(
-							request,
-							optionsOrPort instanceof Object ? optionsOrPort.hardcodedNetworkCredentials : undefined,
-						),
+					POST: async (request: Bun.BunRequest, server: Bun.Server<TWebSocketData>): Promise<Response> =>
+						limits.allowSignOn(clientKeyOfRequest(request, server))
+							? authorizeNetworkAuthority(
+								request,
+								optionsOrPort instanceof Object ? optionsOrPort.hardcodedNetworkCredentials : undefined,
+							)
+							: tooManyRequests(),
 				},
 
 				// ****************************************************************************
@@ -279,12 +308,21 @@ export class FluxMeshServer {
 				// ****************************************************************************
 				'/auth/network-client': {
 					OPTIONS: OPTIONS_RESPONSE,
-					POST: (request: Bun.BunRequest) =>
-						authorizeAgentConnection(
-							request,
-							networkAuthorityRedisCache,
-							globalRPCClient,
-						),
+					POST: async (request: Bun.BunRequest, server: Bun.Server<TWebSocketData>): Promise<Response> => {
+						if (!limits.allowSignOn(clientKeyOfRequest(request, server))) {
+							return tooManyRequests();
+						}
+
+						return (await limits.withPendingSignOn(
+							new URL(request.url).searchParams.get('networkId') ?? '',
+							() =>
+								authorizeAgentConnection(
+									request,
+									networkAuthorityRedisCache,
+									globalRPCClient,
+								),
+						)) ?? tooManyRequests();
+					},
 				},
 
 				// ****************************************************************************
@@ -296,12 +334,8 @@ export class FluxMeshServer {
 					GET: () => new Response('ok'),
 				},
 
-				// ****************************************************************************
-				// *** NPC Interaction
-				// ****************************************************************************
 				'/*': {
 					OPTIONS: OPTIONS_RESPONSE,
-					GET: interactWithNpc,
 				},
 			},
 
@@ -321,6 +355,11 @@ export class FluxMeshServer {
 				try {
 					const decodedToken: TTokenPayload = verifyTokenOrThrow(token);
 
+					const clientKey: string | undefined = clientKeyOfRequest(request, server);
+					if (!limits.allowSocket(clientKey, decodedToken.networkId)) {
+						return tooManyRequests();
+					}
+
 					const socketId: TClientId = nanoid() as TClientId;
 
 					const upgraded = server
@@ -329,6 +368,8 @@ export class FluxMeshServer {
 							{
 								data: {
 									ip: server.requestIP(request),
+									clientKey,
+									messageBudget: limits.createMessageBudget(decodedToken.isAuthority === true),
 									id: socketId,
 									networkId: decodedToken.networkId,
 									isAuthority: decodedToken.isAuthority,
@@ -360,7 +401,7 @@ export class FluxMeshServer {
 					console.error('Token verification failed');
 
 					return new Response('Token verification failed', {
-						status: 500,
+						status: 401,
 					});
 				}
 
@@ -391,6 +432,7 @@ export class FluxMeshServer {
 					_ws: TConnectedClientSocket,
 				): Promise<void> {
 					clientMap.set(_ws.data.id, _ws);
+					limits.socketOpened(_ws.data.clientKey, _ws.data.networkId);
 
 					try {
 						if (_ws.data.isAuthority) {
@@ -486,6 +528,15 @@ export class FluxMeshServer {
 					const packageSize: number = new TextEncoder().encode(message_).length;
 					ws.data.throughput.bytes = ws.data.throughput.bytes + packageSize;
 					ws.data.throughput.packets++;
+
+					const verdict: TMessageVerdict = limits.chargeMessage(ws.data.messageBudget, packageSize, ws.data.address);
+					if (verdict === 'close') {
+						ws.close(1008, 'Message rate limit');
+						return;
+					}
+					if (verdict === 'warn') {
+						ws.send(`${ERROR}:Too many messages: slow down, or the Mesh closes this socket`);
+					}
 
 					const packageType: string | undefined = message_.split(':')[0];
 
@@ -855,6 +906,7 @@ export class FluxMeshServer {
 					(networkId: TNetworkId_S, channelName: TChannelName) => this.channelDelivery.removeLocalMember(networkId, channelName),
 					(ws: TConnectedClientSocket) => this.broadcastService.leaveAll(ws),
 					(ws: TConnectedClientSocket): void => {
+						limits.socketClosed(ws.data.clientKey, ws.data.networkId);
 						this.cacheService.leaveAll(ws);
 						this.collectionService.leaveAll(ws);
 					},

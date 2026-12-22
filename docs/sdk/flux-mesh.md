@@ -37,8 +37,15 @@ mesh.onReady(() => console.log('🚀 Mesh server running! Ready to receive conne
   bitrate and dropped Frames, and the monthly counters (egress bytes, receiver-seconds, keyframe
   cache byte-seconds). The Portal shows them on the Broadcasts page. A Relay without
   `FLUX_MESH_REDIS_URL` (on another host, with only the secret) does not meter.
+- Limits against abuse (FLUX-84), per Mesh Process: sign-ons and sockets per client IP (an IPv6 /64
+  counts as one), waiting sign-ons and sockets per network, and messages per socket. Over a limit, a
+  new connection gets HTTP 429, and the SDK retries. A socket that sends too much gets one error
+  message, and then close code 1008. `FLUX_MESH_LIMITS=log` refuses nothing and only logs. The limits
+  per IP need the real client address: the proxy in front must set `X-Forwarded-For` (Caddy does).
+  Behind two proxies the address is unknown, and only the other limits apply.
 - Optional, WebRTC on the Relay: set both `FLUX_MEDIA_RELAY_UDP_PORTS` (a range, e.g. `50000-50100`)
-  and `FLUX_MEDIA_RELAY_PUBLIC_IP` (the address clients reach the Relay at), and publish that UDP
+  and `FLUX_MEDIA_RELAY_PUBLIC_IP` (the address clients reach the Relay at; for both
+  IPv4 and IPv6, two addresses with a comma between them), and publish that UDP
   range 1:1 on the host. Then Agents that have `RTCPeerConnection` move their Frames to a data channel
   over UDP. The signaling goes over the Agent's WebSocket to the Relay, so it needs no STUN or TURN
   server. Without these variables the Relay answers every offer with "no WebRTC", and Frames stay on
