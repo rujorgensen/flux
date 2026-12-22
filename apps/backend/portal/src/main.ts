@@ -7,6 +7,7 @@ import { swagger } from '@elysiajs/swagger';
 import { RedisStatusService } from './_services/redis-status.service';
 import { liveUpdates, signInternalMeshClaim } from './live-updates.class';
 import { networkChannelController } from './api/networks/networks-channels.controller';
+import { BunRedisClient } from '@core/redis/bun';
 import { getMeshBunRedisConnection } from '@flux/mesh/core/redis';
 import { getPortalRedisConnection } from '@flux/portal/core/redis';
 import { networkAuthorityController } from './api/networks/authorities.controller';
@@ -62,6 +63,19 @@ const meshRedisConnection = getMeshRedisConnection();
 const portalRedisStatusService: RedisStatusService = new RedisStatusService(portalRedis);
 const meshRedisStatusService: RedisStatusService = new RedisStatusService(meshRedis);
 
+// Optional: without its own instance, the Live Cache shares the Mesh's (ADR-0007).
+const cacheRedisUrl: string | undefined = Bun.env['FLUX_CACHE_REDIS_URL'];
+const cacheRedis: BunRedisClient | undefined = cacheRedisUrl
+	? new BunRedisClient({
+		url: cacheRedisUrl,
+		socket: { reconnectStrategy: (retries: number) => Math.min(retries * 100, 3_000) },
+	})
+	: undefined;
+const cacheRedisStatusService: RedisStatusService | undefined = cacheRedis && new RedisStatusService(cacheRedis);
+
+// Not awaited: only the admin page reads it, so it must not hold up the start.
+void cacheRedis?.connect();
+
 // ****************************************************************************
 // * Start server
 // ****************************************************************************
@@ -74,6 +88,7 @@ liveUpdates(
 	fluxMeshServerPort,
 	portalRedisStatusService,
 	meshRedisStatusService,
+	cacheRedisStatusService,
 	meshRedisConnection,
 );
 
@@ -129,6 +144,7 @@ const dragonflyLoadHistoryService = new DragonflyLoadHistoryService(
 	{
 		portal: portalRedisStatusService,
 		mesh: meshRedisStatusService,
+		...(cacheRedisStatusService && { cache: cacheRedisStatusService }),
 	},
 );
 

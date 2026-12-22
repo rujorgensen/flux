@@ -114,7 +114,7 @@ model ChannelsHistory {
 /// CPU values are cumulative seconds since the DragonFly server started, as INFO reports them.
 model DragonflyLoadHistory {
     id              String   @id @default(nanoid())
-    /// 'portal' or 'mesh'
+    /// 'portal', 'mesh' or 'cache'
     instance        String
     memoryUsedBytes BigInt
     cpuSysSeconds   Float

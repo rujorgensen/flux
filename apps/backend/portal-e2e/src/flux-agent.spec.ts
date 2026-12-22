@@ -46,6 +46,7 @@ describe('persistica-flux-api-agents', () => {
 		process.env.PORTAL_MESH_SERVER_PORT = randomMeshPort.toString();
 		process.env.PORT = randomAPIPort.toString();
 		process.env.FLUX_PORTAL_REDIS_URL = redisURL;
+		process.env.FLUX_CACHE_REDIS_URL = redisURL;
 		process.env.FLUX_MESH_REDIS_URL = redisURL; // Modify env so the Flux Mesh connects to the test Redis container
 
 		fluxDomain = `http://localhost:${randomMeshPort}`;
@@ -116,11 +117,11 @@ describe('persistica-flux-api-agents', () => {
 	 * those through its authority connection, and the mesh drops publishes from a
 	 * client that never joined — so the page spun forever, with no error anywhere.
 	 */
-	it('publishes DragonFly status on the protected redis-status channel', async () => {
-		const connection = await connectToInternalMesh(true, 'redis-status-reader');
+	it.each(['portal', 'mesh', 'cache'])('publishes the status of the %s DragonFly on its protected channel', async (instance) => {
+		const connection = await connectToInternalMesh(true, `${instance}-redis-status-reader`);
 
 		const channel = await connection
-			.joinChannel('protected-portal-redis-status');
+			.joinChannel(`protected-${instance}-redis-status`);
 
 		const received: string = await new Promise<string>((resolve, reject) => {
 			const timeout = setTimeout(() => reject(new Error('No DragonFly status published within 10s')), 10_000);

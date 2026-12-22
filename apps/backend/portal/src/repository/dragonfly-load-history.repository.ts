@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma-types/flux';
 
-export type TDragonflyInstance = 'portal' | 'mesh';
+export type TDragonflyInstance = 'portal' | 'mesh' | 'cache';
 
 export interface IDragonflyLoadSample {
 	instance: TDragonflyInstance;

@@ -17,6 +17,13 @@ import {
 	cpuPercent,
 } from './dragonfly-load.fn';
 
+/** In the order of the page. */
+const INSTANCES: readonly { instance: TDragonflyInstance; label: string; }[] = [
+	{ instance: 'mesh', label: 'Mesh DragonFly' },
+	{ instance: 'cache', label: 'Cache DragonFly' },
+	{ instance: 'portal', label: 'Portal DragonFly' },
+];
+
 const LOAD_HISTORY_REFRESH_MS: number = 5 * 60 * 1000;
 
 type TDragonflyStatus = {
@@ -77,8 +84,7 @@ export class DragonflyInfoPageComponent {
 	protected readonly error = signal<string | null>(null);
 	protected readonly loadCharts$: Observable<Record<TDragonflyInstance, ILoadCharts> | null>;
 
-	private portalRedisStatus: TDragonflyStatus | null = null;
-	private meshRedisStatus: TDragonflyStatus | null = null;
+	private readonly _latest: Partial<Record<TDragonflyInstance, TDragonflyStatus>> = {};
 
 	constructor(
 		private readonly _fluxStatusAgentService: FluxStatusAgentService,
@@ -96,6 +102,7 @@ export class DragonflyInfoPageComponent {
 					return {
 						portal: buildLoadCharts(samples, 'portal'),
 						mesh: buildLoadCharts(samples, 'mesh'),
+						cache: buildLoadCharts(samples, 'cache'),
 					};
 				}),
 			);
@@ -113,37 +120,23 @@ export class DragonflyInfoPageComponent {
 			.then(async (connection) => {
 				console.log('Connected to Flux network with agent ID:', connection);
 
-				const portalRedisHealthChannel: FluxNetworkChannel = await connection
-					.joinChannel('protected-portal-redis-status');
+				for (const { instance, label } of INSTANCES) {
+					const channel: FluxNetworkChannel = await connection
+						.joinChannel(`protected-${instance}-redis-status`);
 
-				portalRedisHealthChannel
-					.onPublish((message) => {
-						this.portalRedisStatus = this._withCpuPercent(
-							this.portalRedisStatus,
-							{
-								label: 'Portal DragonFly',
-								instance: 'portal',
-								...JSON.parse(message as string),
-							} as TDragonflyStatus,
-						);
-						this._publishStatuses();
-					});
-
-				const meshRedisHealthAlertChannel: FluxNetworkChannel = await connection
-					.joinChannel('protected-mesh-redis-status');
-
-				meshRedisHealthAlertChannel
-					.onPublish((message) => {
-						this.meshRedisStatus = this._withCpuPercent(
-							this.meshRedisStatus,
-							{
-								label: 'Mesh DragonFly',
-								instance: 'mesh',
-								...JSON.parse(message as string),
-							} as TDragonflyStatus,
-						);
-						this._publishStatuses();
-					});
+					channel
+						.onPublish((message) => {
+							this._latest[instance] = this._withCpuPercent(
+								this._latest[instance],
+								{
+									label,
+									instance,
+									...JSON.parse(message as string),
+								} as TDragonflyStatus,
+							);
+							this._publishStatuses();
+						});
+				}
 			})
 			.catch((error: unknown) => {
 				console.error('Failed to connect to Flux network:', error);
@@ -159,7 +152,7 @@ export class DragonflyInfoPageComponent {
 	 * difference to the previous status of the same instance.
 	 */
 	private _withCpuPercent(
-		previous: TDragonflyStatus | null,
+		previous: TDragonflyStatus | undefined,
 		next: TDragonflyStatus,
 	): TDragonflyStatus {
 		return {
@@ -175,14 +168,13 @@ export class DragonflyInfoPageComponent {
 
 	/**
 	 * Push whichever statuses have arrived so far. In self-hosted setups only
-	 * one of the two channels may ever publish, so we must not wait for both.
+	 * some of the channels may ever publish, so we must not wait for all.
 	 */
 	private _publishStatuses(
 	): void {
-		const statuses = [
-			this.meshRedisStatus,
-			this.portalRedisStatus,
-		].filter((status): status is TDragonflyStatus => status !== null);
+		const statuses: TDragonflyStatus[] = INSTANCES
+			.map(({ instance }) => this._latest[instance])
+			.filter((status): status is TDragonflyStatus => status !== undefined);
 
 		if (statuses.length > 0) {
 			this.statuses.set(statuses);

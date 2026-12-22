@@ -92,6 +92,7 @@ export const liveUpdates = (
 	localMeshServerPort: number,
 	portalRedisStatusService: RedisStatusService,
 	meshRedisStatusService: RedisStatusService,
+	cacheRedisStatusService: RedisStatusService | undefined,
 	meshRedisConnection: RedisConnection,
 ): void => {
 	const networkChannelService: NetworkChannelService = new NetworkChannelService(meshRedisConnection);
@@ -395,6 +396,10 @@ export const liveUpdates = (
 				fluxNetworkConnection,
 				'protected-mesh-redis-status',
 			);
+			const cacheRedisStatusChannel: FluxNetworkChannel | undefined = cacheRedisStatusService && await joinChannelWithRetry(
+				fluxNetworkConnection,
+				'protected-cache-redis-status',
+			);
 
 			// After the protected joins, which must not overlap the queued network joins.
 			resolveAgentConnection(fluxNetworkConnection);
@@ -424,12 +429,16 @@ export const liveUpdates = (
 				}
 			};
 
-			const publishBothRedisStatuses = (): void => {
+			const publishRedisStatuses = (): void => {
 				void publishRedisStatus(portalRedisStatusService, portalRedisStatusChannel);
 				void publishRedisStatus(meshRedisStatusService, meshRedisStatusChannel);
+
+				if (cacheRedisStatusService && cacheRedisStatusChannel) {
+					void publishRedisStatus(cacheRedisStatusService, cacheRedisStatusChannel);
+				}
 			};
 
-			publishBothRedisStatuses();
-			setInterval(publishBothRedisStatuses, 1_000);
+			publishRedisStatuses();
+			setInterval(publishRedisStatuses, 1_000);
 		});
 };
