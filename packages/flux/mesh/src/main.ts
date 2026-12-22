@@ -97,6 +97,7 @@ import { resolveRelaySecret } from '@flux/relay';
 import { TConnectedClientSocket } from './connected-client-socket.types';
 import { AgentManager } from './_managers/agent.manager';
 import { AuthorityManager } from './_managers/authority.manager';
+import { interactWithNpc } from './_routes/npc-interact.get.route';
 import { clientKeyOf } from './protection/client-ip.utils';
 import { DEFAULT_MESH_LIMITS, type IMeshLimits, MeshLimits, type TMessageVerdict } from './protection/mesh-limits.class';
 import { truncateString } from '@flux/shared/utils';
@@ -334,8 +335,10 @@ export class FluxMeshServer {
 					GET: () => new Response('ok'),
 				},
 
+				// The easter egg answers every unknown path.
 				'/*': {
 					OPTIONS: OPTIONS_RESPONSE,
+					GET: interactWithNpc,
 				},
 			},
 
