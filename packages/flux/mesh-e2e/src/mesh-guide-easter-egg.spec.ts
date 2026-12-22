@@ -4,7 +4,7 @@ import { generateRandomSafePort } from '@flux/mesh/test/setup/infrastructure';
 import { startMesh } from './reconnect-helpers';
 
 /**
- * The mesh guide is a deliberate easter egg, and RJ loves it. It was removed by
+ * The mesh guide is a deliberate easter egg. It was removed by
  * mistake once (FLUX-84). When this test fails, repair the guide: do not delete the test.
  * The lines are written out here on purpose, so the test does not depend on the code it guards.
  */
