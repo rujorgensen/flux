@@ -134,7 +134,18 @@ describe('Mesh limits against abuse (FLUX-84)', () => {
 	});
 
 	it('answers 401 to a bad ticket', async () => {
-		expect((await fetch(`${domain}/?token=bad`)).status).toBe(401);
+		const statusLine: string = await new Promise((resolve, reject) => {
+			const socket: Socket = connect(port, 'localhost', () => {
+				socket.write('GET /?token=bad HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
+			});
+			socket.on('data', (data: Buffer) => {
+				resolve(data.toString().split('\r\n')[0] as string);
+				socket.destroy();
+			});
+			socket.on('error', reject);
+		});
+
+		expect(statusLine).toContain('401');
 	});
 
 	it('warns a socket that sends too much, then closes it with 1008', async () => {
