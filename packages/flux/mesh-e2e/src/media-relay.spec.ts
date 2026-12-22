@@ -64,7 +64,7 @@ describe('Media Relay', () => {
 		secret: RELAY_SECRET,
 		onStats: (stats: IBroadcastStats[]) => reports.push(stats),
 		statsIntervalMs: 500,
-		webrtc: { portRange: [udpPort, udpPort + 50], publicAddress: '127.0.0.1' },
+		webrtc: { portRange: [udpPort, udpPort + 50], publicAddresses: ['127.0.0.1'] },
 	});
 	let fluxAuthority: FluxAuthority;
 	let authority: FluxAuthorityNetworkConnection;

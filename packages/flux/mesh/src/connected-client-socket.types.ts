@@ -2,9 +2,13 @@ import type { TAddress, TAgentOwnUId, TBroadcastName, TBroadcastRole, TChannelNa
 import type { TFluxClientUID } from '@flux/shared/utils';
 import type { WebRTCClient } from './_classes/web-rtc-client-interface.class';
 import type { RPCClient } from '@flux/shared/ws';
+import type { IMessageBudget } from './protection/mesh-limits.class';
 
 export type TConnectedClientSocket = Bun.ServerWebSocket<{
 	ip: Bun.SocketAddress | null;
+	// What the limits count this client under; undefined when the real IP is unknown.
+	clientKey: string | undefined;
+	messageBudget: IMessageBudget;
 	id: TClientId;
 	uid?: TAgentOwnUId;
 	address: TAddress;
