@@ -13,16 +13,10 @@ import {
 	type ILoadCharts,
 	type IDragonflyLoadSample,
 	type TDragonflyInstance,
+	INSTANCES,
 	buildLoadCharts,
 	cpuPercent,
 } from './dragonfly-load.fn';
-
-/** In the order of the page. */
-const INSTANCES: readonly { instance: TDragonflyInstance; label: string; }[] = [
-	{ instance: 'mesh', label: 'Mesh DragonFly' },
-	{ instance: 'cache', label: 'Cache DragonFly' },
-	{ instance: 'portal', label: 'Portal DragonFly' },
-];
 
 const LOAD_HISTORY_REFRESH_MS: number = 5 * 60 * 1000;
 
@@ -82,7 +76,7 @@ export class DragonflyInfoPageComponent {
 
 	protected readonly statuses = signal<TDragonflyStatus[] | null>(null);
 	protected readonly error = signal<string | null>(null);
-	protected readonly loadCharts$: Observable<Record<TDragonflyInstance, ILoadCharts> | null>;
+	protected readonly loadCharts$: Observable<ILoadCharts | null>;
 
 	private readonly _latest: Partial<Record<TDragonflyInstance, TDragonflyStatus>> = {};
 
@@ -92,19 +86,7 @@ export class DragonflyInfoPageComponent {
 		this.loadCharts$ = timer(0, LOAD_HISTORY_REFRESH_MS)
 			.pipe(
 				switchMap(() => from(api.api.admin.dragonfly['load-history'].get())),
-				map((response) => {
-					if (!response.data) {
-						return null;
-					}
-
-					const samples: IDragonflyLoadSample[] = response.data as IDragonflyLoadSample[];
-
-					return {
-						portal: buildLoadCharts(samples, 'portal'),
-						mesh: buildLoadCharts(samples, 'mesh'),
-						cache: buildLoadCharts(samples, 'cache'),
-					};
-				}),
+				map((response) => response.data ? buildLoadCharts(response.data as IDragonflyLoadSample[]) : null),
 			);
 
 		// A page that only ever spins looks identical whether the mesh is down, the
@@ -129,7 +111,7 @@ export class DragonflyInfoPageComponent {
 							this._latest[instance] = this._withCpuPercent(
 								this._latest[instance],
 								{
-									label,
+									label: `${label} DragonFly`,
 									instance,
 									...JSON.parse(message as string),
 								} as TDragonflyStatus,

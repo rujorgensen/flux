@@ -6,6 +6,7 @@ import {
 	type TProcessAddress,
 	type TProcessId,
 	type TAgentOwnUId,
+	NetworkAuthorityNotFoundError,
 	UnknownClientError,
 	CONNECT_TO_CLIENT,
 	SUBSCRIBE_NETWORK_CHANNEL_NAME,
@@ -54,6 +55,7 @@ import * as Bun from 'bun';
 import { nanoid } from 'nanoid';
 import { OutgoingMessageRouter } from './routing/outgoing-message-router.class';
 import { NetworkAuthorityCache } from './register/network-authority-cache.class';
+import { askAuthority } from './register/ask-authority.fn';
 import { NetworkAgentRedisCache } from './register/network-agent-redis-cache.class';
 import {
 	type TTokenPayload,
@@ -732,19 +734,6 @@ export class FluxMeshServer {
 								return;
 							}
 
-							let networkAuthorityAddress: TAddress;
-							try {
-								networkAuthorityAddress = await networkAuthorityRedisCache
-									.resolveAuthorityAddressOrThrow(
-										ws.data.networkId,
-									);
-							} catch (error) {
-								PicoLogger.error(`Failed to resolve network authority address for networkId '${ws.data.networkId}': ${error instanceof Error ? error.message : 'Unknown error'}`, 'not-authorized');
-
-								ws.send(`${ERROR}:${VALIDATION_ERROR_NO_NETWORK_AUTHORITY_SOCKET_PACKAGE}`);
-								return;
-							}
-
 							try {
 								const canHaveMembers = await this.channelManager.canHaveMembers(
 									ws.data.networkId,
@@ -758,8 +747,10 @@ export class FluxMeshServer {
 								}
 
 								try {
-									const authorized: unknown = await globalRPCClient.call(
-										networkAuthorityAddress,
+									const authorized: unknown = await askAuthority(
+										networkAuthorityRedisCache,
+										globalRPCClient,
+										ws.data.networkId,
 										'authorizeChannelAccess',
 										channelName,
 										ws.data.claim,
@@ -789,6 +780,11 @@ export class FluxMeshServer {
 										ws.send(`${ERROR}:Not authorized`);
 									}
 								} catch (error) {
+									if (error instanceof NetworkAuthorityNotFoundError) {
+										ws.send(`${ERROR}:${VALIDATION_ERROR_NO_NETWORK_AUTHORITY_SOCKET_PACKAGE}`);
+										return;
+									}
+
 									if (error instanceof Error) {
 										ws.send(`${ERROR}:${error.message}`);
 										break;
@@ -937,8 +933,10 @@ export class FluxMeshServer {
 				ws: TConnectedClientSocket,
 				name: string,
 			): Promise<unknown> =>
-				globalRPCClient.call(
-					await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
+				askAuthority(
+					networkAuthorityRedisCache,
+					globalRPCClient,
+					ws.data.networkId,
 					'authorizeBroadcastAccess',
 					name,
 					ws.data.claim,
@@ -986,8 +984,10 @@ export class FluxMeshServer {
 				role: TCacheRole,
 				keyName: TCacheKeyName,
 			): Promise<unknown> =>
-				globalRPCClient.call(
-					await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
+				askAuthority(
+					networkAuthorityRedisCache,
+					globalRPCClient,
+					ws.data.networkId,
 					role === 'subscriber' ? 'authorizeCacheSubscriber' : 'authorizeCacheWriter',
 					keyName,
 					ws.data.claim,
@@ -1002,8 +1002,10 @@ export class FluxMeshServer {
 				ws: TConnectedClientSocket,
 				name: TCollectionName,
 			): Promise<unknown> =>
-				globalRPCClient.call(
-					await networkAuthorityRedisCache.resolveAuthorityAddressOrThrow(ws.data.networkId),
+				askAuthority(
+					networkAuthorityRedisCache,
+					globalRPCClient,
+					ws.data.networkId,
 					'authorizeCollection',
 					name,
 					ws.data.claim,

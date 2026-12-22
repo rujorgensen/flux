@@ -18,6 +18,9 @@ import type {
 } from '@flux/shared/utils';
 import { RedisConnection } from '@flux/mesh';
 
+/** A Process writes its heartbeat every 3 s. */
+const PROCESS_DEAD_AFTER_MS: number = 10_000;
+
 export class NetworkAuthorityRedisSortedSet {
 
 	private readonly processId: TProcessId = readProcessId();
@@ -126,13 +129,16 @@ export class NetworkAuthorityRedisSortedSet {
 	}
 
 	/**
-	 * Reads the network authority address from the sorted set.
+	 * Reads the addresses of the Authorities whose Process is alive. A dead Process leaves its addresses behind until
+	 * the orphan cleanup, and a call to one of them gets no answer.
 	 */
 	public async resolveAuthorityAddressesOrThrow(
 		networkId: TNetworkId_S,
 	): Promise<TAddress[]> {
 		let list: string[] = [];
+		let live: string[] = [];
 		try {
+			live = await this._redisConnection.sortedSet.zrangebyscore('~machines/processes', Date.now() - PROCESS_DEAD_AFTER_MS, '+inf');
 			list = await this._redisConnection.hash.smembers(
 				`networks/${networkId}/authorities`,
 			);
@@ -140,11 +146,19 @@ export class NetworkAuthorityRedisSortedSet {
 			throw new Error('Redis client is not connected');
 		}
 
-		if (list.length === 0) {
+		const isLive = (address: string): boolean => live.includes(address.slice(0, address.lastIndexOf('/')));
+		const addresses: TAddress[] = (list as TAddress[]).filter(isLive);
+
+		if (addresses.length < list.length) {
+			void this.removeUnlisted(networkId, (list as TAddress[]).filter((address) => !isLive(address)))
+				.catch((error: unknown) => console.error('Could not remove leftover Authority addresses:', error));
+		}
+
+		if (addresses.length === 0) {
 			throw new NetworkAuthorityNotFoundError(networkId);
 		}
 
-		return list as TAddress[];
+		return addresses;
 	}
 
 	/**
@@ -179,25 +193,6 @@ export class NetworkAuthorityRedisSortedSet {
 		}
 
 		return null;
-	}
-
-	/**
-	 * True while the Process that owns the address is in the live Process list.
-	 * The orphan reaper takes a dead Process out of that list.
-	 */
-	public async isOwnerProcessListed(
-		address: TAddress,
-	): Promise<boolean> {
-		const [machineAddress, processId] = splitAddressOrThrow(address);
-
-		const score: number | null = await this._redisConnection
-			.sortedSet
-			.zscore(
-				'~machines/processes',
-				`${machineAddress}/${processId}`,
-			);
-
-		return score !== null;
 	}
 
 	// ****************************************************************************
@@ -285,6 +280,24 @@ export class NetworkAuthorityRedisSortedSet {
 	// ****************************************************************************
 	// * Internal Helpers
 	// ****************************************************************************
+
+	/**
+	 * Removes the addresses whose Process has no record at all. The orphan cleanup starts from that record, so it
+	 * never finds them. A Process with an old heartbeat is left to the cleanup.
+	 */
+	private async removeUnlisted(
+		networkId: TNetworkId_S,
+		addresses: readonly TAddress[],
+	): Promise<void> {
+		for (const address of addresses) {
+			const processAddress: string = address.slice(0, address.lastIndexOf('/'));
+
+			if ((await this._redisConnection.sortedSet.zscore('~machines/processes', processAddress)) === null) {
+				await this.unregisterGlobal(networkId, address);
+			}
+		}
+	}
+
 	private async readNetworkIdByClientIdOrThrow(
 		clientId: TClientId,
 	): Promise<TNetworkId_S> {

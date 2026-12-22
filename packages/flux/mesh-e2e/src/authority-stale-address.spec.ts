@@ -120,4 +120,45 @@ describe('Authority addresses left by a replaced Mesh (FLUX-83)', () => {
 
 		fluxAuthority.disconnect();
 	}, 60_000);
+
+	it('approvals never wait for an Authority that is gone (FLUX-84)', async () => {
+		const states: string[] = [];
+		const fluxAuthority = new FluxAuthority(NETWORK_ID, { domain: fluxDomain });
+		fluxAuthority.onNetworkState((state: string) => {
+			states.push(state);
+		});
+
+		await fluxAuthority.registerAuthority({
+			networkAccessToken: NETWORK_ACCESS_TOKEN,
+			authorizeAgentConnection: (): Promise<string> => Promise.resolve('allowed'),
+			authorizeChannelAccess: (): Promise<boolean> => Promise.resolve(true),
+		});
+		await waitFor(() => states.includes('connected'), 2_000, 'the Authority to connect');
+
+		const [liveAddress] = await readAuthorityAddresses(redis);
+
+		// These Processes stopped, and no cleanup ran yet. Five, so a random pick hits one almost every time.
+		const deadProcesses: string[] = await Promise.all([1, 2, 3, 4, 5].map((id: number): Promise<string> =>
+			writeLeftoverAuthority(redis, `deadmachine03/${id}`, `dead-process-authority-${id}`, true),
+		));
+		// This Process is alive, but the socket is not there: a container that restarts keeps its address.
+		const deadSocket: string = await writeLeftoverAuthority(redis, liveAddress!.slice(0, liveAddress!.lastIndexOf('/')), 'dead-socket-authority-id', false);
+
+		const fluxAgent = new FluxAgent(NETWORK_ID, { domain: fluxDomain });
+		const connection = await fluxAgent.connect('claim', 'agent-approvals');
+
+		// The Mesh picks an address at random. A join that waits for a gone Authority fails after 2 s.
+		for (let index: number = 0; index < 20; index++) {
+			await connection.joinChannel(`channel-${index}`);
+		}
+
+		const addresses: string[] = await readAuthorityAddresses(redis);
+		expect(addresses).toContain(liveAddress);
+		expect(addresses).not.toContain(deadSocket);
+		// Left to the orphan cleanup: only it frees all that the Process held.
+		expect(addresses).toEqual(expect.arrayContaining(deadProcesses));
+
+		fluxAgent.disconnect();
+		fluxAuthority.disconnect();
+	}, 60_000);
 });

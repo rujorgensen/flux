@@ -12,7 +12,8 @@ import Chart from 'chart.js/auto';
 
 export interface IChartDataset {
 	label: string;
-	data: number[];
+	/** Null is a gap in the line. */
+	data: (number | null)[];
 	borderColor: string;
 	backgroundColor?: string;
 }
@@ -45,14 +46,7 @@ export class ChartComponent implements AfterViewInit, OnChanges, OnDestroy {
 	): void {
 		if (this.chart) {
 			this.chart.data.labels = this.labels;
-			this.chart.data.datasets = this.datasets.map((ds) => ({
-				label: ds.label,
-				data: ds.data,
-				borderColor: ds.borderColor,
-				backgroundColor: ds.backgroundColor,
-				tension: 0.4,
-				fill: ds.backgroundColor !== undefined,
-			}));
+			this.chart.data.datasets = this.toChartDatasets();
 			// Skip animation on incremental data updates to avoid janky re-renders.
 			this.chart.update('none');
 		}
@@ -63,6 +57,21 @@ export class ChartComponent implements AfterViewInit, OnChanges, OnDestroy {
 		if (this.chart) {
 			this.chart.destroy();
 		}
+	}
+
+	private toChartDatasets(
+	) {
+		return this.datasets.map((ds) => ({
+			label: ds.label,
+			data: ds.data,
+			borderColor: ds.borderColor,
+			borderWidth: 2,
+			backgroundColor: ds.backgroundColor,
+			tension: 0.4,
+			fill: ds.backgroundColor !== undefined,
+			// Many points close together hide the line.
+			pointRadius: this.labels.length > 100 ? 0 : 2,
+		}));
 	}
 
 	private initChart(
@@ -118,7 +127,6 @@ export class ChartComponent implements AfterViewInit, OnChanges, OnDestroy {
 								},
 								color: 'gray',
 								precision: 0,
-								stepSize: 1,
 							},
 							grid: {
 								display: true,
@@ -135,14 +143,7 @@ export class ChartComponent implements AfterViewInit, OnChanges, OnDestroy {
 				},
 				data: {
 					labels: this.labels,
-					datasets: this.datasets.map((ds) => ({
-						label: ds.label,
-						data: ds.data,
-						borderColor: ds.borderColor,
-						backgroundColor: ds.backgroundColor,
-						tension: 0.4,
-						fill: ds.backgroundColor !== undefined,
-					})),
+					datasets: this.toChartDatasets(),
 				},
 			},
 		);
