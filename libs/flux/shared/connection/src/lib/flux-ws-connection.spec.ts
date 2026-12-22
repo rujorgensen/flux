@@ -161,8 +161,8 @@ describe('FluxWebSocketConnection', () => {
 
 		getReadyInterceptor(connection)('isReady');
 
-		expect(firstConnect).resolves.toBe(socket);
-		expect(secondConnect).resolves.toBe(socket);
+		await expect(firstConnect).resolves.toBe(socket);
+		await expect(secondConnect).resolves.toBe(socket);
 	});
 
 	it('keeps a single ready interceptor across reconnect cycles', async () => {

@@ -183,7 +183,7 @@ describe('ChannelStateManager', () => {
 
 		unsubscribedCallback?.(`${UNSUBSCRIBED_NETWORK_CHANNEL_NAME}:general`);
 
-		expect(leavePromise).resolves.toBeUndefined();
+		await expect(leavePromise).resolves.toBeUndefined();
 
 		expect(removedInterceptors).toContain(UNSUBSCRIBED_NETWORK_CHANNEL_NAME);
 	});
