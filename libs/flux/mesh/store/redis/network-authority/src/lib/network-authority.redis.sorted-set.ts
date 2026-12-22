@@ -244,6 +244,8 @@ export class NetworkAuthorityRedisSortedSet {
 			address,
 		);
 
+		await this._redisConnection.hash.del(`${key}/${clientId}`);
+
 		return { networkId: networkId_ };
 	}
 
@@ -269,6 +271,8 @@ export class NetworkAuthorityRedisSortedSet {
 				`~/clients`,
 				clientId,
 			);
+
+		await this._redisConnection.hash.del(`networks/${networkId}/authorities/${clientId}`);
 
 		return await this._redisConnection
 			.hash

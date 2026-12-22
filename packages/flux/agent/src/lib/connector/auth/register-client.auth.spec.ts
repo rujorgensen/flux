@@ -68,6 +68,13 @@ describe('authenticateAgentOrThrow — failure classification', () => {
 		}
 	});
 
+	it('treats a 200 with an empty body as retryable: a proxy with no Mesh behind it', async () => {
+		const proxy = startMesh(() => new Response(''));
+		servers.push(proxy);
+
+		expect(await authenticate(proxy.url).catch((e: unknown) => e)).toBeInstanceOf(ConnectionError);
+	});
+
 	it('does NOT retry a rejected token — retrying cannot fix it', async () => {
 		const mesh = startMesh(() => new Response('bad token', { status: 401 }));
 		servers.push(mesh);

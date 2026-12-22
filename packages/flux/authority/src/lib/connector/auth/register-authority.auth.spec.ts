@@ -51,6 +51,17 @@ describe('authenticateNetworkAuthorityOrThrow', () => {
 		)).rejects.toBeInstanceOf(AuthenticationError);
 	});
 
+	it('should try again when a proxy with no Mesh answers 200 with an empty body', async () => {
+		stubFetchResponse(200, '');
+
+		await expect(authenticateNetworkAuthorityOrThrow(
+			'demo-network-id' as TNetworkId_S,
+			'http://localhost:5100',
+			'token',
+			{},
+		)).rejects.toBeInstanceOf(ConnectionError);
+	});
+
 	it('should keep transport failures retryable', async () => {
 		globalThis.fetch = (async (
 		): Promise<Response> => {
