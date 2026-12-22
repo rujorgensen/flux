@@ -22,7 +22,7 @@ import {
 import { NetworkAgentRedisService } from '@flux/mesh/store/redis/network-agent';
 import { NetworkAuthorityRedisService } from '@flux/mesh/store/redis/network-authority';
 import { NetworkChannelService } from '@flux/mesh/store/redis/network-channel';
-import type { TNetworkId_S } from '@flux/shared/types';
+import type { TAddress, TNetworkId_S } from '@flux/shared/types';
 
 const NETWORK_ID = 'njord-repro' as TNetworkId_S;
 const NETWORK_ACCESS_TOKEN = 'network-access-token';
@@ -116,6 +116,18 @@ describe('portal-visibility', () => {
 		await authorityService.unregisterAuthority(authority!.id);
 
 		expect((await authorityService.readAuthorities(NETWORK_ID)).some((a) => a.id === authority!.id)).toBeFalse();
+		// The record of the Authority itself. It stayed for ever once.
+		expect(await redis.hash.hmget(`networks/${NETWORK_ID}/authorities/${authority!.id}`, ['address'])).toEqual([null]);
+	});
+
+	it('removes the record of an authority whose process died', async () => {
+		const redis = getMeshRedisConnection();
+		const recordKey: string = `networks/${NETWORK_ID}/authorities/dead-client`;
+		await redis.hash.hset(recordKey, { address: 'dead-machine/1/dead-client', connectedAt: new Date().toISOString() });
+
+		await new NetworkAuthorityRedisService(redis).unregisterGlobal(NETWORK_ID, 'dead-machine/1/dead-client' as TAddress);
+
+		expect(await redis.hash.hmget(recordKey, ['address'])).toEqual([null]);
 	});
 
 	/**

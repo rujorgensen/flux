@@ -82,6 +82,11 @@ export const authenticateNetworkAuthorityOrThrow = async (
 		}
 
 		const result = await response.text();
+
+		// A proxy with no Mesh behind it can answer 200 with an empty body (Caddy does this during a redeploy).
+		if (!result) {
+			throw new ConnectionError('Auth failed: the answer holds no ticket', response.status);
+		}
 		// if (!checkNAATTicketShape(result)) {
 		//     throw new Error('Auth failed: unexpected response');
 		// }

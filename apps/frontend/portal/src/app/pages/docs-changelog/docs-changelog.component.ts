@@ -29,6 +29,18 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.77',
+			date: '2026-12-22',
+			tag: 'patch',
+			highlights: [
+				'A sign-on that a proxy answers with an empty body is tried again, and the Mesh no longer keeps records of Authorities that left (FLUX-84).',
+			],
+			fixed: [
+				'flux-agent and flux-authority: a sign-on answer with status 200 and no ticket is a connection error, so the SDK retries. A proxy with no Mesh behind it can answer like that during a deploy (FLUX-84).',
+				'Mesh: the record of an Authority goes away when the Authority leaves or its process dies. It stayed in Redis for ever (FLUX-84).',
+			],
+		},
+		{
 			version: '0.0.76',
 			date: '2026-12-22',
 			tag: 'minor',
