@@ -1,6 +1,6 @@
 {
 	"name": "@persistica/flux-rtsp",
-	"version": "0.0.31",
+	"version": "0.0.32",
 	"description": "Persistica Flux RTSP bridge: publishes IP camera streams as a Flux Broadcast, without re-encoding",
 	"type": "module",
 	"keywords": [

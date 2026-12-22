@@ -29,6 +29,22 @@ export class DocsChangelogPageComponent {
 
 	protected readonly entries: ChangelogEntry[] = [
 		{
+			version: '0.0.76',
+			date: '2026-12-22',
+			tag: 'minor',
+			highlights: [
+				'The Mesh limits sign-ons, sockets and messages, so one client cannot overload it (FLUX-84).',
+			],
+			added: [
+				'Mesh: limits per client IP, per network and per socket. A new connection over a limit gets HTTP 429, and the SDK retries. A socket that sends too much gets one error message, then close code 1008. FLUX_MESH_LIMITS=log only logs (FLUX-84).',
+				'Relay: FLUX_MEDIA_RELAY_PUBLIC_IP takes an IPv4 and an IPv6 address, with a comma between them (FLUX-84).',
+			],
+			changed: [
+				'flux-agent, flux-authority and flux-lite: each retry delay is a random 50-100 % of the backoff, so clients do not all come back at the same moment after a Mesh restart (FLUX-84).',
+				'Mesh: a sign-on body is at most 64 KiB, and a WebSocket upgrade with a bad ticket answers 401, not 500 (FLUX-84).',
+			],
+		},
+		{
 			version: '0.0.75',
 			date: '2026-12-18',
 			tag: 'minor',
