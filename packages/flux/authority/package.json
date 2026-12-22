@@ -15,7 +15,7 @@
 		}
 	},
 	"dependencies": {
-		"@sinclair/typebox": "0.34.49",
+		"@sinclair/typebox": "0.34.52",
 		"nanoid": "^6.0.2"
 	},
 	"main": "./index.js",
