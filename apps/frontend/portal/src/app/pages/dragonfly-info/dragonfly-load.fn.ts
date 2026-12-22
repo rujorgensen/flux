@@ -2,6 +2,13 @@ import type { IChartDataset } from '../../components/chart/chart.component';
 
 export type TDragonflyInstance = 'portal' | 'mesh' | 'cache';
 
+/** In the order of the page. The colors are safe for color-blind readers next to each other. */
+export const INSTANCES: readonly { instance: TDragonflyInstance; label: string; color: string; }[] = [
+	{ instance: 'mesh', label: 'Mesh', color: '#257de0' },
+	{ instance: 'cache', label: 'Cache', color: '#f47230' },
+	{ instance: 'portal', label: 'Portal', color: '#00b894' },
+];
+
 export interface ICpuSample {
 	/** Cumulative CPU seconds since the DragonFly server started. */
 	sys: number;
@@ -49,60 +56,47 @@ const formatLabel = (
 		weekday: 'short',
 		hour: '2-digit',
 		minute: '2-digit',
+		hourCycle: 'h23',
 	});
 
 /**
- * Memory (MB) and CPU (% of one core) series for one instance. The CPU point
- * at a sample is the average since the sample before it.
+ * Memory (MB) and CPU (% of one core), with one line for each instance. The CPU
+ * point at a sample is the average since the sample before it. An instance with
+ * no sample at a time leaves a gap.
  */
 export const buildLoadCharts = (
 	samples: IDragonflyLoadSample[],
-	instance: TDragonflyInstance,
 ): ILoadCharts => {
-	const own: ICpuSample[] = [];
-	const labels: string[] = [];
-	const memory: number[] = [];
-	const cpu: number[] = [];
+	const times: number[] = [...new Set(samples.map((sample) => new Date(sample.sampledAt).getTime()))]
+		.sort((a, b) => a - b);
 
-	for (const sample of samples) {
-		if (sample.instance !== instance) {
-			continue;
-		}
+	const lines = INSTANCES
+		.map(({ instance, label, color }) => {
+			const byTime: Map<number, IDragonflyLoadSample> = new Map(
+				samples
+					.filter((sample) => sample.instance === instance)
+					.map((sample) => [new Date(sample.sampledAt).getTime(), sample]),
+			);
+			const memory: (number | null)[] = [];
+			const cpu: (number | null)[] = [];
+			let previous: ICpuSample | undefined;
 
-		const next: ICpuSample = {
-			sys: sample.cpuSysSeconds,
-			user: sample.cpuUserSeconds,
-			at: new Date(sample.sampledAt),
-		};
-		const previous: ICpuSample | undefined = own.at(-1);
-		own.push(next);
+			for (const time of times) {
+				const sample: IDragonflyLoadSample | undefined = byTime.get(time);
+				const next: ICpuSample | undefined = sample && { sys: sample.cpuSysSeconds, user: sample.cpuUserSeconds, at: new Date(time) };
 
-		if (!previous) {
-			continue;
-		}
+				memory.push(sample ? sample.memoryUsedBytes / (1024 * 1024) : null);
+				cpu.push(previous && next ? cpuPercent(previous, next) : null);
+				previous = next ?? previous;
+			}
 
-		labels.push(formatLabel(next.at));
-		memory.push(sample.memoryUsedBytes / (1024 * 1024));
-		cpu.push(cpuPercent(previous, next) ?? 0);
-	}
+			return { label, borderColor: color, memory, cpu, isEmpty: byTime.size === 0 };
+		})
+		.filter(({ isEmpty }) => !isEmpty);
 
 	return {
-		labels,
-		memory: [
-			{
-				label: 'Memory used (MB)',
-				data: memory,
-				borderColor: '#6366f1',
-				backgroundColor: 'rgba(99, 102, 241, 0.08)',
-			},
-		],
-		cpu: [
-			{
-				label: 'CPU (% of one core)',
-				data: cpu,
-				borderColor: '#f59e0b',
-				backgroundColor: 'rgba(245, 158, 11, 0.08)',
-			},
-		],
+		labels: times.map((time) => formatLabel(new Date(time))),
+		memory: lines.map(({ label, borderColor, memory }) => ({ label, borderColor, data: memory })),
+		cpu: lines.map(({ label, borderColor, cpu }) => ({ label, borderColor, data: cpu })),
 	};
 };

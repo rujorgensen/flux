@@ -164,15 +164,6 @@ export class NetworkAuthorityRedisService {
 		return result;
 	}
 
-	public isOwnerProcessListed(
-		address: TAddress,
-	): Promise<boolean> {
-		return this._networkAuthorityRedisSortedSet
-			.isOwnerProcessListed(
-				address,
-			);
-	}
-
 	// ****************************************************************************
 	// * Events
 	// ****************************************************************************

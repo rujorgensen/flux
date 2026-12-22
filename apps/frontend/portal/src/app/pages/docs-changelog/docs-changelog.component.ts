@@ -37,8 +37,10 @@ export class DocsChangelogPageComponent {
 			],
 			added: [
 				'Portal: the DragonFly admin page also shows the instance of the Live Cache. Set FLUX_CACHE_REDIS_URL on the Portal, as on the Mesh.',
+				'Portal: the load graphs on the DragonFly admin page are at the top, with one line for each instance.',
 			],
 			fixed: [
+				'Mesh: channel joins, Broadcasts, Live Caches and collections no longer ask an Authority of a stopped Mesh process. After a restart, many joins timed out for about a minute (FLUX-84).',
 				'Portal: the DragonFly admin page showed the memory usage 100 times too low.',
 				'flux-agent and flux-authority: a sign-on answer with status 200 and no ticket is a connection error, so the SDK retries. A proxy with no Mesh behind it can answer like that during a deploy (FLUX-84).',
 				'Mesh: the record of an Authority goes away when the Authority leaves or its process dies. It stayed in Redis for ever (FLUX-84).',

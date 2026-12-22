@@ -2,7 +2,6 @@ import {
 	type TAddress,
 	type TClientId,
 	type TNetworkId_S,
-	splitAddressOrThrow,
 } from '@flux/shared/types';
 import {
 	getMeshRedisConnection,
@@ -17,8 +16,6 @@ import {
 export class NetworkAuthorityCache {
 
 	private readonly redisConnection: NetworkAuthorityRedisService = new NetworkAuthorityRedisService(getMeshRedisConnection());
-	private readonly cache: Map<TNetworkId_S, Set<TAddress>> = new Map();
-	private readonly clientCache: Map<TClientId, { networkId: TNetworkId_S; address: TAddress; }> = new Map();
 
 	/**
 	 * Registers a network authority.
@@ -57,20 +54,6 @@ export class NetworkAuthorityCache {
 		clientId: TClientId,
 		networkId?: TNetworkId_S,
 	): Promise<void> {
-		const clientInfo: { networkId: TNetworkId_S; address: TAddress; } | undefined = this.clientCache.get(clientId);
-
-		if (clientInfo) {
-			const cached: Set<TAddress> | undefined = this.cache.get(clientInfo.networkId);
-			if (cached) {
-				cached.delete(clientInfo.address);
-				if (cached.size === 0) {
-					this.cache.delete(clientInfo.networkId);
-				}
-			}
-
-			this.clientCache.delete(clientId);
-		}
-
 		await this.redisConnection
 			.unregisterAuthority(
 				clientId,
@@ -79,7 +62,8 @@ export class NetworkAuthorityCache {
 	}
 
 	/**
-	 * Resolves a random network authority address for a given network ID.
+	 * Resolves a random network authority address for a given network ID. Always from Redis: a copy in this Process
+	 * does not see that another Process removed an address (FLUX-84).
 	 *
 	 * @param { TNetworkId_S } networkId - The network ID to resolve an authority for
 	 *
@@ -87,73 +71,17 @@ export class NetworkAuthorityCache {
 	 */
 	public async resolveAuthorityAddressOrThrow(
 		networkId: TNetworkId_S,
-		// retryWithDelay?: number,
 	): Promise<TAddress> {
-		const cached: Set<TAddress> | undefined = this.cache.get(networkId);
-
-		if (cached && (cached.size > 0)) {
-			const randomItem: TAddress = [...cached][Math.floor(Math.random() * cached.size)];
-
-			return randomItem;
-		}
-
 		const addresses: TAddress[] = await this.redisConnection
 			.resolveAuthorityAddressesOrThrow(
 				networkId,
 			);
 
-		for (const address of addresses) {
-			const [_machineAddress, _processId, clientId] = splitAddressOrThrow(address);
-			this.clientCache.set(clientId, { networkId, address });
-		}
-
-		// Update the local cache
-		this.cache.set(networkId, new Set(addresses));
-
-		const randomItem = addresses[Math.floor(Math.random() * addresses.length)];
-
-		return randomItem;
+		return addresses[Math.floor(Math.random() * addresses.length)];
 	}
 
 	/**
-	 * True while the Process that owns the address is alive.
-	 *
-	 * @param { TAddress } networkAuthorityAddress
-	 */
-	public isOwnerProcessAlive(
-		networkAuthorityAddress: TAddress,
-	): Promise<boolean> {
-		return this.redisConnection
-			.isOwnerProcessListed(
-				networkAuthorityAddress,
-			);
-	}
-
-	/**
-	 * Removes an address from the local cache only. The Redis registration stays,
-	 * so the next resolve reads it again.
-	 *
-	 * @param { TNetworkId_S } networkId
-	 * @param { TAddress } networkAuthorityAddress
-	 */
-	public forgetCachedAddress(
-		networkId: TNetworkId_S,
-		networkAuthorityAddress: TAddress,
-	): void {
-		const cached: Set<TAddress> | undefined = this.cache.get(networkId);
-		if (cached) {
-			cached.delete(networkAuthorityAddress);
-			if (cached.size === 0) {
-				this.cache.delete(networkId);
-			}
-		}
-
-		const [_machineAddress, _processId, clientId] = splitAddressOrThrow(networkAuthorityAddress);
-		this.clientCache.delete(clientId);
-	}
-
-	/**
-	 * Removes a client from the cache and unregisters it globally.
+	 * Unregisters a client globally.
 	 *
 	 * @param { TNetworkId_S } networkId
 	 * @param { TAddress } networkAuthorityAddress - The address of the unresponsive client
@@ -162,11 +90,6 @@ export class NetworkAuthorityCache {
 		networkId: TNetworkId_S,
 		networkAuthorityAddress: TAddress,
 	): Promise<boolean> {
-		this.forgetCachedAddress(
-			networkId,
-			networkAuthorityAddress,
-		);
-
 		return this.redisConnection
 			.unregisterGlobal(
 				networkId,

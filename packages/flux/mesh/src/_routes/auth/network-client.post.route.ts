@@ -1,15 +1,10 @@
 import type { BunRequest } from 'bun';
 import * as nodeURL from 'node:url';
 import {
-	type TAddress,
 	type TNetworkId_S,
-	GlobalRPCTimeoutError,
-	UnknownClientError,
 	validateAgentUIDOrThrow,
 	validateNetworkIdOrThrow,
-	type TProcessAddress,
 	NetworkAuthorityNotFoundError,
-	splitAddressOrThrow,
 } from '@flux/shared/types';
 import {
 	generateToken,
@@ -17,12 +12,11 @@ import {
 } from '../../auth/auth';
 import type { GlobalRPCClient } from '../../routing/rpc/core/global-rpc-client.class';
 import type { NetworkAuthorityCache } from '../../register/network-authority-cache.class';
+import { askAuthority } from '../../register/ask-authority.fn';
 import {
 	type TFluxClientUID,
 	validateMachineUID,
-	retryOrThrow,
 } from '@flux/shared/utils';
-import { PicoLogger } from '@utils/pico-logger';
 
 /**
  * This route is used to authorize an agent connection.
@@ -71,91 +65,16 @@ export const authorizeAgentConnection = async (
 		?.toLowerCase();
 
 	try {
-		let networkAuthorityAddress: TAddress;
-
-		const authorizedJWT: string = await retryOrThrow(
-			async () => {
-				networkAuthorityAddress = await networkAuthorityManager
-					.resolveAuthorityAddressOrThrow(
-						networkId,
-					);
-
-				const claim = await globalRPCClient
-					.call(
-						networkAuthorityAddress,
-						'authorizeAgentConnection',
-						`${contentType === 'application/json' ? 'json' : 'text'}:${text}`,
-					)
-					.catch(async (error: unknown) => {
-						// No answer from a dead Process: the address is left over from
-						// it, so remove it like an unknown client and try another one.
-						if (
-							(error instanceof GlobalRPCTimeoutError)
-							&& !(await networkAuthorityManager.isOwnerProcessAlive(networkAuthorityAddress))
-						) {
-							const [machineAddress, processId, clientId] = splitAddressOrThrow(networkAuthorityAddress);
-
-							throw new UnknownClientError(clientId, `${machineAddress}/${processId}` as TProcessAddress);
-						}
-
-						throw error;
-					});
-
-				// No claim is a refusal: the end of this route answers 401.
-				return claim ? normalizeAuthorityClaimOrThrow(claim) : '';
-			},
-			(error: unknown) => {
-				// This Process does not know the socket: the Authority is gone.
-				if (error instanceof UnknownClientError) {
-					void networkAuthorityManager
-						.removeUnresponsiveClient(
-							networkId,
-							networkAuthorityAddress,
-						)
-						.catch((wasRemoved) => {
-							if (wasRemoved) {
-								PicoLogger.log('Successfully removed unresponsive client from network authority cache', 'authorizeAgentConnection');
-							} else {
-								PicoLogger.log('Failed to remove unresponsive client from network authority cache', 'authorizeAgentConnection');
-							}
-						})
-						;
-
-					return true;
-				}
-
-				// A timeout from a live Process means a slow answer, not a gone
-				// Authority (FLUX-83). The socket close and the orphan cleanup
-				// unregister a gone Authority.
-				// Forget only the local copy, which can be stale when the Authority
-				// moved to another Process, and fail this sign-on: the Agent retries.
-				if (error instanceof GlobalRPCTimeoutError) {
-					networkAuthorityManager
-						.forgetCachedAddress(
-							networkId,
-							networkAuthorityAddress,
-						);
-				}
-
-				return false;
-			},
-			{
-				retries: 10,
-				delayMs: 50,
-				onRetry: (
-					attempt: number,
-					retries: number,
-				) => {
-					console.log(`[authorizeAgentConnection] Retrying... (attempt: ${attempt} of ${retries})`);
-				},
-			},
+		const claim: unknown = await askAuthority(
+			networkAuthorityManager,
+			globalRPCClient,
+			networkId,
+			'authorizeAgentConnection',
+			`${contentType === 'application/json' ? 'json' : 'text'}:${text}`,
 		);
 
-		// const authorizedJWT: string = await globalRPCClient.call(
-		//     networkAuthorityAddress,
-		//     'authorizeAgentConnection',
-		//     `${contentType === 'application/json' ? 'json' : 'text'}:${text}`
-		// );
+		// No claim is a refusal: the end of this route answers 401.
+		const authorizedJWT: string = claim ? normalizeAuthorityClaimOrThrow(claim) : '';
 
 		if (authorizedJWT) {
 			const requestedAgentUidString: string | string[] | undefined = urlWithParsedQuery.query['requestedAgentUid'];

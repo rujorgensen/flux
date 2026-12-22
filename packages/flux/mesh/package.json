@@ -1,6 +1,6 @@
 {
 	"name": "@persistica/flux-mesh",
-	"version": "0.0.74",
+	"version": "0.0.75",
 	"description": "Persistica Flux Mesh",
 	"type": "module",
 	"keywords": [],

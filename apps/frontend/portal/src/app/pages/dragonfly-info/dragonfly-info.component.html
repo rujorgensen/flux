@@ -8,6 +8,60 @@
 		</div>
 	</div>
 
+	@if (loadCharts$ | async; as charts) {
+		<section
+			class="card bg-base-200 shadow-sm"
+			aria-labelledby="load-title"
+		>
+			<div class="card-body">
+				<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+					<h2
+						id="load-title"
+						class="card-title text-lg"
+					>
+						Load, last 7 days
+					</h2>
+					<ul class="flex gap-4 text-sm">
+						@for (line of charts.memory; track line.label) {
+							<li class="flex items-center gap-2">
+								<span
+									class="h-0.5 w-4 rounded"
+									[style.background]="line.borderColor"
+								></span>
+								{{ line.label }}
+							</li>
+						}
+					</ul>
+				</div>
+
+				@if (charts.labels.length > 1) {
+					<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-2">
+						<div class="bg-base-100 rounded-lg p-4 space-y-2">
+							<h3 class="font-semibold text-sm uppercase tracking-wide text-base-content/70">Memory used (MB)</h3>
+							<div class="h-56">
+								<app-chart
+									[labels]="charts.labels"
+									[datasets]="charts.memory"
+								/>
+							</div>
+						</div>
+						<div class="bg-base-100 rounded-lg p-4 space-y-2">
+							<h3 class="font-semibold text-sm uppercase tracking-wide text-base-content/70">CPU (% of one core)</h3>
+							<div class="h-56">
+								<app-chart
+									[labels]="charts.labels"
+									[datasets]="charts.cpu"
+								/>
+							</div>
+						</div>
+					</div>
+				} @else {
+					<p class="text-sm text-base-content/60">No history yet. A sample is saved every 5 minutes.</p>
+				}
+			</div>
+		</section>
+	}
+
 	@if (error()) {
 		<div class="alert alert-error">
 			<svg
@@ -33,7 +87,6 @@
 		</div>
 	}
 
-	@let loadCharts = loadCharts$ | async;
 	@if (statuses(); as statusList) {
 		@for (status of statusList; track $index) {
 			<div class="card bg-base-200 shadow-sm">
@@ -168,36 +221,6 @@
 									>{{ status.stats.rejectedConnections ?? 'N/A' }}</span>
 								</div>
 							</div>
-						</div>
-
-						<!-- Load history -->
-						@let charts = loadCharts?.[status.instance];
-						<div class="bg-base-100 rounded-lg p-4 space-y-2 md:col-span-2 lg:col-span-3">
-							<h3 class="font-semibold text-sm uppercase tracking-wide text-base-content/70">Load, last 7 days</h3>
-							@if (charts && charts.labels.length > 0) {
-								<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-									<div>
-										<p class="text-xs text-base-content/60">Memory used (MB)</p>
-										<div class="h-48">
-											<app-chart
-												[labels]="charts.labels"
-												[datasets]="charts.memory"
-											/>
-										</div>
-									</div>
-									<div>
-										<p class="text-xs text-base-content/60">CPU (% of one core, 5-minute average)</p>
-										<div class="h-48">
-											<app-chart
-												[labels]="charts.labels"
-												[datasets]="charts.cpu"
-											/>
-										</div>
-									</div>
-								</div>
-							} @else {
-								<p class="text-sm text-base-content/60">No history yet. A sample is saved every 5 minutes.</p>
-							}
 						</div>
 
 						<!-- Latency -->

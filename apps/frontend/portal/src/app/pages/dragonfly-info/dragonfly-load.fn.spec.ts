@@ -38,16 +38,23 @@ describe('buildLoadCharts', () => {
 		sampledAt: new Date(minute * 60_000).toISOString(),
 	});
 
-	it('builds one point per interval, for the given instance only', () => {
+	it('gives each instance its own line on one time axis, with a gap where a sample is missing', () => {
 		const charts = buildLoadCharts([
 			sample('mesh', 0, 0),
 			sample('portal', 0, 0),
 			sample('mesh', 5, 30),
+			sample('portal', 10, 60),
 			sample('mesh', 10, 30),
-		], 'mesh');
+		]);
 
-		expect(charts.labels.length).toBe(2);
-		expect(charts.memory[0].data).toEqual([2, 2]);
-		expect(charts.cpu[0].data).toEqual([10, 0]);
+		expect(charts.labels.length).toBe(3);
+		expect(charts.memory.map(({ label, data }) => [label, data])).toEqual([
+			['Mesh', [2, 2, 2]],
+			['Portal', [2, null, 2]],
+		]);
+		expect(charts.cpu.map(({ data }) => data)).toEqual([
+			[null, 10, 0],
+			[null, null, 10],
+		]);
 	});
 });
