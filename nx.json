@@ -24,6 +24,16 @@
 			],
 			"cache": true
 		},
+		"nx-oxlint:lint": {
+			"inputs": [
+				"default",
+				"^default",
+				"{workspaceRoot}/oxlint.config.ts",
+				"{workspaceRoot}/tsconfig.base.json",
+				"{workspaceRoot}/package.json",
+				"{workspaceRoot}/bun.lock"
+			]
+		},
 		"@nx/vitest:test": {
 			"cache": true,
 			"inputs": [
