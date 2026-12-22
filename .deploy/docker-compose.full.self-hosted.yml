@@ -187,6 +187,8 @@ services:
       - FLUX_DATABASE_URL=postgres://postgres_default_user:replace-with-password@postgres-sh:5432/mesh-db?schema=public
       - FLUX_MESH_REDIS_URL=redis://dragonfly-mesh-sh:6379
       - FLUX_PORTAL_REDIS_URL=redis://dragonfly-portal-sh:6379
+      # Shows the Live Cache store on the DragonFly admin page.
+      - FLUX_CACHE_REDIS_URL=redis://dragonfly-cache-sh:6379
     build:
       context: ../
       dockerfile: ./apps/backend/portal/Dockerfile
@@ -206,6 +208,7 @@ services:
         condition: service_healthy
     networks:
       - flux-internal-network-mesh-dragonfly
+      - flux-internal-network-cache-dragonfly
       - flux-internal-network-postgresql
       - flux-internal-network-portal-dragonfly
       - flux-internal-network-web

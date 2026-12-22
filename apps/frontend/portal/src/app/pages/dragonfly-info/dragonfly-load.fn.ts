@@ -1,6 +1,6 @@
 import type { IChartDataset } from '../../components/chart/chart.component';
 
-export type TDragonflyInstance = 'portal' | 'mesh';
+export type TDragonflyInstance = 'portal' | 'mesh' | 'cache';
 
 export interface ICpuSample {
 	/** Cumulative CPU seconds since the DragonFly server started. */

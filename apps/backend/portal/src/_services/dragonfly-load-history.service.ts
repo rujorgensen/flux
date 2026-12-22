@@ -8,14 +8,14 @@ import type { RedisStatusService } from './redis-status.service';
 export const DRAGONFLY_LOAD_RETENTION_MS: number = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Samples memory and CPU of both DragonFly instances, for the history graphs
+ * Samples memory and CPU of every DragonFly instance, for the history graphs
  * on the admin DragonFly page. Samples older than one week are pruned.
  */
 export class DragonflyLoadHistoryService {
 
 	constructor(
 		private readonly _repository: DragonflyLoadHistoryRepository,
-		private readonly _statusServices: Record<TDragonflyInstance, RedisStatusService>,
+		private readonly _statusServices: Partial<Record<TDragonflyInstance, RedisStatusService>>,
 	) {}
 
 	public async takeSnapshot(
@@ -36,7 +36,7 @@ export class DragonflyLoadHistoryService {
 							sampledAt,
 						});
 					} catch (error: unknown) {
-						// Self-hosted setups may run only one of the two instances.
+						// Self-hosted setups may run only some of the instances.
 						console.error(`❌ Failed to sample DragonFly load for '${instance}':`, error);
 					}
 				}),

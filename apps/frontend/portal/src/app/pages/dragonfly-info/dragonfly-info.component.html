@@ -70,7 +70,7 @@
 										class="font-mono"
 										[class.text-error]="status.memory.overThreshold"
 									>
-										{{ status.memory.usageRatio | number: '1.1-1' }} %
+										{{ status.memory.usageRatio | percent: '1.1-1' }}
 									</span>
 								</div>
 							</div>
