@@ -92,11 +92,9 @@ export class NetworkAuthorityCache {
 		const cached: Set<TAddress> | undefined = this.cache.get(networkId);
 
 		if (cached && (cached.size > 0)) {
-			const randomItem = [...cached][Math.floor(Math.random() * cached.size)];
+			const randomItem: TAddress = [...cached][Math.floor(Math.random() * cached.size)];
 
-			if (randomItem) {
-				return randomItem;
-			}
+			return randomItem;
 		}
 
 		const addresses: TAddress[] = await this.redisConnection

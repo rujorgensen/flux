@@ -12,7 +12,7 @@ export class EventEmitter<T extends Record<string, any>> {
 		listener: TListener<T[K]>,
 	): this {
 		if (!this.listeners[event]) this.listeners[event] = [];
-		this.listeners[event]?.push(listener);
+		this.listeners[event].push(listener);
 
 		return this;
 	}
