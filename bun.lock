@@ -153,7 +153,7 @@
     "highlight.js": "11.13.0",
     "jsonwebtoken": "9.0.3",
     "nanoid": "6.0.2",
-    "ngx-sonner": "3.1.0",
+    "ngx-sonner": "4.0.0",
     "postcss": "8.5.35",
     "tailwindcss": "4.3.5",
     "vite": "8.4.5",
@@ -2155,7 +2155,7 @@
 
     "natural-compare": ["natural-compare@1.4.0", "", {}, "sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw=="],
 
-    "ngx-sonner": ["ngx-sonner@3.1.0", "", { "dependencies": { "tslib": "^2.3.0" }, "peerDependencies": { "@angular/common": ">=19.0.0", "@angular/core": ">=19.0.0" } }, "sha512-hN5GolhBeVs0gzPNZi2VPnbv/sM+3+aMGCvIjH33MC8LHz+QIiOUWGw3AbnCH/hQxy08AGwkWHVYy1acvXByQQ=="],
+    "ngx-sonner": ["ngx-sonner@4.0.0", "", { "dependencies": { "tslib": "^2.3.0" }, "peerDependencies": { "@angular/common": ">=22.0.0", "@angular/core": ">=22.0.0" } }, "sha512-3vyaroDBpU4moJoBO4UNp0EEv+VShRhveyvDga9e6R4aHy3L2lPNq9YSLyimu1xZkXIeJ7fFrCkG2JOXUXBz8A=="],
 
     "node-addon-api": ["node-addon-api@6.1.0", "", {}, "sha512-+eawOlIgy680F0kBzPUNFhMZGtJ1YmqM6l4+Crf4IkImjYrO/mqPwRMh352g23uIaQKFItcQ64I7KMaJxHgAVA=="],
 
