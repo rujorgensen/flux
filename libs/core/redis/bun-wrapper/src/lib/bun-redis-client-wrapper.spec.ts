@@ -1,13 +1,8 @@
 import { RedisClient } from 'bun';
 import {
-	type StartedRedisContainer,
-	RedisContainer,
-} from '@testcontainers/redis';
-import {
 	describe,
 	it,
 	expect,
-	beforeAll,
 	afterAll,
 } from 'bun:test';
 import { BunRedisClient } from './bun-redis-client-wrapper';
@@ -67,25 +62,15 @@ describe('Bun RedisClient — same-instance reconnect capability', () => {
 });
 
 describe('BunRedisClient wrapper — reconnect after a connection drop', () => {
-	let container: StartedRedisContainer;
-	let url: string;
 	let wrapper: BunRedisClient;
 
-	beforeAll(async () => {
-		// Dedicated container so dropping the connection does not disturb the
-		// shared infrastructure container used by the rest of the suite.
-		container = await new RedisContainer('redis:8.6.0').start();
-		url = container.getConnectionUrl();
-	}, 60_000);
-
-	afterAll(async () => {
+	afterAll(() => {
 		wrapper.disconnect();
-		await container.stop();
 	});
 
 	it('reuses the same underlying client instance across a connection drop', async () => {
 		wrapper = new BunRedisClient({
-			url,
+			url: globalThis['infrastructureRedisURL'],
 			socket: { reconnectStrategy: () => 200 },
 		});
 
@@ -100,9 +85,8 @@ describe('BunRedisClient wrapper — reconnect after a connection drop', () => {
 		expect(await clientBefore.get('drop-key')).toBe('survived');
 
 		// Transient connection drop: close the socket while the server stays up at
-		// the same address — the production case (a Redis blip / failover). A full
-		// container restart is unusable here: testcontainers remaps the published
-		// port, and a real Redis process restart wipes the in-memory 'drop-key'.
+		// the same address — the production case (a Redis blip / failover). A Redis
+		// restart is unusable here: it wipes the in-memory 'drop-key'.
 		wrapper.client.close();
 
 		// The wrapper must transparently recover: a command issued after the
